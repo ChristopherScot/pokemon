@@ -157,11 +157,12 @@ func handleRequestError(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	e := jx.GetEncoder()
-	defer jx.PutEncoder(e)
+	e := new(jx.Encoder)
 	(&api.Error{Message: "missing trainer token; register first"}).Encode(e)
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusUnauthorized)
+	// The status is already sent, so a failed write has no one left to
+	// tell; the 401 counts in the request metrics either way.
 	_, _ = w.Write(e.Bytes())
 }
 
