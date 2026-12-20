@@ -56,9 +56,11 @@ func declaredResponses(t *testing.T) map[string][]string {
 }
 
 // The statuses come from the spec rather than a list in this file, so a
-// status openapi.yml gains fails here until battleclient maps it. A type
-// switch has no exhaustiveness check; an unmapped response otherwise
-// reaches the player as "unexpected response <type>".
+// status openapi.yml gains for an operation in calls fails here until
+// battleclient maps it. Only operations in calls are checked: a method
+// that wraps a new operation needs its own entry. A type switch has no
+// exhaustiveness check; an unmapped response otherwise reaches the
+// player as "unexpected response <type>".
 func TestEveryErrorTheSpecDeclaresCarriesTheServersMessage(t *testing.T) {
 	// Register saves an identity on success. No response served here is
 	// a success, but a mistake must not overwrite the real trainer.json.
