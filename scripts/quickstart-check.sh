@@ -52,6 +52,9 @@ run_pid=""
 passed=""
 
 cleanup() {
+	# Out of the clone before deleting it: a process started from a
+	# deleted directory cannot find where it is.
+	cd /
 	if [ -n "$run_pid" ]; then
 		kill -TERM -- "-$run_pid" 2>/dev/null || true
 		wait "$run_pid" 2>/dev/null || true
