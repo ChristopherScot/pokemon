@@ -2,8 +2,8 @@ package battleclient
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/christopherscot/pokemon/services/pokedex/api"
 	"github.com/ogen-go/ogen"
 )
 
@@ -77,69 +78,77 @@ func TestEveryErrorTheSpecDeclaresCarriesTheServersMessage(t *testing.T) {
 			return call(ctx, c)
 		}
 	}
-	calls := map[string]func(ctx context.Context, apiURL string) error{
-		"registerTrainer": func(ctx context.Context, apiURL string) error {
+	calls := []struct {
+		op     string // operationId in openapi.yml
+		method string // the battleclient call that wraps it
+		call   func(ctx context.Context, apiURL string) error
+	}{
+		{"registerTrainer", "Register", func(ctx context.Context, apiURL string) error {
 			_, err := Register(ctx, apiURL, "ash", "test")
 			return err
-		},
-		"createBattle": withClient(func(ctx context.Context, c *Client) error {
+		}},
+		{"createBattle", "Create", withClient(func(ctx context.Context, c *Client) error {
 			_, err := c.Create(ctx, nil)
 			return err
-		}),
-		"joinBattle": withClient(func(ctx context.Context, c *Client) error {
+		})},
+		{"joinBattle", "Join", withClient(func(ctx context.Context, c *Client) error {
 			_, err := c.Join(ctx, "abc123", nil)
 			return err
-		}),
-		"takeTurn": withClient(func(ctx context.Context, c *Client) error {
+		})},
+		{"takeTurn", "Attack", withClient(func(ctx context.Context, c *Client) error {
 			_, err := c.Attack(ctx, "abc123", 0, 0, 0)
 			return err
-		}),
-		"getBattle": withClient(func(ctx context.Context, c *Client) error {
+		})},
+		{"getBattle", "Get", withClient(func(ctx context.Context, c *Client) error {
 			_, err := c.Get(ctx, "abc123")
 			return err
-		}),
-		"listWaitingTrainers": withClient(func(ctx context.Context, c *Client) error {
+		})},
+		{"listWaitingTrainers", "Lobby", withClient(func(ctx context.Context, c *Client) error {
 			_, err := c.Lobby(ctx)
 			return err
-		}),
+		})},
 	}
 
 	byOp := declaredResponses(t)
-	for op, call := range calls {
-		keys, ok := byOp[op]
+	for _, tc := range calls {
+		keys, ok := byOp[tc.op]
 		if !ok {
-			t.Errorf("openapi.yml has no operation %q; this test would check nothing for it", op)
+			t.Errorf("openapi.yml has no operation %q; this test would check nothing for %s", tc.op, tc.method)
 			continue
 		}
-		for _, key := range keys {
-			code, err := strconv.Atoi(key)
-			if err != nil {
-				// ogen generates a typed response for a range such as
-				// 4XX too, so skipping one would let it reach the
-				// switch's default branch unchecked.
-				t.Errorf("%s declares response %q, which this test cannot serve; teach it to", op, key)
-				continue
-			}
-			if code < 300 {
-				continue
-			}
-			t.Run(fmt.Sprintf("%s/%d", op, code), func(t *testing.T) {
-				msg := fmt.Sprintf("the server's own words for a %d from %s", code, op)
-				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					w.Header().Set("Content-Type", "application/json")
-					w.WriteHeader(code)
-					_, _ = io.WriteString(w, fmt.Sprintf(`{"message":%q}`, msg))
-				}))
-				defer srv.Close()
+		t.Run(tc.op, func(t *testing.T) {
+			for _, key := range keys {
+				code, err := strconv.Atoi(key)
+				if err != nil {
+					// ogen generates a typed response for a range such as
+					// 4XX too, so skipping one would let it reach the
+					// switch's default branch unchecked.
+					t.Errorf("openapi.yml declares response %q, which this test cannot serve; teach it to", key)
+					continue
+				}
+				if code < 300 {
+					continue
+				}
+				t.Run(key, func(t *testing.T) {
+					msg := fmt.Sprintf("the server's own words for a %d from %s", code, tc.op)
+					srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+						w.Header().Set("Content-Type", "application/json")
+						w.WriteHeader(code)
+						// A failed write leaves the client nothing to decode,
+						// so the test fails anyway.
+						_ = json.NewEncoder(w).Encode(&api.Error{Message: msg})
+					}))
+					defer srv.Close()
 
-				err := call(context.Background(), srv.URL)
-				if err == nil {
-					t.Fatalf("a %d returned no error", code)
-				}
-				if !strings.Contains(err.Error(), msg) {
-					t.Errorf("a %d reached the caller as %q, without the server's message %q", code, err, msg)
-				}
-			})
-		}
+					err := tc.call(t.Context(), srv.URL)
+					if err == nil {
+						t.Fatalf("%s() on a %d returned no error", tc.method, code)
+					}
+					if !strings.Contains(err.Error(), msg) {
+						t.Errorf("%s() on a %d: error = %q, want it to contain the server's message %q", tc.method, code, err, msg)
+					}
+				})
+			}
+		})
 	}
 }
