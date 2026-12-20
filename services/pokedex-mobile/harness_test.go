@@ -77,6 +77,22 @@ func (h *harness) frame() *image.RGBA {
 	return h.img
 }
 
+// frameUntil draws frames until done reports true or d passes, so results from background calls are applied as the app would apply them.
+func (h *harness) frameUntil(d time.Duration, done func() bool) bool {
+	h.t.Helper()
+	deadline := time.Now().Add(d)
+	for {
+		h.frame()
+		if done() {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 func (h *harness) tap(x, y int) {
 	h.t.Helper()
 	pos := f32.Pt(float32(x), float32(y))

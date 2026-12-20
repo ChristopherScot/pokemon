@@ -28,6 +28,13 @@ func (a *ui) battleScreen(gtx layout.Context, th *material.Theme) layout.Dimensi
 		return layout.Dimensions{}
 	}
 
+	// A battle nobody has joined has one side, so SideFor has no opponent
+	// to pair it with. Watch it anyway: the join is what moves it on.
+	if b.Status == api.BattleStatusWaiting {
+		a.keepWatching(b)
+		return a.waitingForOpponent(gtx, th, b)
+	}
+
 	mine, theirs, ok := a.bc.SideFor(b)
 	if !ok {
 		return material.Body1(th, "This battle is not yours.").Layout(gtx)
@@ -61,6 +68,30 @@ func (a *ui) battleScreen(gtx layout.Context, th *material.Theme) layout.Dimensi
 			return a.controls(gtx, th, b, mine, theirs)
 		}),
 	)
+}
+
+// waitingForOpponent shows the battle you opened, your team, and a way out, until someone joins.
+func (a *ui) waitingForOpponent(gtx layout.Context, th *material.Theme, b *api.Battle) layout.Dimensions {
+	children := []layout.FlexChild{
+		rigid(func(gtx layout.Context) layout.Dimensions {
+			l := material.Body1(th, "Waiting for an opponent to join…")
+			l.Color = m3.onSurfaceVariant
+			return l.Layout(gtx)
+		}),
+		spacer(6),
+	}
+	if len(b.Sides) > 0 {
+		children = append(children,
+			rigid(func(gtx layout.Context) layout.Dimensions {
+				return a.sideRow(gtx, th, b.Sides[0], "You", false)
+			}),
+			spacer(6),
+		)
+	}
+	children = append(children, rigid(func(gtx layout.Context) layout.Dimensions {
+		return m3Button(gtx, th, &a.leaveBtn, "Leave", btnOutlined, true)
+	}))
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
 // banner says whose turn it is and, on your turn, what to tap next.
