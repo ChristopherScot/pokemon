@@ -86,10 +86,10 @@ func newModel(c *api.Client, apiBase string) model {
 	l.SetShowStatusBar(true)
 	l.SetStatusBarItemName("pokemon", "pokemon")
 
-	// The TUI decides which keys quit: q on each screen and ctrl+c
-	// everywhere. Keys a screen does not handle are passed on to the
-	// list, so its own quit bindings would add whatever keys the
-	// pinned bubbles version chose.
+	// Update decides which keys quit: q and ctrl+c, on every screen.
+	// Keys a screen does not handle are passed on to the list, so the
+	// list's own quit bindings would add whatever keys the pinned
+	// bubbles release chose.
 	l.DisableQuitKeybindings()
 	l.AdditionalShortHelpKeys = func() []key.Binding {
 		return []key.Binding{
@@ -259,6 +259,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.screenUsesList() && m.list.FilterState() == list.Filtering {
 			break
+		}
+		// After the filter check, so q can be typed into a filter.
+		if msg.String() == "q" {
+			return m, tea.Quit
 		}
 		return m.handleKey(msg)
 	}
