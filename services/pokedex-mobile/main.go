@@ -118,7 +118,8 @@ type ui struct {
 	leaveBtn widget.Clickable
 	backBtn  widget.Clickable
 	logList  widget.List
-	watching bool
+	// watchingID is the battle a long poll is in flight for, or "" when none is.
+	watchingID string
 	// lastVersion is the battle version the watch has already seen.
 	// Named for the quantity it holds: it was lastSeen, and a log
 	// length was assigned to it.
@@ -192,32 +193,13 @@ func (a *ui) drain() {
 }
 
 func (a *ui) apply(r result) {
+	if r.kind == resWatch || r.kind == resWatchIdle {
+		a.applyWatch(r)
+		return
+	}
 	a.busy = false
 	if r.err != nil {
-		a.status = statusFor(r.err)
-		// A stale identity has to lead somewhere.
-		//
-		// The status said "register again", but screenRegister was set
-		// in exactly one place, first launch, and ClearIdentity was
-		// never called at all. So the app told the player to do
-		// something it gave them no way to do, and on a phone the only
-		// way out was reinstalling. The CLI has handled this correctly
-		// all along.
-		if errors.Is(r.err, battleclient.ErrStaleIdentity) {
-			if clearErr := battleclient.ClearIdentity(); clearErr != nil {
-				slog.Warn("could not remove the stale identity", "err", clearErr)
-			}
-			a.bc = nil
-			a.id = battleclient.Identity{}
-			a.battle = nil
-			a.watching = false
-			a.screen = screenRegister
-			return
-		}
-		// A failed watch must not stop us watching — the battle would silently freeze.
-		if r.kind == resBattle {
-			a.watching = false
-		}
+		a.fail(r.err)
 		return
 	}
 	a.status = ""
@@ -233,26 +215,75 @@ func (a *ui) apply(r result) {
 		if r.lobby != nil {
 			a.lobbyBtns = make([]widget.Clickable, len(r.lobby.Waiting))
 		}
-	case resWatchIdle:
-		// Nothing happened; let keepWatching poll again.
-		a.watching = false
 	case resBattle:
-		a.battle = r.battle
-		a.watching = false
-		a.sel.reset()
-		if r.battle != nil {
-			a.screen = screenBattle
-			// The VERSION, not the log length. Watch compares
-			// b.Version > seen, so passing a log length compared two
-			// different quantities: at battle start len(Log) is 0
-			// while Version is already 1, so the long poll returned
-			// immediately, keepWatching re-armed it the next frame,
-			// and the phone hammered GET /battles/{id} at frame rate
-			// for the whole of the opponent's turn. The CLI keeps the
-			// two deliberately separate.
-			a.lastVersion = r.battle.Version
-		}
+		a.show(r.battle)
 	}
+}
+
+// applyWatch takes a long poll's answer. An answer about a battle the
+// player has left, or from a watch a newer one has replaced, is dropped:
+// it must not put that battle back on screen, nor end the current
+// battle's watch. A watch never sets busy, so its answer leaves busy alone.
+func (a *ui) applyWatch(r result) {
+	if r.battleID != a.watchingID {
+		return
+	}
+	// Cleared first, so keepWatching re-arms after any answer, a failure
+	// included; a failed watch must not leave the battle frozen.
+	a.watchingID = ""
+	if a.battle == nil || a.battle.ID != r.battleID {
+		return
+	}
+	if r.err != nil {
+		a.fail(r.err)
+		return
+	}
+	if r.kind == resWatch {
+		a.status = ""
+		a.show(r.battle)
+	}
+}
+
+// fail reports err, and sends a trainer the server no longer knows back to register.
+func (a *ui) fail(err error) {
+	a.status = statusFor(err)
+	// A stale identity has to lead somewhere.
+	//
+	// The status said "register again", but screenRegister was set
+	// in exactly one place, first launch, and ClearIdentity was
+	// never called at all. So the app told the player to do
+	// something it gave them no way to do, and on a phone the only
+	// way out was reinstalling. The CLI has handled this correctly
+	// all along.
+	if errors.Is(err, battleclient.ErrStaleIdentity) {
+		if clearErr := battleclient.ClearIdentity(); clearErr != nil {
+			slog.Warn("could not remove the stale identity", "err", clearErr)
+		}
+		a.bc = nil
+		a.id = battleclient.Identity{}
+		a.battle = nil
+		a.watchingID = ""
+		a.screen = screenRegister
+	}
+}
+
+// show puts a battle the server sent on screen.
+func (a *ui) show(b *api.Battle) {
+	a.battle = b
+	a.sel.reset()
+	if b == nil {
+		return
+	}
+	a.screen = screenBattle
+	// The VERSION, not the log length. Watch compares
+	// b.Version > seen, so passing a log length compared two
+	// different quantities: at battle start len(Log) is 0
+	// while Version is already 1, so the long poll returned
+	// immediately, keepWatching re-armed it the next frame,
+	// and the phone hammered GET /battles/{id} at frame rate
+	// for the whole of the opponent's turn. The CLI keeps the
+	// two deliberately separate.
+	a.lastVersion = b.Version
 }
 
 // statusFor turns an error into the one line the UI has room for.

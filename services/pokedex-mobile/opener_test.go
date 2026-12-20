@@ -102,7 +102,7 @@ func TestTheOpenerPlaysOnceSomeoneJoins(t *testing.T) {
 	s := newOpenerServer(t)
 	h := openABattle(t, s)
 
-	if !h.ui.watching {
+	if h.ui.watchingID != "b1" {
 		t.Error("waiting for an opponent, the app is not polling, so it will never see one join")
 	}
 	if _, ok := h.find("Back to lobby"); !ok {

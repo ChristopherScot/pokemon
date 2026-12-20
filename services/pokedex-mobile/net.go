@@ -34,6 +34,8 @@ type result struct {
 	lobby  *api.WaitingList
 	ident  battleclient.Identity
 	err    error
+	// battleID is the battle a watch was started for, so apply can drop an answer about a battle the player has left.
+	battleID string
 }
 
 type resultKind int
@@ -45,6 +47,8 @@ const (
 	resRegistered
 	// resWatchIdle: a long poll expired empty; distinct from an error so apply can re-arm silently.
 	resWatchIdle
+	// resWatch: a long poll's answer, a changed battle or an error, about the battle in battleID.
+	resWatch
 )
 
 // go1 runs fn off the UI goroutine and posts its result; every network call goes through here.
@@ -149,8 +153,8 @@ func (u *ui) watch(id string, seen int) {
 		b, err := bc.Watch(ctx, id, seen)
 		// errors.Is, not ctx.Err() != nil, so a server error landing after the deadline is not swallowed as idle.
 		if errors.Is(err, context.DeadlineExceeded) {
-			return result{kind: resWatchIdle}
+			return result{kind: resWatchIdle, battleID: id}
 		}
-		return result{kind: resBattle, battle: b, err: err}
+		return result{kind: resWatch, battleID: id, battle: b, err: err}
 	})
 }

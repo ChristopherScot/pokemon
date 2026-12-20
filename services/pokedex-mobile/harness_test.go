@@ -104,6 +104,12 @@ func (h *harness) frameUntil(d time.Duration, done func() bool) bool {
 	}
 }
 
+// framesFor draws frames for d, so results already on their way are applied before a test looks at what they did.
+func (h *harness) framesFor(d time.Duration) {
+	h.t.Helper()
+	h.frameUntil(d, func() bool { return false })
+}
+
 func (h *harness) tap(x, y int) {
 	h.t.Helper()
 	pos := f32.Pt(float32(x), float32(y))
@@ -172,17 +178,26 @@ func (h *harness) gtx() layout.Context {
 func (h *harness) find(desc string) (image.Point, bool) {
 	h.t.Helper()
 	// SemanticNode carries no public bounds, so probe a 4px grid via the router and return the first hit.
-	want := map[input.SemanticID]bool{}
+	// A control's description names it; prefer that over a label with the
+	// same text, such as the "Join battle" heading above the Join battle button.
+	described, labelled := map[input.SemanticID]bool{}, map[input.SemanticID]bool{}
 	var walk func([]input.SemanticNode)
 	walk = func(ns []input.SemanticNode) {
 		for _, n := range ns {
-			if n.Desc.Description == desc || n.Desc.Label == desc {
-				want[n.ID] = true
+			if n.Desc.Description == desc {
+				described[n.ID] = true
+			}
+			if n.Desc.Label == desc {
+				labelled[n.ID] = true
 			}
 			walk(n.Children)
 		}
 	}
 	walk(h.rtr.AppendSemantics(nil))
+	want := described
+	if len(want) == 0 {
+		want = labelled
+	}
 	if len(want) == 0 {
 		return image.Point{}, false
 	}
