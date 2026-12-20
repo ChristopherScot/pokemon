@@ -93,7 +93,8 @@ const client = pokedexClient()
 // The card UI lives in pokedex.ts; this file stays the template's.
 registerPokedex(app, client)
 
-registerBattle(app, client)
+// INSECURE_COOKIES is for local work over plain HTTP only.
+registerBattle(app, client, { secureCookies: !process.env.INSECURE_COOKIES })
 
 for (const sig of ['SIGTERM', 'SIGINT'] as const) {
   process.on(sig, async () => {
