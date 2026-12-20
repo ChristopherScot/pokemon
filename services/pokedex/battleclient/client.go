@@ -142,6 +142,13 @@ func Register(ctx context.Context, apiURL, name string, caller Caller) (Identity
 	}
 	res, err := c.RegisterTrainer(ctx, &api.RegisterTrainer{Name: name})
 	if err != nil {
+		// A refusal sent through the spec's default response, such as
+		// a blank name, arrives as an error; its message is the part a
+		// player can read.
+		var refused *api.ErrorStatusCode
+		if errors.As(err, &refused) {
+			return Identity{}, errors.New(refused.Response.Message)
+		}
 		return Identity{}, err
 	}
 	switch v := res.(type) {
