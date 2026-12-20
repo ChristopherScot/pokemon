@@ -13,10 +13,9 @@ on:
     #
     # services/pokedex is a sibling this builds against: go.mod replaces
     # it with ../pokedex, so a change there can break this build, and no
-    # other workflow builds this service against it. The whole directory,
-    # because Go reads that module's go.mod too, and a list of the
-    # packages imported today would be a copy of the import graph that
-    # nothing updates.
+    # other workflow builds this service against it. Why the whole
+    # directory: services/pokedex/README.md, "The consumer's CI has to
+    # watch this directory".
     paths: ['services/pokedex-cli/**', 'services/pokedex/**',
             '.github/workflows/pokedex-cli.yaml']
   pull_request:
