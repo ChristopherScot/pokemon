@@ -158,6 +158,8 @@ func (c *Client) Create(ctx context.Context, team []string) (*api.Battle, error)
 		return v, nil
 	case *api.CreateBattleBadRequest:
 		return nil, errors.New(v.Message)
+	case *api.CreateBattleConflict:
+		return nil, errors.New(v.Message)
 	case *api.CreateBattleUnauthorized:
 		return nil, fmt.Errorf("%w (%s)", ErrStaleIdentity, v.Message)
 	default:
