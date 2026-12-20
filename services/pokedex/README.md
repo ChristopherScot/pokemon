@@ -246,7 +246,7 @@ the spec had moved to 0.7.0.
 ## Testing
 
 ```sh
-make test                        # what CI runs
+make test                        # what CI runs; starts postgres first
 ```
 
 ### Why a real database matters here
@@ -259,7 +259,9 @@ game dealt exactly 1 damage. The in-memory store never serialises
 anything, so nothing caught it.
 
 The tests that need a database skip without a DSN, **and a skip reads as
-a pass**:
+a pass**. `make test` gives them one: unless `POKEDEX_TEST_DSN` is
+already set, it starts the postgres in `compose.yaml` (it needs docker)
+and points the tests at it. To run them with plain `go test`:
 
 ```sh
 docker compose up -d
@@ -276,8 +278,9 @@ to dropping whatever the DSN points at. `TestMigrationsNameNoSchema`
 is what stops that happening quietly.
 
 That includes `TestAWholeGameOverPostgres`, which plays a battle from
-registration to a winner. CI runs the same image with the same settings
-and fails if that test skips.
+registration to a winner. CI runs `make test`, so it runs these tests
+against the same `compose.yaml` container. In CI a missing
+`POKEDEX_TEST_DSN` fails the run instead of letting them skip.
 
 The same container also closes the gap between a local run and a
 deployed one. `DATABASE_URL` switches BOTH halves together — the pokedex

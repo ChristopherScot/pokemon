@@ -24,6 +24,18 @@ import (
 func TestMain(m *testing.M) {
 	dsn := os.Getenv("POKEDEX_TEST_DSN")
 	if dsn == "" {
+		// In CI nobody reads the skips, and without a DSN every
+		// database test - the whole-game one included - skips while
+		// the run still passes. So there, a missing DSN fails the run.
+		// The check lives here, beside the skip, rather than in the
+		// workflow or the Makefile, so nothing outside this file can
+		// turn it off.
+		if os.Getenv("CI") != "" {
+			fmt.Fprintln(os.Stderr, "POKEDEX_TEST_DSN is not set: in CI that fails the run, "+
+				"because every database test would skip and a skip reads as a pass. "+
+				"`make test` sets it and starts postgres from compose.yaml.")
+			os.Exit(1)
+		}
 		// No database, so the database tests skip and create nothing.
 		os.Exit(m.Run())
 	}
