@@ -46,10 +46,12 @@ func TestTheOpenerPlaysOnceSomeoneJoins(t *testing.T) {
 		body, err := b.MarshalJSON()
 		if err != nil {
 			t.Errorf("encoding battle: %v", err)
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
-		w.Write(body)
+		w.Write(body) // A failed write shows up as the client's error, which the test reports.
 	}))
 	t.Cleanup(srv.Close)
 
