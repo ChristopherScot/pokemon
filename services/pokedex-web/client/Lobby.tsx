@@ -24,11 +24,13 @@ export function Lobby({ me, initial }: { me: Trainer | null; initial: Waiting[] 
         {me && <> · <button type="button" className="linkish" onClick={() => setRenaming(true)}>not you?</button></>}
       </p>
 
-      {/* Always reachable, not only when there is no cookie: the cookie
-          can name a trainer the API no longer has - an API running
-          without DATABASE_URL keeps trainers in memory and loses them
-          all when it restarts. Every action then answers "register
-          first", and this form is the only way out. */}
+      {/* With a cookie, one click away ("not you?") rather than hidden:
+          to switch trainers, and because the cookie can name a trainer
+          the API no longer has - an API running without DATABASE_URL
+          keeps trainers in memory and loses them on restart. An action
+          then gets a 401 that clears the cookie, and OpenRow reloads
+          into this form; "not you?" gets there without failing an
+          action first. */}
       {(!me || renaming) && <Register onError={setError} />}
       {error && <p className="sub" role="alert">{error}</p>}
 
