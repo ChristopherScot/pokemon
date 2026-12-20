@@ -122,6 +122,8 @@ func (m model) lobbyKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 func (m model) teamKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
+	case "q":
+		return m, tea.Quit
 	case "esc":
 		m.screen = screenLobby
 		m.team = nil

@@ -10,20 +10,55 @@ The whole pokédex and a full battle, full-screen in a terminal.
 pokedex-tui
 ```
 
-Four screens: browse, lobby, team picker, battle. Every screen prints
-its own keys along the bottom, so there is nothing to memorise:
+Four screens: browse, lobby, team picker, battle.
 
-| | |
-|---|---|
-| `↑` `↓` / `j` `k` | move |
-| `enter` | pick — a pokemon, a battle, a move |
-| `/` | filter by name |
-| `b` | the battle lobby |
-| `ctrl+r` | open a battle as your trainer |
-| `g` | back to a battle you wandered away from |
-| `backspace` | undo the last pick |
-| `esc` | back |
-| `q` | quit |
+| screen | key | does |
+|---|---|---|
+| any | `q` | quit, unless you are typing a filter |
+| any | `ctrl+c` | quit, even while typing a filter |
+| browse | `↑` `↓` / `k` `j` | move |
+| browse | `enter` | add the pokemon to your team of three, or drop it if it is already there |
+| browse | `backspace` | drop the last pokemon added |
+| browse | `/` | filter by name or type: `enter` applies it, `esc` cancels it |
+| browse | `esc` | clear the filter |
+| browse | `ctrl+r` | open a battle with that team |
+| browse | `b` | the battle lobby |
+| browse | `g` | back to the last battle you were in |
+| lobby | `↑` `↓` / `k` `j` | choose a waiting battle |
+| lobby | `enter` | join it: pick a team first |
+| lobby | `n` | open a new battle: pick a team first |
+| lobby | `r` | refresh now; it also refreshes itself |
+| lobby | `g` | back to the last battle you were in |
+| lobby | `esc` | back to browse |
+| team picker | `↑` `↓` / `k` `j` | move |
+| team picker | `enter` | add the pokemon; the third one starts the battle |
+| team picker | `backspace` | drop the last pokemon added |
+| team picker | `/` | filter, as on browse |
+| team picker | `tab` | start with the pokemon picked so far |
+| team picker | `esc` | back to the lobby, dropping the picks |
+| battle | `tab` / `shift+tab` | move between your pokemon, its move and the target |
+| battle | `↑` `↓` / `k` `j` | change your pokemon or the target, whichever is selected |
+| battle | `←` `→` / `h` `l` | change the move |
+| battle | `enter` | attack |
+| battle | `esc` | back to the lobby; `g` returns to the battle |
+
+The battle keys other than `esc` and `q` only work on your turn. A team
+with fewer than three pokemon is filled at random by the server.
+
+### Battles need a trainer
+
+`pokedex-tui` cannot register a trainer. Browsing works without one,
+but `b` and `ctrl+r` need one, so register with the CLI first and then
+start the TUI:
+
+```sh
+pokedex-cli register <trainer-name>
+pokedex-tui
+```
+
+The TUI reads the trainer once, when it starts, from
+`pokedex/trainer.json` in your user config directory. Register against
+the same API the TUI talks to: both read `POKEDEX_URL`.
 
 It talks to the deployed API by default. Point it at a local one with
 `POKEDEX_URL`:
