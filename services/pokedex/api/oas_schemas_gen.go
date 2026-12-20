@@ -22,7 +22,8 @@ type Battle struct {
 	Version int `json:"version"`
 	// Name of the trainer whose turn it is. Absent while waiting and once finished.
 	Turn OptString `json:"turn"`
-	// Set when status is finished. Absent on a draw.
+	// Set when status is finished, and always set then: a battle ends only when one team is wiped out, so
+	// there are no draws.
 	Winner OptString `json:"winner"`
 	// Always two once active; one while waiting.
 	Sides []Side `json:"sides"`
@@ -223,9 +224,9 @@ type BattlePokemon struct {
 	CanAct OptBool `json:"canAct"`
 	// Whether this Pokemon is a legal target right now.
 	CanBeTargeted OptBool `json:"canBeTargeted"`
-	// One entry per move, in the same order, saying whether it can be selected this turn. Disabled moves
-	// and moves with no PP are false. A client greys out the false ones and needs no rules of its own to
-	// do it.
+	// One entry per move, in the same order, saying whether it can be selected this turn. Only a move that
+	// Disable has switched off is false: battles do not track PP, so every other move can be used as often
+	// as you like. A client greys out the false ones and needs no rules of its own to do it.
 	UsableMoves []bool `json:"usableMoves"`
 }
 
@@ -606,7 +607,7 @@ type Move struct {
 	Effect string `json:"effect"`
 	// Percent chance to hit. Omitted for moves that cannot miss, which is not the same as 100.
 	Accuracy OptInt `json:"accuracy"`
-	// How many times it can be used.
+	// How many times the games let it be used. Battles here do not spend PP.
 	Pp int `json:"pp"`
 	// "physical", "special" or "status". Physical moves read attack and defense, special ones the special
 	// stats, and status moves deal no damage.

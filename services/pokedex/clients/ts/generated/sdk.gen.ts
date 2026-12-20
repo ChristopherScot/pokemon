@@ -98,7 +98,7 @@ export const listWaitingTrainers = <ThrowOnError extends boolean = false>(option
 /**
  * Open a battle and wait for an opponent.
  *
- * Names three Pokemon. The battle sits in `waiting` until another trainer joins, which is when turn order is decided.
+ * Names three Pokemon. The battle sits in `waiting` until another trainer joins. The trainer who opened it moves first.
  *
  */
 export const createBattle = <ThrowOnError extends boolean = false>(options: Options<CreateBattleData, ThrowOnError>): RequestResult<CreateBattleResponses, CreateBattleErrors, ThrowOnError> => (options.client ?? client).post<CreateBattleResponses, CreateBattleErrors, ThrowOnError>({

@@ -10,8 +10,8 @@ import (
 type Handler interface {
 	// CreateBattle implements createBattle operation.
 	//
-	// Names three Pokemon. The battle sits in `waiting` until another trainer joins, which is when turn
-	// order is decided.
+	// Names three Pokemon. The battle sits in `waiting` until another trainer joins. The trainer who
+	// opened it moves first.
 	//
 	// POST /battles
 	CreateBattle(ctx context.Context, req *CreateBattle, params CreateBattleParams) (CreateBattleRes, error)

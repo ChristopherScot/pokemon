@@ -30,8 +30,8 @@ func recordError(string, error) {}
 
 // handleCreateBattleRequest handles createBattle operation.
 //
-// Names three Pokemon. The battle sits in `waiting` until another trainer joins, which is when turn
-// order is decided.
+// Names three Pokemon. The battle sits in `waiting` until another trainer joins. The trainer who
+// opened it moves first.
 //
 // POST /battles
 func (s *Server) handleCreateBattleRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

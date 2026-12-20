@@ -23,8 +23,8 @@ func trimTrailingSlashes(u *url.URL) {
 type Invoker interface {
 	// CreateBattle invokes createBattle operation.
 	//
-	// Names three Pokemon. The battle sits in `waiting` until another trainer joins, which is when turn
-	// order is decided.
+	// Names three Pokemon. The battle sits in `waiting` until another trainer joins. The trainer who
+	// opened it moves first.
 	//
 	// POST /battles
 	CreateBattle(ctx context.Context, request *CreateBattle, params CreateBattleParams) (CreateBattleRes, error)
@@ -164,8 +164,8 @@ func (c *Client) requestURL(ctx context.Context) *url.URL {
 
 // CreateBattle invokes createBattle operation.
 //
-// Names three Pokemon. The battle sits in `waiting` until another trainer joins, which is when turn
-// order is decided.
+// Names three Pokemon. The battle sits in `waiting` until another trainer joins. The trainer who
+// opened it moves first.
 //
 // POST /battles
 func (c *Client) CreateBattle(ctx context.Context, request *CreateBattle, params CreateBattleParams) (CreateBattleRes, error) {

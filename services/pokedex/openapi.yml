@@ -333,7 +333,7 @@ paths:
       summary: Open a battle and wait for an opponent.
       description: >
         Names three Pokemon. The battle sits in `waiting` until another
-        trainer joins, which is when turn order is decided.
+        trainer joins. The trainer who opened it moves first.
       parameters:
         - $ref: '#/components/parameters/TrainerToken'
       requestBody:
@@ -644,7 +644,9 @@ components:
             and once finished.
         winner:
           type: string
-          description: Set when status is finished. Absent on a draw.
+          description: >
+            Set when status is finished, and always set then: a battle
+            ends only when one team is wiped out, so there are no draws.
         sides:
           type: array
           description: Always two once active; one while waiting.
@@ -738,9 +740,10 @@ components:
             type: boolean
           description: >
             One entry per move, in the same order, saying whether it can
-            be selected this turn. Disabled moves and moves with no PP
-            are false. A client greys out the false ones and needs no
-            rules of its own to do it.
+            be selected this turn. Only a move that Disable has switched
+            off is false: battles do not track PP, so every other move
+            can be used as often as you like. A client greys out the
+            false ones and needs no rules of its own to do it.
 
     BattleEvent:
       type: object
@@ -871,7 +874,9 @@ components:
             which is not the same as 100.
         pp:
           type: integer
-          description: How many times it can be used.
+          description: >-
+            How many times the games let it be used. Battles here do not
+            spend PP.
         damageClass:
           type: string
           description: >-
