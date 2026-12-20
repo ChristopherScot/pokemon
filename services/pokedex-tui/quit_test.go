@@ -29,9 +29,9 @@ func typeInto(t *testing.T, s screen, keys string) (final model, quit bool) {
 		t.Fatal(err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	p := tea.NewProgram(on(t, s),
+	p := tea.NewProgram(onScreen(t, s),
 		tea.WithContext(ctx),
 		tea.WithInput(in),
 		tea.WithOutput(io.Discard),
@@ -59,11 +59,13 @@ func typeInto(t *testing.T, s screen, keys string) (final model, quit bool) {
 // Update's return value has no such race.
 func pressQuits(t *testing.T, s screen, k tea.KeyPressMsg) bool {
 	t.Helper()
-	_, cmd := on(t, s).Update(k)
+	_, cmd := onScreen(t, s).Update(k)
 	return quits(cmd)
 }
 
-func on(t *testing.T, s screen) model {
+// onScreen is a loaded, sized model showing screen s. The battle
+// screen gets an empty battle, since it renders one.
+func onScreen(t *testing.T, s screen) model {
 	t.Helper()
 	got, _ := loaded(t).Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m := got.(model)
@@ -74,6 +76,10 @@ func on(t *testing.T, s screen) model {
 	return m
 }
 
+// quits runs cmd, and the commands of any batch it returns, and
+// reports whether one of them quits. It runs them synchronously, so
+// it suits keys whose commands return at once, and it cannot see
+// inside a tea.Sequence, whose message type is unexported.
 func quits(cmd tea.Cmd) bool {
 	if cmd == nil {
 		return false
@@ -136,7 +142,7 @@ func TestVDoesNotQuitTheScreensWithAList(t *testing.T) {
 }
 
 // esc is "back" in this TUI, and on the browse screen it reaches the list.
-func TestEscapeOnTheBrowserDoesNotQuit(t *testing.T) {
+func TestEscapeOnTheBrowseScreenDoesNotQuit(t *testing.T) {
 	if pressQuits(t, screenBrowse, tea.KeyPressMsg{Code: tea.KeyEscape}) {
 		t.Error("esc quit the TUI from the browse screen")
 	}
