@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/png"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -39,10 +40,10 @@ func newHarness(t *testing.T) *harness {
 	w, err := headless.NewWindow(phoneW, phoneH)
 	if err != nil {
 		// A skip on CI would pass a build whose screens were never drawn.
-		if os.Getenv("CI") != "" {
+		if onCI() {
 			t.Fatalf("no GPU available for headless rendering on CI (does the job set EGL_PLATFORM=surfaceless?): %v", err)
 		}
-		t.Skipf("no GPU available for headless rendering: %v", err)
+		t.Skipf("no GPU available for headless rendering (on Linux without a display, set EGL_PLATFORM=surfaceless): %v", err)
 	}
 	t.Cleanup(w.Release)
 
@@ -79,6 +80,12 @@ func (h *harness) frame() *image.RGBA {
 		h.t.Fatalf("screenshot: %v", err)
 	}
 	return h.img
+}
+
+// onCI reports whether CI says it is running these tests; CI=false or an unset CI is a local run.
+func onCI() bool {
+	ci, _ := strconv.ParseBool(os.Getenv("CI"))
+	return ci
 }
 
 // frameUntil draws frames until done reports true or d passes, so results from background calls are applied as the app would apply them.
