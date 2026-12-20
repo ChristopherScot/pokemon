@@ -207,7 +207,7 @@ test-%: db
 
 # What a front end needs to run here rather than in the cluster. Here it
 # is served over plain http, so its cookies must not be marked Secure.
-FRONT_END_ENV := INSECURE_COOKIES=1
+LOCAL_FRONT_END_ENV := INSECURE_COOKIES=1
 
 .PHONY: run
 run: db ports
@@ -215,8 +215,8 @@ run: db ports
 	@trap 'kill 0' EXIT INT TERM; \
 	( cd services/pokedex && PORT=$(PORT_API) go run . ) & \
 	sleep 6; \
-	( cd services/pokedex-web  && PORT=$(PORT_WEB) $(FRONT_END_ENV) npm start ) & \
-	( cd services/pokedex-htmx && PORT=$(PORT_HTMX) $(FRONT_END_ENV) npm start ) & \
+	( cd services/pokedex-web  && PORT=$(PORT_WEB) $(LOCAL_FRONT_END_ENV) npm start ) & \
+	( cd services/pokedex-htmx && PORT=$(PORT_HTMX) $(LOCAL_FRONT_END_ENV) npm start ) & \
 	wait
 
 # One piece at a time, on the same ports as `make run`, so the pieces
@@ -226,10 +226,10 @@ run-api: db
 	cd services/pokedex && PORT=$(PORT_API) go run .
 
 run-web:
-	@PORT=$(PORT_WEB) $(FRONT_END_ENV) $(MAKE) -C services/pokedex-web run
+	@PORT=$(PORT_WEB) $(LOCAL_FRONT_END_ENV) $(MAKE) -C services/pokedex-web run
 
 run-htmx:
-	@PORT=$(PORT_HTMX) $(FRONT_END_ENV) $(MAKE) -C services/pokedex-htmx run
+	@PORT=$(PORT_HTMX) $(LOCAL_FRONT_END_ENV) $(MAKE) -C services/pokedex-htmx run
 
 # Any other service with a `run` target, by the name after pokedex-:
 # run-tui, run-cli, run-mobile.
