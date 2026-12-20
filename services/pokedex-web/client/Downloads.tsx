@@ -5,6 +5,10 @@ import { detectPlatform, type Platform } from './platform.ts'
 const RELEASES =
   'https://api.github.com/repos/ChristopherScot/pokemon/releases?per_page=30'
 
+// The list, not releases/latest: this repository releases several tools,
+// and GitHub's Latest is whichever of them released most recently.
+const ALL_RELEASES = 'https://github.com/ChristopherScot/pokemon/releases'
+
 type Tool = { prefix: string; name: string; blurb: string; icon: React.ReactNode }
 
 const TOOLS: Tool[] = [
@@ -50,12 +54,17 @@ export function pickLinks(releases: Release[], plat: Platform): Link[] {
       if (release.draft || release.prerelease) continue
       const asset = (release.assets ?? []).find((a) => a.name === tool.prefix + want)
       if (asset) {
-        links.push({ tool, url: asset.browser_download_url, tag: release.tag_name })
+        links.push({ tool, url: asset.browser_download_url, tag: versionOf(release.tag_name) })
         break
       }
     }
   }
   return links
+}
+
+// "pokedex-cli/v0.1.3" -> "v0.1.3": the tool is already named beside it.
+function versionOf(tag: string): string {
+  return tag.slice(tag.lastIndexOf('/') + 1)
 }
 
 export function Downloads() {
@@ -104,7 +113,7 @@ export function Downloads() {
           build for, so anyone else - Windows, or a machine we guessed
           wrong about - needs a way to the full list. */}
       <p className="dl-other">
-        <a href="https://github.com/ChristopherScot/pokemon/releases/latest"
+        <a href={ALL_RELEASES}
            target="_blank" rel="noopener">All downloads &amp; other platforms</a>
       </p>
     </footer>

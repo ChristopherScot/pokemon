@@ -70,3 +70,24 @@ test('a matching build is offered for this machine', async () => {
   expect(screen.getByText(/for macOS/)).toBeTruthy()
   expect(screen.getByRole('link', { name: /other platforms/i })).toBeTruthy()
 })
+
+test('a tool released under its own tag shows its version, and the full list is one click away', async () => {
+  vi.stubGlobal('navigator', {
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
+  })
+  vi.stubGlobal('fetch', async () => ({
+    ok: true,
+    json: async () => [
+      release('pokedex-mobile/v0.3.5', ['pokedex-mobile.apk']),
+      release('pokedex-cli/v0.1.3', ['pokedex-cli_darwin_amd64.tar.gz']),
+    ],
+  }))
+
+  render(<Downloads />)
+  const link = await screen.findByRole('link', { name: /Pokedex CLI/ })
+  expect(link).toHaveTextContent('v0.1.3')
+  expect(link).not.toHaveTextContent('pokedex-cli/')
+  // Latest here would be the mobile release, which has no CLI at all.
+  expect(screen.getByRole('link', { name: /other platforms/i }))
+    .toHaveAttribute('href', 'https://github.com/ChristopherScot/pokemon/releases')
+})
