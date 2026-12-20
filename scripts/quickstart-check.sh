@@ -98,6 +98,10 @@ git -C "$clone" checkout --quiet --detach FETCH_HEAD
 cd "$clone"
 echo "    $(git log -1 --format='%h %s')"
 echo "    node $(node --version), postgres project $COMPOSE_PROJECT_NAME"
+# A kill this script cannot trap (kill -9, a tool's hard timeout) skips
+# the cleanup, and its postgres then holds port 15432 for every clone on
+# the machine. Say up front how to remove it by hand.
+echo "    if killed before cleaning up: docker compose -p $COMPOSE_PROJECT_NAME down -v"
 
 echo "==> make setup"
 make setup >"$logs/setup.log" 2>&1 || fail "make setup"
@@ -106,9 +110,10 @@ echo "==> make run"
 # Its own process group, so stopping it stops the three servers it
 # starts - and so its `kill 0` on exit cannot reach this script.
 set -m
-make run >"$logs/run.log" 2>&1 &
+make run >"$logs/run.log" 2>&1 </dev/null &
 run_pid=$!
 set +m
+echo "    servers: process group $run_pid (if killed: kill -- -$run_pid)"
 
 answers api  "http://127.0.0.1:$PORT_API/pokemon/pikachu"
 answers web  "http://127.0.0.1:$PORT_WEB/"
