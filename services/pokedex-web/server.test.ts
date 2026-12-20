@@ -1,4 +1,4 @@
-import { afterAll, assert, expect, test } from 'vitest'
+import { afterAll, assert, expect, test, vi } from 'vitest'
 
 import { readFile } from 'node:fs/promises'
 
@@ -270,5 +270,23 @@ test('without secure cookies, both trainer cookies drop Secure and keep HttpOnly
   for (const cookie of [set, cleared]) {
     expect(attributes(cookie)).toContain('httponly')
     expect(attributes(cookie)).not.toContain('secure')
+  }
+})
+
+// The app server.ts builds is what production runs, and production
+// never sets INSECURE_COOKIES: this checks that the env reaches
+// registerBattle the right way round. vitest.config pins it unset.
+test('the server as deployed sends the trainer cookie HttpOnly and Secure', async () => {
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ name: 'ash', token: 'secret-token-value' }, { status: 201 }))
+  try {
+    const res = await app.inject({
+      method: 'POST', url: '/battle/register', payload: { name: 'ash' },
+    })
+    expect(res.statusCode).toBe(200)
+    expect(attributes(String(res.headers['set-cookie']))).toEqual(
+      expect.arrayContaining(['httponly', 'secure']))
+  } finally {
+    vi.unstubAllGlobals()
   }
 })
