@@ -1,22 +1,10 @@
-# The database the tests want, and the one CI runs.
+# The test database, and the only definition of it: `make test` uses it
+# here and in CI. How is in Makefile.local; why CI fails rather than
+# skips without it is in TestMain (migrate_test.go).
 #
-# `make test` starts this container (see Makefile.local) and CI runs
-# `make test`, so this file is the only definition of the test database
-# and a test that passes here passes there. Postgres is not an optional
-# extra for this service: battle state round-trips through it as JSON,
-# and a whole class of bug - a field the encoder cannot see - exists
-# ONLY on that path. One shipped.
-#
-#   make test
-#
-# or by hand:
-#
-#   docker compose up -d
-#   POKEDEX_TEST_DSN=postgres://postgres:test@127.0.0.1:15432/pokedex?sslmode=disable \
-#     go test ./...
-#
-# Without POKEDEX_TEST_DSN those tests SKIP, and a skip reads as a pass -
-# except in CI, where a missing DSN fails the run instead.
+# Postgres is not an optional extra for this service: battle state
+# round-trips through it as JSON, and a whole class of bug - a field the
+# encoder cannot see - exists ONLY on that path. One shipped.
 services:
   postgres:
     image: postgres:16-alpine

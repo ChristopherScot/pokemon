@@ -38,9 +38,8 @@ MANAGED_SERVICES := $(foreach s,$(SERVICES),$(if $(wildcard services/$(s)/config
 # because a rule's prerequisites expand when the Makefile is read.
 UNMANAGED_GO := $(filter-out $(MANAGED_SERVICES),$(GO_SERVICES))
 
-# Where postgres is: services/pokedex/compose.yaml's, on 15432 so it
-# cannot collide with a postgres you already run. Overridable, to use a
-# different one.
+# Where postgres is: services/pokedex/compose.yaml's. Overridable, to
+# use a different one.
 PGPORT ?= 15432
 DATABASE_URL ?= postgres://postgres:test@127.0.0.1:$(PGPORT)/pokedex?sslmode=disable
 export DATABASE_URL
@@ -56,8 +55,8 @@ PORT_HTMX ?= 3002
 POKEDEX_URL ?= http://127.0.0.1:$(PORT_API)
 export POKEDEX_URL
 
-# The same compose file `make test` in services/pokedex starts on its
-# own. Starting it twice is harmless: the second time finds it running.
+# services/pokedex/compose.yaml's postgres; that service's own `make
+# test` starts it too (see its Makefile.local).
 PG_UP := docker compose -f services/pokedex/compose.yaml up -d --wait
 
 .PHONY: help

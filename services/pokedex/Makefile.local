@@ -8,8 +8,7 @@
 # defined once, in compose.yaml.
 #
 # A DSN that is already set wins, and then nothing is started: whoever
-# set it owns that database. The root Makefile's `make test-pokedex`
-# is one such caller.
+# set it owns that database.
 
 # compose.yaml's postgres: its port, password and database name.
 COMPOSE_DSN := postgres://postgres:test@127.0.0.1:15432/pokedex?sslmode=disable
