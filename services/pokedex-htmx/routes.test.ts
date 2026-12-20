@@ -1,8 +1,13 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+import formbody from '@fastify/formbody'
+import Fastify from 'fastify'
+import { createClient, noRetry, type Battle } from '@christopherscot/pokedex-client'
 
 import { app } from './server.ts'
-import { readTeam, readTrainer, readTurn } from './routes.ts'
+import { readTeam, readTrainer, readTurn, register } from './routes.ts'
 
 after(() => app.close())
 
@@ -40,4 +45,51 @@ test('a turn index is always one the board could have produced', () => {
   assert.deepEqual(readTurn({ attacker: '2.5' }).attacker, 0)
   assert.deepEqual(readTurn({ attacker: '2', move: '3', target: '1' }),
     { attacker: 2, move: 3, target: 1 })
+})
+
+// The routes against a stand-in API that answers with a battle captured from
+// the real one (ash's turn, both leads fainted). The board is read the way a
+// browser reads it, its checked radios are submitted as the turn form, and
+// what reaches the API is checked against the API's own verdicts.
+test('submitting the board as rendered sends a turn the API accepts', async () => {
+  const captured = readFileSync(new URL('./testdata/leads-fainted.json', import.meta.url), 'utf8')
+  const b = JSON.parse(captured) as Battle
+  const sent: { attacker: number; move: number; target: number }[] = []
+
+  const api = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const req = new Request(input, init)
+    const path = new URL(req.url).pathname
+    const json = { 'content-type': 'application/json' }
+    if (req.method === 'GET' && path === `/battles/${b.id}`) return new Response(captured, { headers: json })
+    if (req.method === 'POST' && path === `/battles/${b.id}/turn`) {
+      sent.push(await req.json())
+      return new Response(captured, { headers: json })
+    }
+    return new Response('{"message":"not stubbed"}', { status: 500, headers: json })
+  }
+
+  const web = Fastify()
+  await web.register(formbody)
+  register(web, createClient({ baseUrl: 'http://pokedex.test', name: 'test', policy: noRetry, fetch: api }))
+  after(() => web.close())
+
+  const cookie = 'trainer=' + encodeURIComponent(JSON.stringify({ name: 'ash', token: 't' }))
+  const page = await web.inject({ method: 'GET', url: `/battle/${b.id}/board`, headers: { cookie } })
+  const form = new URLSearchParams()
+  for (const m of page.body.matchAll(/<input type="radio" name="(\w+)" value="(\d+)"[^>]*>/g)) {
+    if (/\schecked\b/.test(m[0])) form.append(m[1], m[2])
+  }
+  await web.inject({
+    method: 'POST', url: `/battle/${b.id}/turn`, payload: form.toString(),
+    headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
+  })
+
+  assert.equal(sent.length, 1, 'the turn reached the API')
+  const [{ attacker, move, target }] = sent
+  const [ash, misty] = b.sides
+  assert.deepEqual({
+    target: misty.team[target]?.canBeTargeted,
+    attacker: ash.team[attacker]?.canAct,
+    move: ash.team[attacker]?.usableMoves?.[move],
+  }, { target: true, attacker: true, move: true }, `sent ${JSON.stringify(sent[0])}`)
 })

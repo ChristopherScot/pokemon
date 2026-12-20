@@ -1,5 +1,6 @@
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 
 import { app } from './server.ts'
 import { board, battlePage } from './battle.ts'
@@ -71,15 +72,28 @@ test('the grid carries every pokemon the server returned', () => {
   assert.equal(grid(ctx()).match(/class="card/g)?.length, 4)
 })
 
+// Shaped like the API's answer on ash's turn: the verdicts are per side, so
+// only ash's pokemon can act and only misty's can be targeted.
 const battle = (over: Record<string, unknown> = {}) => ({
   id: 'b1', status: 'active', version: 1, turn: 'ash',
   sides: [
-    { trainer: 'ash', team: [{ name: 'pikachu', types: ['electric'], hp: 8, maxHp: 10, fainted: false, sprite: '/p.png', moves: [move('thunderbolt', 'electric', 90), move('tackle', 'normal', 40)] }] },
-    { trainer: 'misty', team: [{ name: 'staryu', types: ['water'], hp: 10, maxHp: 10, fainted: false, sprite: '/s.png', moves: [move('bubble', 'water', 40)] }] },
+    { trainer: 'ash', team: [{ name: 'pikachu', types: ['electric'], hp: 8, maxHp: 10, fainted: false, sprite: '/p.png', moves: [move('thunderbolt', 'electric', 90), move('tackle', 'normal', 40)], canAct: true, canBeTargeted: false, usableMoves: [true, true] }] },
+    { trainer: 'misty', team: [{ name: 'staryu', types: ['water'], hp: 10, maxHp: 10, fainted: false, sprite: '/s.png', moves: [move('bubble', 'water', 40)], canAct: false, canBeTargeted: true, usableMoves: [true] }] },
   ],
   log: [],
   ...over,
 }) as unknown as Parameters<typeof board>[0]['b']
+
+// Captured from GET /battles/{id} on the real API: ash's turn, after both
+// leads (ash's rattata, misty's weedle) have fainted.
+const leadsFainted = () => JSON.parse(readFileSync(
+  new URL('./testdata/leads-fainted.json', import.meta.url), 'utf8')) as Parameters<typeof board>[0]['b']
+
+const radios = (html: string, name: string) =>
+  [...html.matchAll(new RegExp(`<input type="radio" name="${name}" value="(\\d+)"[^>]*>`, 'g'))]
+    .map((m) => ({ value: Number(m[1]), checked: /\schecked\b/.test(m[0]) }))
+const checked = (html: string, name: string) =>
+  radios(html, name).filter((r) => r.checked).map((r) => r.value)
 
 const ZERO = { attacker: 0, move: 0, target: 0 }
 
@@ -106,15 +120,53 @@ test('a finished battle stops polling by not rendering the trigger', () => {
 
 test('a move disabled this turn is omitted, and the reason stated', () => {
   const b = battle()
-  b.sides[0].team[0].disabledMove = 0
+  Object.assign(b.sides[0].team[0], { disabledMove: 0, usableMoves: [false, true] })
   const html = board({ b, me: 'ash', sel: ZERO, rejected: '' })
   assert.match(html, /disabled this turn/)
   assert.doesNotMatch(html, /<input type="radio" name="move" value="0"/)
   assert.match(html, /<input type="radio" name="move" value="1"/)
 })
 
+test('a disabled move is never the one pre-selected', () => {
+  const b = battle()
+  Object.assign(b.sides[0].team[0], { disabledMove: 0, usableMoves: [false, true] })
+  const html = board({ b, me: 'ash', sel: ZERO, rejected: '' })
+  assert.deepEqual(checked(html, 'move'), [1])
+})
+
+test('every pokemon the server says can be targeted is offered as a target', () => {
+  const html = board({ b: leadsFainted(), me: 'ash', sel: ZERO, rejected: '' })
+  assert.deepEqual(radios(html, 'target').map((r) => r.value), [1, 2])
+})
+
+test('targets come from the server\'s verdict, not from fainted', () => {
+  const b = battle()
+  b.sides[1].team[0].canBeTargeted = false
+  const html = board({ b, me: 'ash', sel: ZERO, rejected: '' })
+  assert.deepEqual(radios(html, 'target'), [])
+})
+
+test('a fainted lead is never pre-selected, on either side', () => {
+  const html = board({ b: leadsFainted(), me: 'ash', sel: ZERO, rejected: '' })
+  assert.deepEqual(checked(html, 'attacker'), [1])
+  assert.deepEqual(checked(html, 'target'), [1])
+  assert.match(html, /id="pick-who">pikachu</)
+  assert.match(html, />attack psyduck<\/button>/)
+})
+
+test('a chosen target the server allows stays chosen', () => {
+  const html = board({ b: leadsFainted(), me: 'ash', sel: { attacker: 2, move: 1, target: 2 }, rejected: '' })
+  assert.deepEqual(checked(html, 'attacker'), [2])
+  assert.deepEqual(checked(html, 'target'), [2])
+  assert.match(html, />attack caterpie<\/button>/)
+})
+
 test('it is not your turn, so no controls are rendered at all', () => {
-  const html = board({ b: battle({ turn: 'misty' }), me: 'ash', sel: ZERO, rejected: '' })
+  const b = battle({ turn: 'misty' })
+  // On misty's turn the verdicts swap sides with the turn.
+  Object.assign(b.sides[0].team[0], { canAct: false, canBeTargeted: true })
+  Object.assign(b.sides[1].team[0], { canAct: true, canBeTargeted: false })
+  const html = board({ b, me: 'ash', sel: ZERO, rejected: '' })
   assert.doesNotMatch(html, /id="pick"/)
   assert.doesNotMatch(html, /name="move"/)
   assert.match(html, /waiting on misty/)
