@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -15,7 +16,12 @@ import (
 func (s service) RegisterTrainer(ctx context.Context, req *api.RegisterTrainer) (api.RegisterTrainerRes, error) {
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
-		return &api.Error{Message: "name cannot be empty"}, nil
+		// The spec's 409 means the name is taken, so a blank one is
+		// answered through the default response instead.
+		return nil, &api.ErrorStatusCode{
+			StatusCode: http.StatusBadRequest,
+			Response:   api.Error{Message: "name cannot be blank"},
+		}
 	}
 	token, err := s.battles.registerTrainer(ctx, name)
 	switch {
