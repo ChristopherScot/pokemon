@@ -138,7 +138,8 @@ make test       # starts postgres from compose.yaml, then vet and every test
 ```
 
 `make test` needs docker, because it starts the database first. Plain
-`go test` does not, so start it yourself:
+`go test` does not start it, so start it yourself (this needs docker
+too):
 
 ```sh
 docker compose up -d
