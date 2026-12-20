@@ -39,11 +39,13 @@ func typeInto(t *testing.T, s screen, keys string) (final model, quit bool) {
 		tea.WithWindowSize(120, 40),
 	)
 	end, err := p.Run()
-	if errors.Is(err, tea.ErrProgramKilled) {
+	if errors.Is(err, context.DeadlineExceeded) {
 		return end.(model), false
 	}
 	if err != nil {
-		t.Fatal(err)
+		// A panic or an input error, not a key: Run reports those as
+		// ErrProgramKilled too, and after a panic there is no model.
+		t.Fatalf("the program stopped on an error, not a key: %v", err)
 	}
 	return end.(model), true
 }
