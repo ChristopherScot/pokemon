@@ -1,6 +1,9 @@
 # pokedex-cli
 #
-# Include Makefile.local for service-specific setup; it survives regenerate.
+# Written by hand: homelabctl does not manage this service (it has no
+# config.yaml), so nothing regenerates this file. The API client it uses
+# is generated in ../pokedex; regenerate it with `make regen` from the
+# repository root.
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -12,7 +15,6 @@ help:
 	@echo "  make build      compile"
 	@echo "  make test       vet and tests (what CI runs)"
 	@echo "  make run        run it (make run ARGS='--help')"
-	@echo "  make regen      regenerate code derived from the spec"
 	@echo "  make clean      remove build output"
 ifneq (,$(wildcard Makefile.local))
 	@$(MAKE) --no-print-directory help-local 2>/dev/null || true
@@ -33,12 +35,6 @@ test:
 .PHONY: run
 run:
 	go run . $(ARGS)
-
-.PHONY: regen
-regen:
-	@command -v homelabctl >/dev/null || { \
-		echo "homelabctl not found - https://github.com/ChristopherScot/homelabctl"; exit 1; }
-	@homelabctl regen
 
 .PHONY: clean
 clean:

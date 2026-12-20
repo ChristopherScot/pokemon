@@ -64,8 +64,9 @@ Releases are built by CI and published to GitHub Releases;
 make test             # go vet and go test -race. What CI runs.
 ```
 
-Add a service's own setup to `Makefile.local`. It is not generated, so
-it survives a regenerate.
+The API client this uses is generated in `../pokedex`. Regenerate it with
+`make regen` from the repository root; this directory has no spec of its
+own.
 
 ## Deploy
 

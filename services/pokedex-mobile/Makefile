@@ -1,6 +1,9 @@
 # pokedex-mobile
 #
-# Include Makefile.local for service-specific setup; it survives regenerate.
+# Written by hand: homelabctl does not manage this service (it has no
+# config.yaml), so nothing regenerates this file. The API client it uses
+# is generated in ../pokedex; regenerate it with `make regen` from the
+# repository root.
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -13,7 +16,6 @@ help:
 	@echo "  make test       vet and tests (what CI runs)"
 	@echo "  make run        run it (make run ARGS='--help')"
 	@echo "  make apk        build an installable Android APK"
-	@echo "  make regen      regenerate code derived from the spec"
 	@echo "  make clean      remove build output"
 ifneq (,$(wildcard Makefile.local))
 	@$(MAKE) --no-print-directory help-local 2>/dev/null || true
@@ -115,12 +117,6 @@ apk:
 apk-check:
 	@java -version 2>&1 | head -1
 	@command -v gogio >/dev/null && echo "gogio present" || echo "gogio missing (make apk installs it)"
-
-.PHONY: regen
-regen:
-	@command -v homelabctl >/dev/null || { \
-		echo "homelabctl not found - https://github.com/ChristopherScot/homelabctl"; exit 1; }
-	@homelabctl regen
 
 .PHONY: clean
 clean:
