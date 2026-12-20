@@ -18,6 +18,13 @@
 # on 19000-19002 rather than 3000-3002, so they can run beside yours;
 # PORT_API, PORT_WEB and PORT_HTMX override them.
 #
+# CI does not run it. Run it - or `make quickstart-check` - before
+# merging a change to any of:
+#   - the root Makefile
+#   - README.md sections 1, 2 or 4
+#   - a front end's package.json, package-lock.json, .npmrc or Makefile
+#   - services/pokedex/clients/ts: its package.json, tsconfig or lockfile
+#
 # A clone sees only what is committed: commit before checking.
 set -euo pipefail
 

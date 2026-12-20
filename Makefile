@@ -76,6 +76,7 @@ help:
 	@echo "  make regen        regenerate the code derived from openapi.yml"
 	@echo "  make tidy         go mod tidy every Go service"
 	@echo "  make clean        stop postgres, remove build output"
+	@echo "  make quickstart-check   clone HEAD, check setup + run work (minutes)"
 	@echo
 	@echo "  per service:  make test-pokedex   make build-pokedex-htmx   make run-web"
 	@echo
@@ -256,6 +257,15 @@ ports:
 		echo "  make run PORT_API=19000 PORT_WEB=19001 PORT_HTMX=19002"; \
 		exit 1; \
 	fi
+
+# --- the quick start --------------------------------------------------
+
+# Whether `make setup` then `make run` works from a fresh clone of this
+# checkout's HEAD. The script says what it needs and when to run it;
+# CI does not.
+.PHONY: quickstart-check
+quickstart-check:
+	@scripts/quickstart-check.sh
 
 # --- housekeeping -----------------------------------------------------
 
