@@ -287,13 +287,13 @@ func TestCheckTurnReportsTheSameFirstReasonAsTheServer(t *testing.T) {
 }
 
 func TestIdentityAdviceOnlyAnswersIdentityErrors(t *testing.T) {
-	if IdentityAdvice(ErrStaleIdentity) == "" {
+	if AdviceFor(ErrStaleIdentity) == "" {
 		t.Error("no advice for a stale identity")
 	}
-	if IdentityAdvice(ErrNoIdentity) == "" {
+	if AdviceFor(ErrNoIdentity) == "" {
 		t.Error("no advice for a missing identity")
 	}
-	if got := IdentityAdvice(errors.New("connection refused")); got != "" {
+	if got := AdviceFor(errors.New("connection refused")); got != "" {
 		t.Errorf("advice for an unrelated error: %q", got)
 	}
 }
