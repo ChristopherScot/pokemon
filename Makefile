@@ -73,11 +73,11 @@ help:
 	@echo "  make run          API + both front ends together"
 	@echo "  make db           just start postgres"
 	@echo "  make seed         load the 100 pokemon"
-	@echo "  make regen        regenerate everything derived from openapi.yml and SQL"
+	@echo "  make regen        regenerate the code derived from openapi.yml"
 	@echo "  make tidy         go mod tidy every Go service"
 	@echo "  make clean        stop postgres, remove build output"
 	@echo
-	@echo "  per service:  make test-pokedex   make build-htmx   make run-web"
+	@echo "  per service:  make test-pokedex   make build-pokedex-htmx   make run-web"
 	@echo
 	@echo "services: $(SERVICES)"
 
@@ -100,11 +100,19 @@ tools:
 	echo "node   $$(node --version)"; \
 	echo "docker $$(docker --version | cut -d' ' -f3 | tr -d ,)"
 
+# Each service's own `make deps`, not `npm install`: the front ends
+# depend on the generated API client by path, npm does not build it,
+# and the service Makefile is what knows how to.
+#
+# One service at a time, even under -j: both front ends build the same
+# client, and `npm ci` empties its node_modules before installing.
 .PHONY: deps
-deps: $(addprefix deps-,$(NODE_SERVICES))
+deps:
+	@for s in $(NODE_SERVICES); do $(MAKE) --no-print-directory deps-$$s || exit 1; done
+
 deps-%:
-	@echo "==> npm install ($*)"
-	@cd services/$* && npm install --silent
+	@echo "==> deps $*"
+	@$(MAKE) --no-print-directory -C services/$* deps
 
 # --- database ---------------------------------------------------------
 
@@ -138,17 +146,22 @@ $(CURDIR)/.bin/homelabctl:
 	@curl -fsSL https://github.com/ChristopherScot/homelabctl/releases/latest/download/homelabctl_$(shell uname -s | tr A-Z a-z)_$(shell uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz \
 		| tar -xz -C $(CURDIR)/.bin homelabctl
 
-# Run this after editing openapi.yml, migrations/ or queries/.
+# Run this after editing openapi.yml.
 #
 # CI runs `homelabctl regen` and fails if the result differs from what is
 # committed. Without this target that command lived only in the workflow,
 # so the first thing to notice stale generated code was a red build on a
 # branch - and the fix was a command you had to read the workflow to find.
 #
-# regen covers both generators and the module: it runs `go generate
-# ./...`, which is where the ogen and sqlc directives are, then
-# `go mod tidy`. One target rather than three, and it cannot drift from
-# what CI does because it is the same command.
+# regen covers the API code and the module: it runs `go generate
+# ./...`, which is where the oapi-gen directive is (the ogen server and
+# the TypeScript client), then `go mod tidy`. One target rather than
+# two, and it cannot drift from what CI does because it is the same
+# command.
+#
+# It does not run sqlc, and nothing else does either: after editing
+# migrations/ or queries/, regenerate internal/dbgen by running sqlc
+# yourself from services/pokedex.
 .PHONY: regen
 regen: $(addprefix regen-,$(MANAGED_SERVICES)) $(addprefix tidy-,$(UNMANAGED_GO))
 	@echo "regenerated: $(MANAGED_SERVICES)$(if $(UNMANAGED_GO), (tidied:$(UNMANAGED_GO)))"
@@ -195,20 +208,34 @@ test-%: db
 
 # --- run --------------------------------------------------------------
 
+# What a front end needs to run here rather than in the cluster. Here it
+# is served over plain http, so its cookies must not be marked Secure.
+FRONT_END_ENV := INSECURE_COOKIES=1
+
 .PHONY: run
 run: db ports
 	@echo "API :$(PORT_API) · react :$(PORT_WEB) · htmx :$(PORT_HTMX) — ctrl-c stops all three"
 	@trap 'kill 0' EXIT INT TERM; \
 	( cd services/pokedex && PORT=$(PORT_API) go run . ) & \
 	sleep 6; \
-	( cd services/pokedex-web  && PORT=$(PORT_WEB) npm start ) & \
-	( cd services/pokedex-htmx && PORT=$(PORT_HTMX) INSECURE_COOKIES=1 npm start ) & \
+	( cd services/pokedex-web  && PORT=$(PORT_WEB) $(FRONT_END_ENV) npm start ) & \
+	( cd services/pokedex-htmx && PORT=$(PORT_HTMX) $(FRONT_END_ENV) npm start ) & \
 	wait
 
-.PHONY: run-api
+# One piece at a time, on the same ports as `make run`, so the pieces
+# find each other: run alone, every server defaults to 3000.
+.PHONY: run-api run-web run-htmx
 run-api: db
-	cd services/pokedex && go run .
+	cd services/pokedex && PORT=$(PORT_API) go run .
 
+run-web:
+	@PORT=$(PORT_WEB) $(FRONT_END_ENV) $(MAKE) -C services/pokedex-web run
+
+run-htmx:
+	@PORT=$(PORT_HTMX) $(FRONT_END_ENV) $(MAKE) -C services/pokedex-htmx run
+
+# Any other service with a `run` target, by the name after pokedex-:
+# run-tui, run-cli, run-mobile.
 run-%:
 	@$(MAKE) -C services/pokedex-$* run
 
