@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -11,8 +12,10 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/go-faster/jx"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ogen-go/ogen/middleware"
+	"github.com/ogen-go/ogen/ogenerrors"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -130,6 +133,33 @@ func (service) NewError(_ context.Context, err error) *api.ErrorStatusCode {
 		StatusCode: http.StatusInternalServerError,
 		Response:   api.Error{Message: "internal error (" + id + ")"},
 	}
+}
+
+// trainerTokenHeader is the header the spec's TrainerToken parameter
+// names.
+const trainerTokenHeader = "X-Trainer-Token"
+
+// handleRequestError answers a request the generated router refused
+// before any handler ran. A missing trainer token gets the spec's 401,
+// the answer an unknown token gets from the handlers, so a client has
+// one signal to register on. Every other refusal keeps ogen's own
+// answer.
+func handleRequestError(ctx context.Context, w http.ResponseWriter, r *http.Request, err error) {
+	var param *ogenerrors.DecodeParamError
+	missingToken := errors.As(err, &param) &&
+		param.In.Header() && param.Name == trainerTokenHeader &&
+		len(r.Header.Values(trainerTokenHeader)) == 0
+	if !missingToken {
+		ogenerrors.DefaultErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	e := jx.GetEncoder()
+	defer jx.PutEncoder(e)
+	(&api.Error{Message: "missing trainer token; register first"}).Encode(e)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusUnauthorized)
+	_, _ = w.Write(e.Bytes())
 }
 
 type statusWriter struct {
@@ -268,7 +298,9 @@ func handler() (http.Handler, error) {
 		ready:   readyFn,
 	}
 
-	srv, err := api.NewServer(svc, api.WithMiddleware(observe))
+	srv, err := api.NewServer(svc,
+		api.WithMiddleware(observe),
+		api.WithErrorHandler(handleRequestError))
 	if err != nil {
 		return nil, err
 	}

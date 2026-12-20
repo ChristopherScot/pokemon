@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
 // newHandler builds the server on its in-memory store, whatever the
@@ -27,6 +29,34 @@ func get(t *testing.T, h http.Handler, path string) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 	return w
+}
+
+// post sends a JSON body with exactly the headers given, so a test can
+// leave a header out entirely - which is not the same as sending it
+// empty.
+func post(t *testing.T, h http.Handler, path, body string, header http.Header) *httptest.ResponseRecorder {
+	t.Helper()
+	r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	for name, values := range header {
+		for _, v := range values {
+			r.Header.Add(name, v)
+		}
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+// errorMessage decodes a response as the spec's Error schema, failing
+// the test when it is any other shape.
+func errorMessage(t *testing.T, w *httptest.ResponseRecorder) string {
+	t.Helper()
+	var e api.Error
+	if err := e.UnmarshalJSON(w.Body.Bytes()); err != nil {
+		t.Fatalf("body %s is not the spec's Error: %v", w.Body, err)
+	}
+	return e.Message
 }
 
 func TestHealthz(t *testing.T) {
