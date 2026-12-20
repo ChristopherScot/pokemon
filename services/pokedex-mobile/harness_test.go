@@ -38,6 +38,10 @@ func newHarness(t *testing.T) *harness {
 	t.Helper()
 	w, err := headless.NewWindow(phoneW, phoneH)
 	if err != nil {
+		// A skip on CI would pass a build whose screens were never drawn.
+		if os.Getenv("CI") != "" {
+			t.Fatalf("no GPU available for headless rendering on CI (does the job set EGL_PLATFORM=surfaceless?): %v", err)
+		}
 		t.Skipf("no GPU available for headless rendering: %v", err)
 	}
 	t.Cleanup(w.Release)
