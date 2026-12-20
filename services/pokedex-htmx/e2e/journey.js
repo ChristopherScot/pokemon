@@ -17,6 +17,92 @@ const watch=(p,w)=>{ p.on('pageerror',e=>errs.push(w+': '+e.message))
 const settled=(p,ms=15000)=>p.waitForFunction(
   ()=>!document.body.hasAttribute('data-busy'),null,{timeout:ms})
 
+// Where the journey is, so a failure names the turn and the step rather than
+// surfacing as a bare Playwright timeout.
+let where='setup'
+const fail=(m)=>{ throw new Error(m) }
+const banner=async(p)=>(await p.locator('#banner').textContent()).trim()
+
+// Selection reaches the server on the next 1s poll, and a poll already in
+// flight when the click lands comes back with the old selection and morphs
+// it away. So: click, wait for the server's own markup to show the choice,
+// and click again if a stale poll undid it.
+async function choose(p,what,click,shown,arg){
+  for(let i=0;i<5;i++){
+    await click()
+    if(await p.waitForFunction(shown,arg,{timeout:3000}).then(()=>true,()=>false)) return
+  }
+  fail('the board never showed '+what+' as chosen')
+}
+
+// A poll sent before the last turn can land after it and show the board as it
+// was. Only a poll SENT from now on says whose turn it is.
+async function myTurnArrives(p){
+  const until=Date.now()+15000
+  while(Date.now()<until){
+    const req=await p.waitForRequest((r)=>r.url().includes('/board'),{timeout:until-Date.now()})
+    await req.response(); await settled(p)
+    if(/your turn/.test(await banner(p))) return
+  }
+  fail('the board never said "your turn"')
+}
+
+// One turn, played the way a person would: the first pokemon the board
+// offers as an attacker, the LAST it offers as a target (on a fresh board,
+// not the one it pre-selects), and the attacker's damaging moves in turn.
+// Damaging moves always hit and deal at least 1 unless the target is
+// immune, and cycling means an immunity costs a turn rather than stalling
+// the game.
+const used={}
+async function playTurn(p,who,n){
+  const say=(s)=>{ where='turn '+n+' ('+who+'): '+s }
+  say('reading the board')
+  const offered=async(name)=>p.locator('input[name="'+name+'"]').evaluateAll(
+    (els)=>els.map((e)=>Number(e.value)))
+  const attackers=await offered('attacker'), targets=await offered('target')
+  const preset=await p.locator('input[name="target"][checked]').evaluateAll(
+    (els)=>els.map((e)=>Number(e.value)))
+  if(!attackers.length) fail('no attacker is offered')
+  if(!targets.length) fail('no target is offered')
+  const a=attackers[0], t=targets[targets.length-1]
+  const aName=(await p.locator('#mon-me-'+a+' .name').textContent()).trim()
+  const tName=(await p.locator('#mon-them-'+t+' .name').textContent()).trim()
+
+  say('choosing '+aName+' to attack')
+  await choose(p,aName+' as the attacker',()=>p.click('#mon-me-'+a),
+    (x)=>document.querySelector('#pick-who')?.textContent===x, aName)
+  const damaging=await p.locator('label.movebtn').evaluateAll((ls)=>ls
+    .filter((l)=>Number(l.querySelector('span')?.textContent)>0)
+    .map((l)=>Number(l.id.slice('move-'.length))))
+  if(!damaging.length) fail(aName+' has no damaging move')
+  const m=damaging[(used[who]=(used[who]??-1)+1)%damaging.length]
+
+  say('choosing '+tName+' as the target'+(preset[0]!==t?', over the pre-selected one':''))
+  await choose(p,'move '+m+' and '+tName+' as the target',
+    async()=>{ await p.click('#move-'+m); await p.click('#mon-them-'+t) },
+    ([m,x,y])=>document.querySelector('#move-'+m)?.classList.contains('sel')
+      && document.querySelector('#go')?.textContent==='attack '+x
+      && document.querySelector('#pick-who')?.textContent===y, [m,tName,aName])
+
+  say('attacking '+tName)
+  const [res]=await Promise.all([
+    p.waitForResponse((r)=>r.url().endsWith('/turn')&&r.request().method()==='POST'),
+    p.click('#go')])
+  const body=await res.text()
+  await settled(p)
+  // From the response, not the page: a stale poll may already have redrawn it.
+  const now=body.match(/id="banner"[^>]*>([^<]*)</)?.[1]??''
+  if(/your turn/.test(now)){
+    const said=[...body.matchAll(/<div class="weak">([^<]*)<\/div>/g)].pop()
+    fail('the server refused the turn: '+(said?said[1]:'(no reason shown)'))
+  }
+  // The newest "used" line is this turn's; it names whoever was hit.
+  const line=[...body.matchAll(/<div[^>]*>([^<]* used [^<]*)<\/div>/g)].pop()?.[1]??''
+  if(!line.toLowerCase().includes(' on '+tName.replace(/-/g,' ')))
+    fail('the attack did not land on '+tName+': '+JSON.stringify(line))
+  return { overPreset: preset[0]!==t, won: /you win/.test(now), banner: now }
+}
+
 ;(async()=>{
 const br=await chromium.launch({ignoreHTTPSErrors:true})
 const c1=await br.newContext({ignoreHTTPSErrors:true}), c2=await br.newContext({ignoreHTTPSErrors:true})
@@ -24,7 +110,7 @@ const h=await c1.newPage(), g=await c2.newPage()
 watch(h,'HOST'); watch(g,'GUEST')
 const hn='h'+Math.floor(Math.random()*99999), gn='g'+Math.floor(Math.random()*99999)
 
-console.log('1. host: pick a team as a new visitor, then register when asked')
+console.log(where='1. host: pick a team as a new visitor, then register when asked')
 await h.goto(B+'/',{waitUntil:'networkidle'})
 // settled() reads an attribute page.js sets. If that script fails to load
 // the predicate is true from the first poll and every wait below becomes a
@@ -46,7 +132,7 @@ const id=new URL(h.url()).pathname.split('/').pop()
 ok(true,'landed on battle '+id)
 ok(!/Pick your team/.test(await h.locator('body').innerText()), 'not asked for a team again')
 
-console.log('2. guest: register in the lobby, then join from it')
+console.log(where='2. guest: register in the lobby, then join from it')
 await g.goto(B+'/battle',{waitUntil:'networkidle'})
 await g.fill('#name',gn); await g.click('#reg'); await settled(g)
 ok(/you are/.test(await g.locator('body').innerText()), 'registered')
@@ -60,7 +146,7 @@ ok(await g.locator('.card.picked').count()===3, 'and the guest cards show as pic
 await g.click('#ready'); await settled(g)
 ok(g.url().includes('/battle/'+id), 'guest joined the battle')
 
-console.log('3. both boards are live')
+console.log(where='3. both boards are live')
 // The banner is polled every 1s, so settled() says nothing about it - there
 // is no request in flight between polls. Wait for the text itself.
 await h.waitForFunction(
@@ -70,16 +156,12 @@ await h.waitForFunction(
 const hb=(await h.locator('#banner').textContent()).trim()
 ok(!/waiting for an opponent/.test(hb), 'host sees the join: '+JSON.stringify(hb))
 
-console.log('4. take a turn')
-if(await h.locator('#go').count()){
-  await h.click('#go'); await settled(h)
-  await h.waitForFunction(
-    ()=>/waiting on/.test(document.querySelector('#banner').textContent),
-    null,{timeout:15000}).catch(()=>{})
-}
-ok(/waiting on/.test((await h.locator('#banner').textContent()).trim()), 'turn passed to the guest')
+console.log(where='4. host takes a turn, choosing a target other than the pre-selected one')
+const first=await playTurn(h,'host',1)
+ok(first.overPreset, 'the host chose a target the board did not pre-select')
+ok(/waiting on/.test(first.banner), 'turn passed to the guest')
 
-console.log('5. host wanders back to the pokedex mid-game, then returns')
+console.log(where='5. host wanders back to the pokedex mid-game, then returns')
 await h.goto(B+'/',{waitUntil:'networkidle'})
 const back=await h.locator('a.battle-link[href="/battle/'+id+'"]').count()
 ok(back>0,'the pokedex offers a way back to the battle')
@@ -87,6 +169,36 @@ if(back){ await h.click('a.battle-link[href="/battle/'+id+'"]'); await settled(h
 ok(h.url().endsWith('/battle/'+id), 'back on the battle')
 ok(await h.locator('.mon').count()===6, 'the board is intact')
 
+console.log(where='6. play on until someone wins')
+// Damage varies only by its roll, and with these teams a game where every
+// roll is the lowest lasts 28 turns. The cap sits above 144, a bound on any
+// game these teams play this way, so it only catches a game that has stopped
+// making progress.
+const CAP=150
+const players={host:[h,'guest'],guest:[g,'host']}
+let who='guest', n=2
+for(;;n++){
+  if(n>CAP){ where='turn '+n; fail('no winner after '+CAP+' turns') }
+  where='turn '+n+' ('+who+'): waiting for "your turn"'
+  await myTurnArrives(players[who][0])
+  if((await playTurn(players[who][0],who,n)).won) break
+  who=players[who][1]
+}
+const [w,l]=[players[who][0],players[players[who][1]][0]], wName=who==='host'?hn:gn
+ok(true, who+' won on turn '+n)
+// The winner learned it from its own turn; the loser from a poll. Either may
+// first see one stale poll, so wait for the end state rather than sample it.
+const ended=(p,text)=>p.waitForFunction((x)=>{
+  const b=document.querySelector('#board')
+  return b && !b.hasAttribute('hx-trigger') && document.querySelector('#banner').textContent.includes(x)
+},text,{timeout:15000}).then(()=>true,()=>false)
+where='after the game'
+ok(await ended(w,'you win') && await ended(l,wName+' wins'),
+  'both boards name the winner, and neither renders a poll')
+const polls=[w,l].map((p)=>{ let c=0; p.on('request',(r)=>{ if(r.url().includes('/board')) c++ }); return ()=>c })
+await w.waitForTimeout(2500)
+ok(polls.every((c)=>c()===0), 'and neither keeps polling')
+
 console.log('\nERRORS:', errs.length?errs:'none')
 await br.close(); process.exit(failed||errs.length?1:0)
-})().catch(e=>{console.log('THREW:',e.message); console.log(errs); process.exit(1)})
+})().catch(e=>{console.log('FAILED at '+where+': '+e.message); console.log(errs); process.exit(1)})
