@@ -257,10 +257,15 @@ test('the trainer cookie, which holds the API token, is HttpOnly and Secure', as
 })
 
 test('a stale trainer cookie is cleared with the flags it was set with', async () => {
-  const { cleared } = await trainerCookies()
+  const { set, cleared } = await trainerCookies()
   expect(cleared).toMatch(/^trainer=;/)
   expect(attributes(cleared)).toEqual(
-    expect.arrayContaining(['max-age=0', 'httponly', 'secure', 'samesite=lax', 'path=/']))
+    expect.arrayContaining(['max-age=0', 'httponly', 'secure']))
+  // Everything but the lifetime matches, so an attribute added to only
+  // one of the two cookies shows up here.
+  const flags = (cookie: string) =>
+    attributes(cookie).filter((a) => !a.startsWith('max-age=')).sort()
+  expect(flags(cleared)).toEqual(flags(set))
 })
 
 // Over plain HTTP a browser may refuse a Secure cookie, and with it a
