@@ -186,9 +186,15 @@ test: db $(addprefix test-,$(SERVICES))
 # POKEDEX_TEST_DSN is what makes the database tests RUN rather than
 # skip, and a skip reads as a pass - so it is set here rather than left
 # to whoever remembers.
+#
+# DATABASE_URL is emptied for the run, as it is in CI. Exported, it
+# switches the server the tests build onto postgres, and those tests
+# then pass or fail on whether the dev database happens to be seeded.
+# Set on the sub-make's command line rather than unset in its
+# environment, so it also overrides a DATABASE_URL given to this make.
 test-%: db
 	@echo "==> test $*"
-	@cd services/$* && POKEDEX_TEST_DSN="$(DATABASE_URL)" $(MAKE) test
+	@cd services/$* && POKEDEX_TEST_DSN="$(DATABASE_URL)" $(MAKE) test DATABASE_URL=
 
 # --- run --------------------------------------------------------------
 
