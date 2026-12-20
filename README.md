@@ -78,18 +78,17 @@ own:
 
 ```sh
 cd services/pokedex-web
-make deps        # not plain npm install: see below
-POKEDEX_URL=http://127.0.0.1:3000 PORT=3001 INSECURE_COOKIES=1 npm start
+POKEDEX_URL=http://127.0.0.1:3000 PORT=3001 INSECURE_COOKIES=1 make run
 ```
 
-`make deps` builds the API client before installing. The front ends
-depend on `services/pokedex/clients/ts` by path, and npm does not build
-it, so in a fresh clone a plain `npm install` leaves a server that stops
-at start-up with `ERR_MODULE_NOT_FOUND`.
+`make run` rather than `npm install` and `npm start`, because it builds
+the API client first. The front ends depend on
+`services/pokedex/clients/ts` by path, and npm does not build it, so in
+a fresh clone `npm start` stops at start-up with `ERR_MODULE_NOT_FOUND`.
 
 `INSECURE_COOKIES=1` leaves the `Secure` flag off the cookies a front
 end sets, because here it is served over plain http rather than https.
-`make run` sets it for both front ends.
+The root `make run` sets it for both front ends.
 
 Open <http://localhost:3001>. Pick three pokemon, hit **Ready to
 battle**, choose a trainer name. To play both sides, open the same URL
@@ -113,7 +112,7 @@ a popular port besides. Each takes `PORT`:
 
 ```sh
 DATABASE_URL=$DB PORT=19001 go run .
-POKEDEX_URL=http://127.0.0.1:19001 PORT=19002 INSECURE_COOKIES=1 npm start
+POKEDEX_URL=http://127.0.0.1:19001 PORT=19002 INSECURE_COOKIES=1 make run
 ```
 
 `make run` takes all three at once:
