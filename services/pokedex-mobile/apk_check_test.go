@@ -20,14 +20,21 @@ const (
 
 // `make apk-check` is judged by its exit status: a check that prints a
 // problem and exits 0 passes in every script and CI step that runs it.
-// It runs against this directory's Makefile with stand-in tools first on
-// PATH, so the machine's own JDK and Android SDK do not decide the result.
-// The NDK is not covered: apk-check leaves it to gogio.
+// It runs a copy of this directory's Makefile with stand-in tools first
+// on PATH, so the machine's own JDK and Android SDK do not decide the
+// result. The NDK is not covered: apk-check leaves it to gogio.
 func TestAPKCheckFailsWhenAToolIsMissingOrTooOld(t *testing.T) {
 	for _, tool := range []string{"make", "bash"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s not installed: %v", tool, err)
 		}
+	}
+	// Read by the test, not only by make: go test caches a result
+	// against the files the test process opens, so this is what makes a
+	// change to the Makefile alone run the test again.
+	makefile, err := os.ReadFile("Makefile")
+	if err != nil {
+		t.Fatal(err)
 	}
 	const (
 		jdk17     = `echo 'openjdk version "17.0.9" 2023-10-17' >&2`
@@ -114,7 +121,15 @@ func TestAPKCheckFailsWhenAToolIsMissingOrTooOld(t *testing.T) {
 				}
 			}
 
+			// An empty directory, so a Makefile.local beside the real
+			// Makefile cannot change what it checks.
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "Makefile"), makefile, 0o644); err != nil {
+				t.Fatal(err)
+			}
+
 			cmd := exec.Command("make", "--no-print-directory", "apk-check")
+			cmd.Dir = dir
 			cmd.Env = append(envWithout("PATH", "ANDROID_HOME", "BUILD_TOOLS", "JAVA_HOME", "MAKEFLAGS", "MFLAGS", "MAKELEVEL"),
 				"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 				"ANDROID_HOME="+sdk,
