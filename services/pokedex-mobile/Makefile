@@ -144,4 +144,6 @@ clean:
 	go clean
 	rm -f pokedex-mobile pokedex-mobile*.apk
 
+# Optional: a Makefile.local beside this file adds targets of your own;
+# define help-local there to list them in `make help`.
 -include Makefile.local
