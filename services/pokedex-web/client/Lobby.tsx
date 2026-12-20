@@ -6,7 +6,9 @@ import { V } from './shared.ts'
 import { useWaiting } from './useWaiting.ts'
 
 type Waiting = WaitingBattle
-export type Trainer = { name: string; token: string }
+// All the browser knows of a trainer: the token stays in an HttpOnly
+// cookie that only the server reads.
+export type Trainer = { name: string }
 
 const POLL = 3000
 

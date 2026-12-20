@@ -12,19 +12,19 @@ const waiting = [
 ] as never
 
 test('each waiting battle links to the team picker', () => {
-  render(<Lobby me={{ name: 'ash', token: 't' }} initial={waiting} />)
+  render(<Lobby me={{ name: 'ash' }} initial={waiting} />)
   const join = screen.getByRole('link', { name: 'join' })
   expect(join).toHaveAttribute('href', '/?join=xyz789')
 })
 
 test('the typed-team input is gone', () => {
-  render(<Lobby me={{ name: 'ash', token: 't' }} initial={waiting} />)
+  render(<Lobby me={{ name: 'ash' }} initial={waiting} />)
   expect(screen.queryByPlaceholderText(/charizard/i)).toBeNull()
 })
 
 test('a trainer can always register again', async () => {
   const user = userEvent.setup()
-  render(<Lobby me={{ name: 'ash', token: 'stale' }} initial={[]} />)
+  render(<Lobby me={{ name: 'ash' }} initial={[]} />)
 
   expect(screen.queryByLabelText('Trainer name')).toBeNull()
   await user.click(screen.getByRole('button', { name: /not you/i }))
@@ -44,7 +44,7 @@ test('a stale trainer reloads into the register form rather than failing silentl
     ok: false, status: 401, json: async () => ({ message: 'register first' }),
   }))
 
-  render(<Lobby me={{ name: 'ash', token: 'stale' }} initial={[]} />)
+  render(<Lobby me={{ name: 'ash' }} initial={[]} />)
   await user.click(screen.getByRole('button', { name: /open with a random team/i }))
 
   await waitFor(() => expect(reload).toHaveBeenCalled())
@@ -60,7 +60,7 @@ test('opening sends an empty body and lands on the new battle', async () => {
     return { ok: true, status: 200, json: async () => ({ id: 'new123' }) }
   })
 
-  render(<Lobby me={{ name: 'ash', token: 't' }} initial={[]} />)
+  render(<Lobby me={{ name: 'ash' }} initial={[]} />)
   await user.click(screen.getByRole('button', { name: /open with a random team/i }))
 
   await waitFor(() => expect(loc.href).toBe('/battle/new123'))
