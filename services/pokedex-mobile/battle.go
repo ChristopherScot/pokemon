@@ -341,7 +341,7 @@ func (a *ui) send(b *api.Battle) {
 	a.sel.reset()
 }
 
-// keepWatching long-polls while it is not our turn so the opponent's move appears without a manual refresh.
+// keepWatching long-polls while it is not our turn, so the opponent joining or moving appears without a manual refresh.
 func (a *ui) keepWatching(b *api.Battle) {
 	if a.watching || b.Status == "finished" || a.bc.MyTurn(b) {
 		return

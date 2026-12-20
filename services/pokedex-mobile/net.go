@@ -139,7 +139,7 @@ func (u *ui) attack(id string, attacker, move, target int) {
 	})
 }
 
-// watch long-polls for the opponent's move; longer deadline than the rest, and no busy flag since it is expected to wait.
+// watch long-polls until the battle changes, when the opponent joins or moves; longer deadline than the rest, and no busy flag since it is expected to wait.
 func (u *ui) watch(id string, seen int) {
 	bc := u.bc
 	if bc == nil {
