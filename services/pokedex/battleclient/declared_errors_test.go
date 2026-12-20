@@ -12,40 +12,33 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-faster/yaml"
+	"github.com/ogen-go/ogen"
 )
 
-type specOperation struct {
-	OperationID string         `yaml:"operationId"`
-	Responses   map[string]any `yaml:"responses"`
-}
-
-type specPathItem struct {
-	Get    *specOperation `yaml:"get"`
-	Put    *specOperation `yaml:"put"`
-	Post   *specOperation `yaml:"post"`
-	Delete *specOperation `yaml:"delete"`
-	Patch  *specOperation `yaml:"patch"`
-}
-
 // declaredErrorStatuses maps every operationId in openapi.yml to the
-// non-2xx statuses it declares. `default` is left out: the generated
-// client returns it as an error, so it never reaches a type switch here.
+// non-2xx statuses it declares, parsed by ogen as the generator parses
+// it. `default` is left out: the generated client returns it as an
+// error, so it never reaches a type switch here.
 func declaredErrorStatuses(t *testing.T) map[string][]int {
 	t.Helper()
 	b, err := os.ReadFile("../openapi.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var spec struct {
-		Paths map[string]specPathItem `yaml:"paths"`
-	}
-	if err := yaml.Unmarshal(b, &spec); err != nil {
+	spec, err := ogen.Parse(b)
+	if err != nil {
 		t.Fatalf("parsing openapi.yml: %v", err)
 	}
 	byOp := map[string][]int{}
 	for _, item := range spec.Paths {
-		for _, op := range []*specOperation{item.Get, item.Put, item.Post, item.Delete, item.Patch} {
+		ops := []*ogen.Operation{
+			item.Get, item.Put, item.Post, item.Delete, item.Options,
+			item.Head, item.Patch, item.Trace, item.Query,
+		}
+		for _, op := range item.AdditionalOperations {
+			ops = append(ops, op)
+		}
+		for _, op := range ops {
 			if op == nil {
 				continue
 			}
