@@ -111,11 +111,11 @@ POKEDEX_URL=http://127.0.0.1:3000 go run .
 a popular port besides. Each takes `PORT`:
 
 ```sh
-DATABASE_URL=$DB PORT=19001 go run .
-POKEDEX_URL=http://127.0.0.1:19001 PORT=19002 INSECURE_COOKIES=1 make run
+DATABASE_URL=$DB PORT=19000 go run .
+POKEDEX_URL=http://127.0.0.1:19000 PORT=19001 INSECURE_COOKIES=1 make run
 ```
 
-`make run` takes all three at once:
+The root `make run` takes all three at once:
 `make run PORT_API=19000 PORT_WEB=19001 PORT_HTMX=19002`.
 
 **The CLI or TUI shows data you did not seed** — they default to the
