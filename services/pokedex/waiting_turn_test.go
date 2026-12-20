@@ -43,6 +43,8 @@ func TestATurnBeforeAnyoneJoinsSaysTheBattleIsWaiting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a turn while waiting: %v", err)
 	}
+	// Wording on purpose: the message is the API's behaviour here, and
+	// it was the bug - the status was already 409.
 	if strings.Contains(msg, "not waiting") || !strings.Contains(msg, "waiting for an opponent") {
 		t.Errorf("a turn while waiting is refused with %q, which does not say the battle is waiting for an opponent", msg)
 	}
