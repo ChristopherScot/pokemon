@@ -8,6 +8,9 @@
 services:
   postgres:
     image: postgres:16-alpine
+    # The port, password and database name below are repeated in
+    # Makefile.local (COMPOSE_DSN) and the root Makefile (PGPORT,
+    # DATABASE_URL). Change one, change all three.
     environment:
       POSTGRES_PASSWORD: test
       POSTGRES_DB: pokedex
