@@ -37,7 +37,7 @@ func TestEveryFinishedBattleHasAWinner(t *testing.T) {
 		opened, err := s.CreateBattle(ctx, &api.CreateBattle{},
 			api.CreateBattleParams{XTrainerToken: tokens["ash"]})
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("game %d: opening: %v", game, err)
 		}
 		created, ok := opened.(*api.Battle)
 		if !ok {
@@ -46,7 +46,7 @@ func TestEveryFinishedBattleHasAWinner(t *testing.T) {
 		joined, err := s.JoinBattle(ctx, &api.JoinBattle{},
 			api.JoinBattleParams{ID: created.ID, XTrainerToken: tokens["gary"]})
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("game %d: joining: %v", game, err)
 		}
 		b, ok := joined.(*api.Battle)
 		if !ok {
@@ -64,7 +64,7 @@ func TestEveryFinishedBattleHasAWinner(t *testing.T) {
 				&api.TakeTurn{Attacker: attacker, Move: move, Target: target},
 				api.TakeTurnParams{ID: created.ID, XTrainerToken: tokens[mover]})
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("game %d turn %d: %v", game, turn, err)
 			}
 			if b, ok = res.(*api.Battle); !ok {
 				t.Fatalf("game %d turn %d rejected: %#v", game, turn, res)
