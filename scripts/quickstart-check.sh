@@ -25,6 +25,12 @@ repo=${1:-$root}
 branch=${2:-$(git -C "$root" rev-parse --abbrev-ref HEAD)}
 timeout=${TIMEOUT:-180}
 
+# The root Makefile takes these from the environment when set (`?=`,
+# and `ifeq ($(CI),)` for whether to start postgres), so a caller's
+# would point the clone at another database or API, or skip its own
+# postgres. A newcomer's shell has none of them.
+unset CI DATABASE_URL PGPORT POKEDEX_URL MAKEFLAGS MAKELEVEL
+
 # make's `?=` lets the environment set these, so `make run` stays the
 # literal command the README gives.
 export PORT_API=${PORT_API:-19000} PORT_WEB=${PORT_WEB:-19001} PORT_HTMX=${PORT_HTMX:-19002}
