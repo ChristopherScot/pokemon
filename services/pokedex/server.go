@@ -139,11 +139,14 @@ func (service) NewError(_ context.Context, err error) *api.ErrorStatusCode {
 // names.
 const trainerTokenHeader = "X-Trainer-Token"
 
-// handleRequestError answers a request the generated router refused
-// before any handler ran. A missing trainer token gets the spec's 401,
-// the answer an unknown token gets from the handlers, so a client has
-// one signal to register on. Every other refusal keeps ogen's own
-// answer.
+// handleRequestError answers the errors the generated server does not
+// turn into a typed response: mostly requests it refused before any
+// handler ran, but also an unimplemented operation or a response that
+// failed to encode. A missing trainer token gets the spec's 401, the
+// answer an unknown token gets from the handlers, so a client has one
+// signal to register on. Everything else keeps ogen's own answer:
+// clients match on those 400 bodies, so rendering them as the spec's
+// Error is a decision for every service at once, not a tidy-up here.
 func handleRequestError(ctx context.Context, w http.ResponseWriter, r *http.Request, err error) {
 	var param *ogenerrors.DecodeParamError
 	missingToken := errors.As(err, &param) &&
