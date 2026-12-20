@@ -44,13 +44,14 @@ gogio reports itself before it compiles anything, and they check the
 a Java runtime without a compiler fails them. gogio is installed on
 first use.
 
-Locally, the APK is signed with the Android debug key in
-`~/.android/debug.keystore`, which `make apk` creates if it is missing
-and then reuses, so your own builds upgrade one another. CI makes a new
-key on every run. Android identifies an app by (app id, signing key) and
-refuses an upgrade signed with a different key, so a release cannot
-replace an earlier release or a local build, nor a local build a
-release: uninstall first. A local build is also versionCode 1
+The APK is signed with a debug key, which is enough for a phone to
+install after allowing unknown sources. Locally that is the Android
+debug key in `~/.android/debug.keystore`, which `make apk` creates if it
+is missing and then reuses, so your own builds upgrade one another. CI
+makes a new key on every run. Android identifies an app by (app id,
+signing key) and refuses an upgrade signed with a different key, so a
+release cannot replace an earlier release or a local build, nor a local
+build a release: uninstall first. A local build is also versionCode 1
 (`VERSION_CODE`) and CI uses its run number, so a local build over a
 release is refused as a downgrade too.
 
