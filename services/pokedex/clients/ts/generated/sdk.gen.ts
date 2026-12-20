@@ -75,7 +75,7 @@ export const getReadyz = <ThrowOnError extends boolean = false>(options?: Option
 /**
  * Claim a trainer name and receive a token.
  *
- * The token authorises this trainer's moves; the name is public. This is not authentication - it stops one player moving another player's Pokemon, nothing more. Names are first-come, and a name already in use is a 409.
+ * The token authorises this trainer's moves; the name is public. This is not authentication - it stops one player moving another player's Pokemon, nothing more. Names are first-come, and a name already in use is a 409. Surrounding whitespace is trimmed, and a name that is blank once trimmed is a 400.
  *
  */
 export const registerTrainer = <ThrowOnError extends boolean = false>(options: Options<RegisterTrainerData, ThrowOnError>): RequestResult<RegisterTrainerResponses, RegisterTrainerErrors, ThrowOnError> => (options.client ?? client).post<RegisterTrainerResponses, RegisterTrainerErrors, ThrowOnError>({

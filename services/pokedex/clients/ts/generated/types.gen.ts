@@ -10,7 +10,7 @@ export type ClientOptions = {
 
 export type RegisterTrainer = {
     /**
-     * Displayed to other trainers in the lobby.
+     * Displayed to other trainers in the lobby. Surrounding whitespace is trimmed.
      *
      * minLength: 1, maxLength: 32
      */
@@ -789,7 +789,7 @@ export type TakeTurnErrors = {
      */
     404: Error;
     /**
-     * Not your turn, or the move is not legal.
+     * Not your turn, the move is not legal, or the battle is not in progress: nobody has joined it yet, or it is finished.
      */
     409: Error;
     /**

@@ -96,7 +96,7 @@ type Handler interface {
 	//
 	// The token authorises this trainer's moves; the name is public. This is not authentication - it stops
 	// one player moving another player's Pokemon, nothing more. Names are first-come, and a name already
-	// in use is a 409.
+	// in use is a 409. Surrounding whitespace is trimmed, and a name that is blank once trimmed is a 400.
 	//
 	// POST /trainers
 	RegisterTrainer(ctx context.Context, req *RegisterTrainer) (RegisterTrainerRes, error)
