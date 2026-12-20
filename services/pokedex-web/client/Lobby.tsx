@@ -24,12 +24,11 @@ export function Lobby({ me, initial }: { me: Trainer | null; initial: Waiting[] 
         {me && <> · <button type="button" className="linkish" onClick={() => setRenaming(true)}>not you?</button></>}
       </p>
 
-      {/* Always reachable, not only when there is no cookie. Trainers
-          live in the API's memory, so a deploy invalidates every token
-          while the cookie survives - the page then said "you are
-          <name>" and every action answered "register first", with the
-          only form that could fix it hidden BECAUSE a cookie was
-          present. */}
+      {/* Always reachable, not only when there is no cookie: the cookie
+          can name a trainer the API no longer has - an API running
+          without DATABASE_URL keeps trainers in memory and loses them
+          all when it restarts. Every action then answers "register
+          first", and this form is the only way out. */}
       {(!me || renaming) && <Register onError={setError} />}
       {error && <p className="sub" role="alert">{error}</p>}
 
