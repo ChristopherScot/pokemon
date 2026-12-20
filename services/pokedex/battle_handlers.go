@@ -144,7 +144,7 @@ func (s service) TakeTurn(ctx context.Context, req *api.TakeTurn, params api.Tak
 		errors.Is(err, errIllegalMove),
 		errors.Is(err, errTargetFainted),
 		errors.Is(err, errBattleOver),
-		errors.Is(err, errNotWaiting):
+		errors.Is(err, errNotStarted):
 		return &api.TakeTurnConflict{Message: err.Error()}, nil
 	default:
 		return nil, err

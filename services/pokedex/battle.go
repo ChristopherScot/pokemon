@@ -53,7 +53,7 @@ var (
 	errBattleOver     = errors.New("battle is already finished")
 	errBattleFull     = errors.New("battle already has two trainers")
 	errAlreadyIn      = errors.New("you are already in this battle")
-	errNotWaiting     = errors.New("battle is not waiting for an opponent")
+	errNotStarted     = errors.New("battle has not started: it is waiting for an opponent")
 	errUnknownMon     = errors.New("unknown pokemon")
 	errNotYourMon     = errors.New("that pokemon is not yours")
 	errTargetFainted  = errors.New("that target has already fainted")
@@ -503,7 +503,7 @@ func (b *battle) takeTurn(token string, attackerIdx, moveIdx, targetIdx int, rng
 		return errBattleOver
 	}
 	if b.status != api.BattleStatusActive {
-		return errNotWaiting
+		return errNotStarted
 	}
 
 	me, opponent := b.sides[b.turn], b.sides[1-b.turn]
