@@ -7,9 +7,20 @@ name: pokedex-tui
 on:
   push:
     branches: [main]
-    paths: ['services/pokedex-tui/**', '.github/workflows/pokedex-tui.yaml']
+    # The same list for push and pull_request: a path only push lists is
+    # first run after it merges. That includes this file, so an edit to
+    # the workflow runs on its own PR.
+    #
+    # services/pokedex is a sibling this builds against: go.mod replaces
+    # it with ../pokedex, so a change there can break this build, and no
+    # other workflow builds it. The whole directory, because Go reads
+    # that module's go.mod too, and a list of the packages imported
+    # today would be a copy of the import graph that nothing updates.
+    paths: ['services/pokedex-tui/**', 'services/pokedex/**',
+            '.github/workflows/pokedex-tui.yaml']
   pull_request:
-    paths: ['services/pokedex-tui/**']
+    paths: ['services/pokedex-tui/**', 'services/pokedex/**',
+            '.github/workflows/pokedex-tui.yaml']
   workflow_dispatch:
 
 jobs:
