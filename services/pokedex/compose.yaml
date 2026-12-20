@@ -24,9 +24,10 @@ services:
       POSTGRES_PASSWORD: test
       POSTGRES_DB: pokedex
     # 15432, not 5432: a dev box usually has a postgres already, and the
-    # tests drop every table they touch.
+    # tests drop every table they touch. Loopback only: the password is
+    # `test` and the user is a superuser, so it is not for the network.
     ports:
-      - "15432:5432"
+      - "127.0.0.1:15432:5432"
     # Over TCP, the way the tests connect. While the image initialises -
     # every start, on tmpfs - it runs a temporary server on the unix
     # socket only, so a socket check can pass while port 5432 still
