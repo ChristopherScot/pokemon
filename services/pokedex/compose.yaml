@@ -27,8 +27,12 @@ services:
     # tests drop every table they touch.
     ports:
       - "15432:5432"
+    # Over TCP, the way the tests connect. While the image initialises -
+    # every start, on tmpfs - it runs a temporary server on the unix
+    # socket only, so a socket check can pass while port 5432 still
+    # refuses connections.
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d pokedex"]
       interval: 2s
       timeout: 3s
       retries: 15
