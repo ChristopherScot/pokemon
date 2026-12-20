@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -16,19 +17,24 @@ import (
 func TestABlankTrainerNameIsABadRequest(t *testing.T) {
 	h := newHandler(t)
 	for _, name := range []string{"   ", "\t", "\u00a0"} {
-		body, err := json.Marshal(map[string]string{"name": name})
-		if err != nil {
-			t.Fatal(err)
-		}
-		w := post(t, h, "/trainers", string(body), nil)
-		if w.Code != http.StatusBadRequest {
-			t.Errorf("registering %q: status %d, want %d; body %s",
-				name, w.Code, http.StatusBadRequest, w.Body)
-			continue
-		}
-		if errorMessage(t, w) == "" {
-			t.Errorf("registering %q: the 400 says nothing", name)
-		}
+		t.Run(fmt.Sprintf("%q", name), func(t *testing.T) {
+			body, err := json.Marshal(map[string]string{"name": name})
+			if err != nil {
+				t.Fatal(err)
+			}
+			w := post(t, h, "/trainers", string(body), nil)
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("registering %q: status %d, want %d; body %s",
+					name, w.Code, http.StatusBadRequest, w.Body)
+			}
+			msg, err := errorMessage(w.Body.Bytes())
+			if err != nil {
+				t.Fatalf("registering %q: %v", name, err)
+			}
+			if msg == "" {
+				t.Errorf("registering %q: the 400 says nothing", name)
+			}
+		})
 	}
 }
 
@@ -53,9 +59,12 @@ func TestABlankNameReachesAGoClientAsTheServersMessage(t *testing.T) {
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 
-	want := errorMessage(t, post(t, h, "/trainers", `{"name":"   "}`, nil))
+	want, err := errorMessage(post(t, h, "/trainers", `{"name":"   "}`, nil).Body.Bytes())
+	if err != nil {
+		t.Fatalf("registering a blank name over HTTP: %v", err)
+	}
 
-	_, err := battleclient.Register(t.Context(), srv.URL, "   ", "pokedex-test")
+	_, err = battleclient.Register(t.Context(), srv.URL, "   ", "pokedex-test")
 	if err == nil {
 		t.Fatal("registering a blank name succeeded")
 	}

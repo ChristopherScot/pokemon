@@ -39,7 +39,10 @@ func TestATurnBeforeAnyoneJoinsSaysTheBattleIsWaiting(t *testing.T) {
 		t.Fatalf("a turn while waiting: status %d, want %d; body %s",
 			w.Code, http.StatusConflict, w.Body)
 	}
-	msg := errorMessage(t, w)
+	msg, err := errorMessage(w.Body.Bytes())
+	if err != nil {
+		t.Fatalf("a turn while waiting: %v", err)
+	}
 	if strings.Contains(msg, "not waiting") || !strings.Contains(msg, "waiting for an opponent") {
 		t.Errorf("a turn while waiting is refused with %q, which does not say the battle is waiting for an opponent", msg)
 	}

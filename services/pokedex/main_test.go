@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -48,15 +49,15 @@ func post(t *testing.T, h http.Handler, path, body string, header http.Header) *
 	return w
 }
 
-// errorMessage decodes a response as the spec's Error schema, failing
-// the test when it is any other shape.
-func errorMessage(t *testing.T, w *httptest.ResponseRecorder) string {
-	t.Helper()
+// errorMessage decodes a response body as the spec's Error schema. A
+// body of any other shape is an error, for the test to report with
+// the request that produced it.
+func errorMessage(body []byte) (string, error) {
 	var e api.Error
-	if err := e.UnmarshalJSON(w.Body.Bytes()); err != nil {
-		t.Fatalf("body %s is not the spec's Error: %v", w.Body, err)
+	if err := e.UnmarshalJSON(body); err != nil {
+		return "", fmt.Errorf("body %s is not the spec's Error: %w", body, err)
 	}
-	return e.Message
+	return e.Message, nil
 }
 
 func TestHealthz(t *testing.T) {
