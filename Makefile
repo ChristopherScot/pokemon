@@ -73,7 +73,7 @@ help:
 	@echo "  make run          API + both front ends together"
 	@echo "  make db           just start postgres"
 	@echo "  make seed         load the 100 pokemon"
-	@echo "  make regen        regenerate the code derived from openapi.yml"
+	@echo "  make regen        regenerate each service's generated code"
 	@echo "  make tidy         go mod tidy every Go service"
 	@echo "  make clean        stop postgres, remove build output"
 	@echo "  make quickstart-check   clone HEAD, check setup + run work (minutes)"
@@ -147,22 +147,18 @@ $(CURDIR)/.bin/homelabctl:
 	@curl -fsSL https://github.com/ChristopherScot/homelabctl/releases/latest/download/homelabctl_$(shell uname -s | tr A-Z a-z)_$(shell uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz \
 		| tar -xz -C $(CURDIR)/.bin homelabctl
 
-# Run this after editing openapi.yml.
+# Run this after editing a service's openapi.yml.
 #
 # CI runs `homelabctl regen` and fails if the result differs from what is
 # committed. Without this target that command lived only in the workflow,
 # so the first thing to notice stale generated code was a red build on a
 # branch - and the fix was a command you had to read the workflow to find.
 #
-# regen covers the API code and the module: it runs `go generate
-# ./...`, which is where the oapi-gen directive is (the ogen server and
-# the TypeScript client), then `go mod tidy`. One target rather than
-# two, and it cannot drift from what CI does because it is the same
-# command.
-#
-# It does not run sqlc, and nothing else does either: after editing
-# migrations/ or queries/, regenerate internal/dbgen by running sqlc
-# yourself from services/pokedex.
+# regen runs `homelabctl regen` in every service homelabctl manages -
+# the same command CI runs, so the two cannot drift - and `go mod tidy`
+# in the Go services it does not manage. What a service generates, and
+# from what, is that service's to say: for the API and its database
+# layer, see services/pokedex.
 .PHONY: regen
 regen: $(addprefix regen-,$(MANAGED_SERVICES)) $(addprefix tidy-,$(UNMANAGED_GO))
 	@echo "regenerated: $(MANAGED_SERVICES)$(if $(UNMANAGED_GO), (tidied:$(UNMANAGED_GO)))"
