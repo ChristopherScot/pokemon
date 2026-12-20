@@ -15,11 +15,11 @@ import (
 	"github.com/ogen-go/ogen"
 )
 
-// declaredErrorStatuses maps every operationId in openapi.yml to the
-// non-2xx statuses it declares, parsed by ogen as the generator parses
-// it. `default` is left out: the generated client returns it as an
-// error, so it never reaches a type switch here.
-func declaredErrorStatuses(t *testing.T) map[string][]int {
+// declaredResponses maps every operationId in openapi.yml to the
+// response keys it declares, parsed by ogen as the generator parses it.
+// `default` is left out: the generated client returns it as an error, so
+// it never reaches a type switch here.
+func declaredResponses(t *testing.T) map[string][]string {
 	t.Helper()
 	b, err := os.ReadFile("../openapi.yml")
 	if err != nil {
@@ -29,7 +29,7 @@ func declaredErrorStatuses(t *testing.T) map[string][]int {
 	if err != nil {
 		t.Fatalf("parsing openapi.yml: %v", err)
 	}
-	byOp := map[string][]int{}
+	byOp := map[string][]string{}
 	for _, item := range spec.Paths {
 		ops := []*ogen.Operation{
 			item.Get, item.Put, item.Post, item.Delete, item.Options,
@@ -42,16 +42,14 @@ func declaredErrorStatuses(t *testing.T) map[string][]int {
 			if op == nil {
 				continue
 			}
-			codes := []int{}
+			var keys []string
 			for key := range op.Responses {
-				code, err := strconv.Atoi(key)
-				if err != nil || code < 300 {
-					continue
+				if key != "default" {
+					keys = append(keys, key)
 				}
-				codes = append(codes, code)
 			}
-			sort.Ints(codes)
-			byOp[op.OperationID] = codes
+			sort.Strings(keys)
+			byOp[op.OperationID] = keys
 		}
 	}
 	return byOp
@@ -104,14 +102,25 @@ func TestEveryErrorTheSpecDeclaresCarriesTheServersMessage(t *testing.T) {
 		}),
 	}
 
-	byOp := declaredErrorStatuses(t)
+	byOp := declaredResponses(t)
 	for op, call := range calls {
-		codes, ok := byOp[op]
+		keys, ok := byOp[op]
 		if !ok {
 			t.Errorf("openapi.yml has no operation %q; this test would check nothing for it", op)
 			continue
 		}
-		for _, code := range codes {
+		for _, key := range keys {
+			code, err := strconv.Atoi(key)
+			if err != nil {
+				// ogen generates a typed response for a range such as
+				// 4XX too, so skipping one would let it reach the
+				// switch's default branch unchecked.
+				t.Errorf("%s declares response %q, which this test cannot serve; teach it to", op, key)
+				continue
+			}
+			if code < 300 {
+				continue
+			}
 			t.Run(fmt.Sprintf("%s/%d", op, code), func(t *testing.T) {
 				msg := fmt.Sprintf("the server's own words for a %d from %s", code, op)
 				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
