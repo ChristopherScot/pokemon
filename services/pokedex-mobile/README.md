@@ -32,14 +32,17 @@ to work on it. `make apk` builds something a phone can install.
 ```sh
 make run              # on your desktop, in a window
 make apk              # an installable Android APK
-make apk-check        # fails, naming what make apk is missing
+make apk-check        # checks the tools make apk needs, except the NDK
 ```
 
 `make apk` needs the Android SDK in `ANDROID_HOME`, with build-tools and
 an NDK; a JDK 11 or newer, because build-tools' `d8` is Java 11 bytecode
 (CI uses 17); and `python3`. `make apk-check` runs the checks
-`make apk` runs first, which cover all of these except the NDK: gogio
-reports a missing NDK itself. gogio is installed on first use.
+`make apk` runs first. They cover all of these except the NDK, which
+gogio reports itself before it compiles anything, and they check the
+`javac` gogio uses (`$JAVA_HOME/bin/javac` when `JAVA_HOME` is set), so
+a Java runtime without a compiler fails them. gogio is installed on
+first use.
 
 Locally, the APK is signed with the Android debug key in
 `~/.android/debug.keystore`, which `make apk` creates if it is missing
