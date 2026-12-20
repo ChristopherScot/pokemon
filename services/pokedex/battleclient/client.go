@@ -1,5 +1,13 @@
 // Package battleclient holds trainer identity, typed API calls, and the
 // turn-legality check shared by every Go client (CLI, TUI, Gio app).
+//
+// The API calls turn each error response the spec declares into an
+// error a player can read: a 401 wraps ErrStaleIdentity, and every other
+// declared error carries the server's message. A request the generated
+// client refuses to send, a transport failure, or a status the spec
+// leaves to `default` comes back as the generated client's own error.
+// declared_errors_test.go checks every declared status against
+// openapi.yml; a method that wraps a new operation needs an entry there.
 package battleclient
 
 import (
@@ -144,6 +152,9 @@ func Register(ctx context.Context, apiURL, name string, caller Caller) (Identity
 	}
 }
 
+// Create opens a battle for another trainer to join; an empty team means
+// "server picks". A trainer can have one battle waiting at a time, so
+// Create fails with the server's message while one is.
 func (c *Client) Create(ctx context.Context, team []string) (*api.Battle, error) {
 	if len(team) == 0 {
 		team = nil
