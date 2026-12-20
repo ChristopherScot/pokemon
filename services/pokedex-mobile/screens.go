@@ -413,17 +413,14 @@ func (a *ui) handleBack(gtx layout.Context) bool {
 	case screenBrowse, screenRegister:
 		return false // root: let Android close the app
 	case screenBattle:
-		// A live battle needs one back to arm and a second to leave.
-		if a.battle != nil && a.battle.Status != "finished" && !a.confirmLeave {
+		// A live battle needs one back to arm and a second to leave. A
+		// waiting one is kept when you leave it, so there is nothing to confirm.
+		if a.battle != nil && a.battle.Status == api.BattleStatusActive && !a.confirmLeave {
 			a.confirmLeave = true
 			a.status = "Press back again to leave the battle"
 			return true
 		}
-		a.battle = nil
-		a.confirmLeave = false
-		a.sel.reset()
-		a.screen = screenLobby
-		a.loadLobby()
+		a.leaveBattle()
 		return true
 	default:
 		a.screen = screenBrowse

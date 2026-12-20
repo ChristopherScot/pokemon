@@ -21,10 +21,7 @@ func (a *ui) battleScreen(gtx layout.Context, th *material.Theme) layout.Dimensi
 		return material.Body1(th, "No battle.").Layout(gtx)
 	}
 	if a.leaveBtn.Clicked(gtx) {
-		a.battle = nil
-		a.sel.reset()
-		a.screen = screenLobby
-		a.loadLobby()
+		a.leaveBattle()
 		return layout.Dimensions{}
 	}
 
@@ -89,9 +86,23 @@ func (a *ui) waitingForOpponent(gtx layout.Context, th *material.Theme, b *api.B
 		)
 	}
 	children = append(children, rigid(func(gtx layout.Context) layout.Dimensions {
-		return m3Button(gtx, th, &a.leaveBtn, "Leave", btnOutlined, true)
+		return m3Button(gtx, th, &a.leaveBtn, "Back to lobby", btnOutlined, true)
 	}))
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+}
+
+// leaveBattle goes back to the lobby. A battle still waiting for an
+// opponent is kept: the server holds it open whatever the app does, allows
+// one per trainer and cannot withdraw it, so the Battle tab has to lead
+// back to it. Any other battle is let go.
+func (a *ui) leaveBattle() {
+	if a.battle == nil || a.battle.Status != api.BattleStatusWaiting {
+		a.battle = nil
+	}
+	a.confirmLeave = false
+	a.sel.reset()
+	a.screen = screenLobby
+	a.loadLobby()
 }
 
 // banner says whose turn it is and, on your turn, what to tap next.
