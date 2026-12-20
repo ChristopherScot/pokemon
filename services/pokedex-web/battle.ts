@@ -159,7 +159,8 @@ ${preloadURLs('battle').map((u) => `<link rel="modulepreload" href="${u}">`).joi
 // The trainer cookie carries the API token and only this server reads
 // it, so page scripts never need it: HttpOnly always. Secure unless the
 // server is told it runs on plain HTTP, where a browser may refuse a
-// Secure cookie - both the one that sets it and the one that clears it.
+// Secure cookie. The cookie that sets a trainer and the one that clears
+// it share these flags, so both work in either mode.
 export type BattleOptions = { secureCookies?: boolean }
 
 export function registerBattle(

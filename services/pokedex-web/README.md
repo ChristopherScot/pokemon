@@ -33,10 +33,11 @@ default to 3000.
 
 `INSECURE_COOKIES=1` is for local work over plain HTTP only. The trainer
 cookie carries an API token, so it is always `HttpOnly`, and `Secure`
-unless this is set. Safari refuses a `Secure` cookie over plain HTTP,
-even from localhost: without the flag, registering succeeds but the page
-still asks for a name. Chrome accepts it from localhost, so a missing
-flag can go unnoticed there.
+unless this is set to any non-empty value (`0` included). Safari
+refuses a `Secure` cookie over plain HTTP, even from localhost: without
+the flag, registering succeeds but the page still asks for a name.
+Chrome accepts it from localhost, so a missing flag can go unnoticed
+there.
 
 Use `npm start`, not `node server.ts` — the script passes
 `--preserve-symlinks`, without which Node cannot resolve the generated
