@@ -156,7 +156,22 @@ ${preloadURLs('battle').map((u) => `<link rel="modulepreload" href="${u}">`).joi
 </body></html>`
 }
 
-export function registerBattle(app: FastifyInstance, client: PokedexClient) {
+// The trainer cookie carries the API token and only this server reads
+// it, so page scripts never need it: HttpOnly always. Secure unless the
+// server is told it runs on plain HTTP, where a browser may refuse a
+// Secure cookie. The cookie that sets a trainer and the one that clears
+// it share these flags, so both work in either mode.
+export type BattleOptions = { secureCookies?: boolean }
+
+export function registerBattle(
+  app: FastifyInstance,
+  client: PokedexClient,
+  { secureCookies = true }: BattleOptions = {},
+) {
+  const cookieFlags = 'Path=/; HttpOnly; SameSite=Lax' + (secureCookies ? '; Secure' : '')
+  const trainerCookie = (value: string, maxAgeSeconds: number) =>
+    `trainer=${value}; ${cookieFlags}; Max-Age=${maxAgeSeconds}`
+
   const reachable =
     <Req extends FastifyRequest>(handler: (request: Req, reply: FastifyReply) => Promise<unknown>) =>
     async (request: Req, reply: FastifyReply) => {
@@ -169,7 +184,7 @@ export function registerBattle(app: FastifyInstance, client: PokedexClient) {
   }
 
   const staleTrainer = (reply: FastifyReply) => {
-    reply.header('set-cookie', 'trainer=; Path=/; Max-Age=0; SameSite=Lax')
+    reply.header('set-cookie', trainerCookie('', 0))
     return reply.code(401).send({ message: 'register first' })
   }
 
@@ -212,8 +227,7 @@ export function registerBattle(app: FastifyInstance, client: PokedexClient) {
     if (!name) return reply.code(400).send({ message: 'name is required' })
     const { data, error } = await registerTrainer({ client, body: { name } })
     if (error) return reply.code(409).send(error)
-    reply.header('set-cookie',
-      `trainer=${encodeURIComponent(JSON.stringify(data))}; Path=/; Max-Age=604800; SameSite=Lax`)
+    reply.header('set-cookie', trainerCookie(encodeURIComponent(JSON.stringify(data)), 604800))
     return { name: data.name }
   }))
 

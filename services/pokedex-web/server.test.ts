@@ -1,4 +1,4 @@
-import { afterAll, assert, expect, test } from 'vitest'
+import { afterAll, assert, expect, test, vi } from 'vitest'
 
 import { readFile } from 'node:fs/promises'
 
@@ -6,6 +6,7 @@ import Fastify from 'fastify'
 import { createClient, noRetry } from '@christopherscot/pokedex-client'
 
 import { app } from './server.ts'
+import { registerBattle, type BattleOptions } from './battle.ts'
 import { register as registerPokedex } from './pokedex.ts'
 
 afterAll(() => app.close())
@@ -203,5 +204,94 @@ test('a route renders from an injected client', async () => {
       'something went somewhere other than the injected client')
   } finally {
     await probe.close()
+  }
+})
+
+// A pokedex that registers anyone and rejects every token, so a route
+// can reach both the cookie that is set and the one that clears it.
+function trainerPokedex() {
+  return createClient({
+    baseUrl: 'http://pokedex.invalid',
+    name: 'pokedex-web-test',
+    policy: noRetry,
+    fetch: async (input: RequestInfo | URL) => {
+      const { pathname } = new URL(new Request(input).url)
+      return pathname === '/trainers'
+        ? Response.json({ name: 'ash', token: 'secret-token-value' }, { status: 201 })
+        : Response.json({ message: 'unknown trainer' }, { status: 401 })
+    },
+  })
+}
+
+async function trainerCookies(options?: BattleOptions) {
+  const probe = Fastify()
+  try {
+    registerBattle(probe, trainerPokedex(), options)
+    const set = await probe.inject({
+      method: 'POST', url: '/battle/register', payload: { name: 'ash' },
+    })
+    const stale = await probe.inject({
+      method: 'POST',
+      url: '/battle/open',
+      headers: { cookie: 'trainer=' + encodeURIComponent(JSON.stringify({ name: 'ash', token: 'gone' })) },
+      payload: { team: ['pikachu'] },
+    })
+    expect(set.statusCode).toBe(200)
+    expect(stale.statusCode).toBe(401)
+    return { set: String(set.headers['set-cookie']), cleared: String(stale.headers['set-cookie']) }
+  } finally {
+    await probe.close()
+  }
+}
+
+// Lower-cased so the check is about which attributes are present, not
+// how they happen to be capitalised.
+const attributes = (setCookie: string) =>
+  setCookie.split(';').slice(1).map((a) => a.trim().toLowerCase())
+
+test('the trainer cookie, which holds the API token, is HttpOnly and Secure', async () => {
+  const { set } = await trainerCookies()
+  expect(set).toMatch(/^trainer=[^;]+;/)
+  expect(attributes(set)).toEqual(
+    expect.arrayContaining(['httponly', 'secure', 'samesite=lax', 'path=/']))
+})
+
+test('a stale trainer cookie is cleared with the flags it was set with', async () => {
+  const { set, cleared } = await trainerCookies()
+  expect(cleared).toMatch(/^trainer=;/)
+  expect(attributes(cleared)).toEqual(
+    expect.arrayContaining(['max-age=0', 'httponly', 'secure']))
+  // Everything but the lifetime matches, so an attribute added to only
+  // one of the two cookies shows up here.
+  const flags = (cookie: string) =>
+    attributes(cookie).filter((a) => !a.startsWith('max-age=')).sort()
+  expect(flags(cleared)).toEqual(flags(set))
+})
+
+// Over plain HTTP a browser may refuse a Secure cookie, and with it a
+// Set-Cookie that clears one: both drop Secure so local work registers.
+test('without secure cookies, both trainer cookies drop Secure and keep HttpOnly', async () => {
+  const { set, cleared } = await trainerCookies({ secureCookies: false })
+  for (const cookie of [set, cleared]) {
+    expect(attributes(cookie)).toContain('httponly')
+    expect(attributes(cookie)).not.toContain('secure')
+  }
+})
+
+// The app server.ts builds is what production runs, and production
+// never sets INSECURE_COOKIES: this checks that the env reaches
+// registerBattle the right way round. vitest.config pins it unset.
+test('the server as deployed sends the trainer cookie HttpOnly and Secure', async () => {
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ name: 'ash', token: 'secret-token-value' }, { status: 201 }))
+  try {
+    const res = await app.inject({
+      method: 'POST', url: '/battle/register', payload: { name: 'ash' },
+    })
+    expect(res.statusCode).toBe(200)
+    expect(attributes(String(res.headers['set-cookie']))).toEqual(
+      expect.arrayContaining(['httponly', 'secure']))
+  } finally {
+    vi.unstubAllGlobals()
   }
 })

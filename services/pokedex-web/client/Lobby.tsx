@@ -6,7 +6,9 @@ import { V } from './shared.ts'
 import { useWaiting } from './useWaiting.ts'
 
 type Waiting = WaitingBattle
-export type Trainer = { name: string; token: string }
+// All the browser knows of a trainer: the token stays in an HttpOnly
+// cookie that only the server reads.
+export type Trainer = { name: string }
 
 const POLL = 3000
 
@@ -24,12 +26,13 @@ export function Lobby({ me, initial }: { me: Trainer | null; initial: Waiting[] 
         {me && <> · <button type="button" className="linkish" onClick={() => setRenaming(true)}>not you?</button></>}
       </p>
 
-      {/* Always reachable, not only when there is no cookie. Trainers
-          live in the API's memory, so a deploy invalidates every token
-          while the cookie survives - the page then said "you are
-          <name>" and every action answered "register first", with the
-          only form that could fix it hidden BECAUSE a cookie was
-          present. */}
+      {/* With a cookie, one click away ("not you?") rather than hidden:
+          to switch trainers, and because the cookie can name a trainer
+          the API no longer has - an API running without DATABASE_URL
+          keeps trainers in memory and loses them on restart. An action
+          then gets a 401 that clears the cookie, and OpenRow reloads
+          into this form; "not you?" gets there without failing an
+          action first. */}
       {(!me || renaming) && <Register onError={setError} />}
       {error && <p className="sub" role="alert">{error}</p>}
 
