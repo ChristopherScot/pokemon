@@ -19,6 +19,15 @@ test: test-db
 test: export POKEDEX_TEST_DSN := $(COMPOSE_DSN)
 endif
 
+# In CI, never a cached result. Go keys a cached pass on the test binary
+# and the environment it reads, not on the database behind the DSN, and
+# CI restores the Go cache between runs - so a change to compose.yaml
+# alone could come back "ok (cached)" without the tests ever meeting the
+# new database. Locally the cache stays: it is what makes a rerun quick.
+ifneq ($(CI),)
+test: export GOFLAGS := $(strip $(GOFLAGS) -count=1)
+endif
+
 # --wait returns once the healthcheck passes, so the first test does not
 # race the database's startup.
 .PHONY: test-db
