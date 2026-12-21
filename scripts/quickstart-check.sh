@@ -33,10 +33,9 @@ repo=${1:-$root}
 ref=${2:-HEAD}
 timeout=${QUICKSTART_TIMEOUT:-180}
 
-# The root Makefile takes these from the environment when set (`?=`,
-# and `ifeq ($(CI),)` for whether to start postgres), so a caller's
-# would point the clone at another database or API, or skip its own
-# postgres. A newcomer's shell has none of them.
+# The root Makefile reads these from the environment, so a caller's
+# could point the clone at another database or API, or change how it
+# starts postgres. A newcomer's shell has none of them.
 unset CI DATABASE_URL PGPORT POKEDEX_URL MAKEFLAGS MAKELEVEL
 
 # make's `?=` lets the environment set these, so `make run` stays the
