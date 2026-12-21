@@ -96,10 +96,13 @@ async function playTurn(p,who,n){
     const said=[...body.matchAll(/<div class="weak">([^<]*)<\/div>/g)].pop()
     fail('the server refused the turn: '+(said?said[1]:'(no reason shown)'))
   }
-  // The newest "used" line is this turn's; it names whoever was hit.
-  const line=[...body.matchAll(/<div[^>]*>([^<]* used [^<]*)<\/div>/g)].pop()?.[1]??''
-  if(!line.toLowerCase().includes(' on '+tName.replace(/-/g,' ')))
-    fail('the attack did not land on '+tName+': '+JSON.stringify(line))
+  // The newest damage float marks whoever this turn's attack hit. Its id
+  // comes from the log entry's target field, not the wording of the log line,
+  // and an immune target gets one too ("no effect").
+  const hit=[...body.matchAll(/id="f-(\d+)-(me|them)-(\d+)"/g)]
+    .map((x)=>({at:Number(x[1]),slot:x[2]+'-'+x[3]})).sort((x,y)=>y.at-x.at)[0]
+  if(hit?.slot!=='them-'+t)
+    fail('the attack did not land on '+tName+': the newest hit is on '+(hit?.slot??'nobody'))
   return { overPreset: preset[0]!==t, won: /you win/.test(now), banner: now }
 }
 
