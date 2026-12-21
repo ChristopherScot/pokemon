@@ -174,6 +174,15 @@ func (c *Client) CreateBattle(ctx context.Context, request *CreateBattle, params
 }
 
 func (c *Client) sendCreateBattle(ctx context.Context, request *CreateBattle, params CreateBattleParams) (res CreateBattleRes, err error) {
+	// Validate request before sending.
+	if err := func() error {
+		if err := request.Validate(); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return res, errors.Wrap(err, "validate")
+	}
 
 	u := uri.Clone(c.requestURL(ctx))
 	var pathParts [1]string
@@ -546,6 +555,15 @@ func (c *Client) JoinBattle(ctx context.Context, request *JoinBattle, params Joi
 }
 
 func (c *Client) sendJoinBattle(ctx context.Context, request *JoinBattle, params JoinBattleParams) (res JoinBattleRes, err error) {
+	// Validate request before sending.
+	if err := func() error {
+		if err := request.Validate(); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return res, errors.Wrap(err, "validate")
+	}
 
 	u := uri.Clone(c.requestURL(ctx))
 	var pathParts [3]string
@@ -918,6 +936,15 @@ func (c *Client) RegisterTrainer(ctx context.Context, request *RegisterTrainer) 
 }
 
 func (c *Client) sendRegisterTrainer(ctx context.Context, request *RegisterTrainer) (res RegisterTrainerRes, err error) {
+	// Validate request before sending.
+	if err := func() error {
+		if err := request.Validate(); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return res, errors.Wrap(err, "validate")
+	}
 
 	u := uri.Clone(c.requestURL(ctx))
 	var pathParts [1]string
