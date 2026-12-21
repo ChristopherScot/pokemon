@@ -9,8 +9,8 @@ package main
 // generate_clients.go, which regen does rewrite.
 
 // The database layer: internal/dbgen, from migrations/ and queries/ as
-// sqlc.yaml configures. Pinned for the same reason as the client
-// generator - the CI diff only means something if every machine
-// produces the same bytes.
+// sqlc.yaml configures. Pinned because sqlc stamps its version into
+// every file it writes, and the CI diff only means something if every
+// machine produces the same bytes.
 //
 //go:generate go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate
