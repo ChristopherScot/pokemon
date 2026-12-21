@@ -55,6 +55,12 @@ function bornAt(battleId: string, i: number, now: number): number {
   return now
 }
 
+// Where a side sits on this viewer's board, which names its elements' ids.
+// A trainer sees `me` and `them`; an onlooker has neither, so each side is
+// named by its place in the battle, and no two sides share an id.
+export const slotPrefix = (si: number, mineIdx: number): string =>
+  mineIdx === -1 ? `side${si}` : si === mineIdx ? 'me' : 'them'
+
 export function floatsFor(b: Battle, mineIdx: number, now = Date.now()): Float[] {
   const out: Float[] = []
   b.log.forEach((e, i) => {
@@ -64,7 +70,7 @@ export function floatsFor(b: Battle, mineIdx: number, now = Date.now()): Float[]
       const at = side.team.findIndex((p) => p.name === e.target)
       if (at < 0) continue
       const band = effectBand(e.effectiveness)
-      const slot = `${si === mineIdx ? 'me' : 'them'}-${at}`
+      const slot = `${slotPrefix(si, mineIdx)}-${at}`
       out.push({
         id: `f-${i}-${slot}`,
         slot,
@@ -100,11 +106,11 @@ const moveUsable = (p: BattlePokemon, i: number): boolean =>
 // Every element that animates or holds state carries a stable id, so idiomorph
 // matches it across a swap and mutates in place rather than replacing.
 export function mon(
-  p: BattlePokemon, side: SideKey, i: number,
-  { floats, selectable, selected, name }:
-  { floats: Float[]; selectable: boolean; selected: boolean; name?: string },
+  p: BattlePokemon, prefix: string, i: number,
+  { floats, selectable, selected, name, role }:
+  { floats: Float[]; selectable: boolean; selected: boolean; name?: string; role?: SideKey },
 ): string {
-  const slot = `${side}-${i}`
+  const slot = `${prefix}-${i}`
   const pct = p.maxHp > 0 ? Math.max(0, (p.hp / p.maxHp) * 100) : 0
   const mine = floats.filter((f) => f.slot === slot)
 
@@ -127,13 +133,13 @@ export function mon(
 
   const cls = 'mon' + (p.fainted ? ' fainted' : '') + (hard ? ' hit-hard' : hit ? ' hit' : '')
 
-  if (!selectable) {
+  if (!selectable || !role) {
     return `<div class="${cls}" id="mon-${slot}" data-slot="${slot}">${inner}</div>`
   }
   // Server-rendered `checked`: idiomorph forces a live checked property to
   // match markup, so a client-only selection would be clobbered each poll.
   // form="turn" points at the form in battlePage(), outside the polled region.
-  const field = ROLE[side].field
+  const field = ROLE[role].field
   return `<label class="${cls}" id="mon-${slot}" data-slot="${slot}"` +
     `${selected ? ' style="outline:2px solid #6d5ae0"' : ''}>` +
     `<input type="radio" name="${field}" value="${i}" id="pick-${slot}" class="sr-only"` +
@@ -167,16 +173,18 @@ function log(b: Battle, rejected: string): string {
     `${rejected ? `<div class="weak">${esc(rejected)}</div>` : ''}</div>`
 }
 
+// `role` is the turn field the side fills, and only a trainer's board has one.
 const sideBlock = (
-  title: string, team: BattlePokemon[], side: SideKey,
+  title: string, team: BattlePokemon[], prefix: string, role: SideKey | null,
   floats: Float[], selectable: boolean, selectedAt: number,
 ): string =>
   `<div class="side"><h2>${esc(title)}</h2>` +
-  team.map((p, i) => mon(p, side, i, {
+  team.map((p, i) => mon(p, prefix, i, {
     floats,
-    selectable: selectable && ROLE[side].allows(p),
+    selectable: selectable && role !== null && ROLE[role].allows(p),
     selected: selectedAt === i,
     name: p.name,
+    role: role ?? undefined,
   })).join('') +
   `</div>`
 
@@ -258,8 +266,9 @@ function spectating(b: Battle, floats: Float[]): string {
     : `watching ${b.sides.map((s) => s.trainer).join(' vs ')}`
 
   return `<div class="banner theirs" id="banner" role="status" aria-live="polite">${esc(head)}</div>` +
-    b.sides.map((side) =>
-      sideBlock(side.trainer, side.team, 'them', floats, false, -1)).join('') +
+    b.sides.map((side, si) =>
+      sideBlock(side.trainer, side.team, slotPrefix(si, -1), null, floats, false, -1)).join('') +
+    log(b, '') +
     (joinable
       ? `<div class="pick" id="pick"><a class="btn" href="/?join=${encodeURIComponent(b.id)}">` +
         `pick your team →</a></div>`
@@ -302,8 +311,8 @@ export function board(
 
   return open +
     banner(b, me, myTurn) +
-    sideBlock(theirs.trainer, theirs.team, 'them', floats, myTurn, turn.target) +
-    sideBlock('you', mine.team, 'me', floats, myTurn, turn.attacker) +
+    sideBlock(theirs.trainer, theirs.team, 'them', 'them', floats, myTurn, turn.target) +
+    sideBlock('you', mine.team, 'me', 'me', floats, myTurn, turn.attacker) +
     (myTurn ? pick(b, mine, theirs, turn) : '') +
     log(b, rejected) +
     `</div>`

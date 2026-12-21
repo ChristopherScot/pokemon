@@ -219,6 +219,28 @@ test('an onlooker watches, and is offered no moves', () => {
   assert.doesNotMatch(html, /name="move"/)
 })
 
+// The board an onlooker polls, with a hit on misty's staryu still floating.
+const watched = () => {
+  const b = battle({ log: [{ turnNumber: 1, text: 'pikachu hit staryu', target: 'staryu', damage: 4 }] })
+  return board({ b, me: 'brock', sel: ZERO, rejected: '', now: Date.now() })
+}
+
+test('an onlooker\'s board repeats no id, so morph can match every element', () => {
+  const ids = [...watched().matchAll(/\sid="([^"]*)"/g)].map((m) => m[1])
+  assert.deepEqual(ids.filter((x, i) => ids.indexOf(x) !== i), [])
+})
+
+test('an onlooker sees a hit only on the pokemon that took it', () => {
+  const [ash, misty] = watched().split('<div class="side">').slice(1)
+  assert.match(misty, /class="float/, 'the float is on staryu')
+  assert.doesNotMatch(ash, /class="float/, 'and not on the pokemon opposite it')
+  assert.doesNotMatch(ash, /class="mon[^"]* hit/, 'which does not shake either')
+})
+
+test('an onlooker sees the battle log', () => {
+  assert.match(watched(), /id="log"[^>]*>.*pikachu hit staryu/)
+})
+
 test('an open battle invites an onlooker to pick a team', () => {
   const b = battle({ status: 'waiting', sides: [battle().sides[0]] })
   const html = board({ b, me: 'brock', sel: ZERO, rejected: '' })
