@@ -243,8 +243,9 @@ func (a *ui) applyWatch(r result) {
 		a.fail(r.err)
 		return
 	}
+	// The server answered, even if nothing changed, so an earlier error no longer stands.
+	a.status = ""
 	if r.kind == resWatch {
-		a.status = ""
 		a.show(r.battle)
 	}
 }

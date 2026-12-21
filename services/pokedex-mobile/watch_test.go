@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -73,5 +74,39 @@ func TestAWatchOnABattleYouLeftCannotReplaceTheOneYouAreIn(t *testing.T) {
 	}
 	if !h.frameUntil(3*time.Second, func() bool { return cWatched.Load() > 0 }) {
 		t.Error("brock moves first in bC, but nothing is watching it, so ash would never see the move")
+	}
+}
+
+// A watch that runs out with nothing new still heard from the server, so an
+// error from an earlier watch must not stay on screen until the opponent
+// finally moves.
+func TestAWatchThatRunsOutClearsAnEarlierError(t *testing.T) {
+	b := testBattle("ash", "misty")
+	b.Turn = api.NewOptString("misty")
+	// The client retries a failed GET once after a second's pause, so the
+	// server has to fail twice for the watch to see an error.
+	var failures atomic.Int32
+	url := fakePokedex(t, map[string]func() reply{
+		"GET /battles/b1": func() reply {
+			if failures.Add(1) <= 2 {
+				return reply{status: http.StatusServiceUnavailable}
+			}
+			return reply{body: b}
+		},
+	})
+
+	h := newHarness(t)
+	t.Cleanup(func() { close(h.ui.done) })
+	h.ui.useIdentity(battleclient.Identity{Name: "ash", Token: "t", API: url})
+	// Long enough for the retry, short enough that the next watch runs out soon.
+	h.ui.watchTimeout = 1500 * time.Millisecond
+	h.ui.apply(result{kind: resBattle, battle: b})
+
+	if !h.frameUntil(5*time.Second, func() bool { return h.ui.status != "" }) {
+		t.Fatal("the watch's first request failed, but the app never said so")
+	}
+	failure := h.ui.status
+	if !h.frameUntil(5*time.Second, func() bool { return h.ui.status == "" }) {
+		t.Errorf("the server answers again and the next watch ran out with nothing new, but the screen still says %q", failure)
 	}
 }
