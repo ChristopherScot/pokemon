@@ -48,7 +48,10 @@ func (m model) waitingRows(room int) string {
 	waiting := m.lobby.Waiting
 	from, to := 0, len(waiting)
 	if room > 0 && len(waiting) > room {
-		from = max(m.lobbyIdx-room+1, 0)
+		// Clamped, so a cursor outside the list cannot take the window
+		// outside it.
+		cursor := min(max(m.lobbyIdx, 0), len(waiting)-1)
+		from = max(cursor-room+1, 0)
 		to = from + room
 	}
 	var sb strings.Builder

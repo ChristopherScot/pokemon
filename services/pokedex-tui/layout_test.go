@@ -159,6 +159,23 @@ func TestTheLobbyKeepsTheCursorOnScreen(t *testing.T) {
 	}
 }
 
+// The lobby's scroll window is computed from the cursor, so a cursor
+// past the end of the list must not take the window past it too.
+func TestTheLobbyDrawsWithACursorPastTheEnd(t *testing.T) {
+	m := fullDex(t)
+	m.screen = screenLobby
+	m.lobby = &api.WaitingList{}
+	for i := 0; i < 40; i++ {
+		m.lobby.Waiting = append(m.lobby.Waiting, api.WaitingBattle{BattleId: fmt.Sprintf("b%02d", i), Trainer: "gary"})
+	}
+	m.lobbyIdx = len(m.lobby.Waiting)
+	m = sizedTo(t, m, 80, 24)
+
+	if v := m.View().Content; !strings.Contains(v, "b39") {
+		t.Errorf("the last battle b39 is not on screen:\n%s", v)
+	}
+}
+
 // The battle log shrinks only when the terminal is short, and what it
 // keeps is the newest.
 func TestTheBattleLogUsesTheRoomItHas(t *testing.T) {
