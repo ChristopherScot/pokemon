@@ -142,8 +142,8 @@ cannot merge without the code generated from it.
 ### Changing the API and its consumers in one commit
 
 Every consumer in this repo builds against the client in this directory,
-not against a published one. So an API change is testable across all four
-services before it is committed, and lands as a single commit rather than
+not against a published one. So an API change is testable in every
+consumer before it is committed, and lands as a single commit rather than
 a spec PR, a publish, and a follow-up PR per consumer.
 
 Two mechanisms, one per language:
@@ -161,10 +161,17 @@ $EDITOR openapi.yml              # change the contract
 homelabctl regen                 # rewrites api/ AND clients/ts/
 go test ./...                    # server matches the new spec
 
-cd ../pokedex-cli && go test ./...     # sees it immediately
+cd ../pokedex-cli && go test ./...     # the Go consumers see it immediately
 cd ../pokedex-tui && go test ./...
-cd ../pokedex-web && npm test          # also immediately
+cd ../pokedex-mobile && go test ./...
+cd ../pokedex-web && make test         # make, not npm: it rebuilds the client
+cd ../pokedex-htmx && make test
 ```
+
+`npm test` alone runs against the client's `dist/`, which
+`homelabctl regen` does not rebuild, so after a regen it tests the
+previous client and passes a change that breaks the consumer.
+`make test` runs the `client` target first.
 
 Nothing is published in that loop, and CI does not publish the clients
 either: releasing them is a step by hand — see
