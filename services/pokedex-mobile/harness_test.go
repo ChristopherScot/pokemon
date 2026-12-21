@@ -203,6 +203,24 @@ func (h *harness) pressBack() (kept bool) {
 // find returns the on-screen bounds of the widget whose a11y description matches, so tests name what to tap rather than pick coordinates.
 func (h *harness) find(desc string) (image.Point, bool) {
 	h.t.Helper()
+	return h.findFrom(desc, 0, 4)
+}
+
+// tapTab taps the nav bar tab with this label. The tabs are the bottom
+// row, so searching up from the bottom finds the tab rather than a title
+// with the same text, such as the Pokedex heading.
+func (h *harness) tapTab(label string) {
+	h.t.Helper()
+	p, ok := h.findFrom(label, phoneH-1, -4)
+	if !ok {
+		h.t.Fatalf("no tab labelled %q on screen; visible: %v", label, h.visible())
+	}
+	h.tap(p.X, p.Y)
+}
+
+// findFrom is find, probing rows from y0 in steps of dy.
+func (h *harness) findFrom(desc string, y0, dy int) (image.Point, bool) {
+	h.t.Helper()
 	// SemanticNode carries no public bounds, so probe a 4px grid via the router and return the first hit.
 	// A control's description names it; prefer that over a label with the
 	// same text, such as the "Join battle" heading above the Join battle button.
@@ -227,7 +245,7 @@ func (h *harness) find(desc string) (image.Point, bool) {
 	if len(want) == 0 {
 		return image.Point{}, false
 	}
-	for y := 0; y < phoneH; y += 4 {
+	for y := y0; 0 <= y && y < phoneH; y += dy {
 		for x := 0; x < phoneW; x += 4 {
 			if id, ok := h.rtr.SemanticAt(f32.Pt(float32(x), float32(y))); ok && want[id] {
 				return image.Pt(x, y), true

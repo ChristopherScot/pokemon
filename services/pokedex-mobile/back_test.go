@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"gioui.org/widget"
+)
 
 // These press back the way Android does, through the router, because what
 // Android does next depends on Gio's answer, not on what the app's handler
@@ -17,13 +21,30 @@ func backHarness(t *testing.T, on screen) *harness {
 }
 
 // The Pokedex and the register screen are where the app starts, so back
-// there is Android's and takes the app off screen.
+// there is Android's and takes the app off screen, also while typing in
+// their text field.
 func TestBackOnAScreenTheAppStartsOnLeavesTheApp(t *testing.T) {
-	for _, on := range []screen{screenBrowse, screenRegister} {
-		t.Run(on.String(), func(t *testing.T) {
-			h := backHarness(t, on)
+	for _, tc := range []struct {
+		name  string
+		on    screen
+		field func(*ui) *widget.Editor // focused before the press, if set
+		hint  string
+	}{
+		{"browse", screenBrowse, nil, ""},
+		{"browse searching", screenBrowse, func(a *ui) *widget.Editor { return &a.filter }, "Search the Pokedex"},
+		{"register", screenRegister, nil, ""},
+		{"register typing", screenRegister, func(a *ui) *widget.Editor { return &a.nameInput }, "trainer name"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := backHarness(t, tc.on)
+			if tc.field != nil {
+				h.tapOn(tc.hint)
+				if !h.rtr.Source().Focused(tc.field(h.ui)) {
+					t.Fatalf("tapping %q did not focus it", tc.hint)
+				}
+			}
 			if h.pressBack() {
-				t.Errorf("the app kept back on %v, so back can never take it off screen", on)
+				t.Errorf("the app kept back on %v, so back can never take it off screen", tc.on)
 			}
 		})
 	}
@@ -48,16 +69,27 @@ func TestBackGoesToThePokedexAndThenLeaves(t *testing.T) {
 	}
 }
 
-// Reaching the Pokedex by a button rather than by back leaves back there
-// to Android just the same.
-func TestBackLeavesTheAppAfterTheBackToPokedexButton(t *testing.T) {
-	h := backHarness(t, screenTeam)
-	h.tapOn("Back to Pokedex")
-	if h.ui.screen != screenBrowse {
-		t.Fatalf("Back to Pokedex went to %v, want %v", h.ui.screen, screenBrowse)
-	}
-	if h.pressBack() {
-		t.Error("the app kept back on the Pokedex after the Back to Pokedex button")
+// Reaching the Pokedex by a tap rather than by back leaves back there to
+// Android just the same.
+func TestBackLeavesTheAppOnThePokedexReachedByATap(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		from screen
+		tap  func(h *harness)
+	}{
+		{"Back to Pokedex button", screenTeam, func(h *harness) { h.tapOn("Back to Pokedex") }},
+		{"Pokedex tab", screenLobby, func(h *harness) { h.tapTab("Pokedex") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := backHarness(t, tc.from)
+			tc.tap(h)
+			if h.ui.screen != screenBrowse {
+				t.Fatalf("the %s went to %v, want %v", tc.name, h.ui.screen, screenBrowse)
+			}
+			if h.pressBack() {
+				t.Errorf("the app kept back on the Pokedex after the %s", tc.name)
+			}
+		})
 	}
 }
 
