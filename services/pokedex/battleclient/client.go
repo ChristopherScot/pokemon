@@ -6,7 +6,9 @@
 // ErrStaleIdentity, and every other declared error carries the server's
 // message. A request the generated client refuses to send, a transport
 // failure, or a status the spec leaves to `default` comes back as the
-// generated client's own error.
+// generated client's own error - except from Register, which returns
+// the server's message for a `default` status as well, because that is
+// how the server answers a blank name.
 package battleclient
 
 import (
