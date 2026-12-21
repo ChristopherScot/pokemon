@@ -410,8 +410,12 @@ func (a *ui) backLeavesApp() bool {
 	return a.screen == screenBrowse || a.screen == screenRegister
 }
 
-// handleBack takes one step back inside the app.
+// handleBack takes one step back inside the app, and does nothing where
+// back belongs to Android.
 func (a *ui) handleBack() {
+	if a.backLeavesApp() {
+		return
+	}
 	if a.screen == screenBattle && a.sel.canGoBack() {
 		a.sel.back()
 		return
@@ -447,9 +451,7 @@ func (a *ui) readBack(gtx layout.Context) {
 		if !ok {
 			return
 		}
-		// A second press in the same frame may find back has already
-		// reached a screen where it belongs to Android; nothing is left to do.
-		if ke, isKey := ev.(key.Event); isKey && ke.State == key.Press && !a.backLeavesApp() {
+		if ke, isKey := ev.(key.Event); isKey && ke.State == key.Press {
 			a.handleBack()
 			gtx.Execute(op.InvalidateCmd{})
 		}
