@@ -85,8 +85,8 @@ test('a tool released under its own tag shows its version, and the full list is 
 
   render(<Downloads />)
   const link = await screen.findByRole('link', { name: /Pokedex CLI/ })
-  expect(link).toHaveTextContent('v0.1.3')
-  expect(link).not.toHaveTextContent('pokedex-cli/')
+  // Anchored: the raw tag "pokedex-cli/v0.1.3" also contains "v0.1.3".
+  expect(link).toHaveTextContent(/· v0\.1\.3$/)
   // Latest here would be the mobile release, which has no CLI at all.
   expect(screen.getByRole('link', { name: /other platforms/i }))
     .toHaveAttribute('href', 'https://github.com/ChristopherScot/pokemon/releases')
