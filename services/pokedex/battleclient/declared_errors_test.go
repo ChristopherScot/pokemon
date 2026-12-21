@@ -85,27 +85,27 @@ func TestEveryErrorTheSpecDeclaresCarriesTheServersMessage(t *testing.T) {
 		method string // the battleclient call that wraps it
 		call   func(ctx context.Context, apiURL string) error
 	}{
-		{"registerTrainer", "Register", func(ctx context.Context, apiURL string) error {
+		{op: "registerTrainer", method: "Register", call: func(ctx context.Context, apiURL string) error {
 			_, err := Register(ctx, apiURL, "ash", "test")
 			return err
 		}},
-		{"createBattle", "Create", withClient(func(ctx context.Context, c *Client) error {
+		{op: "createBattle", method: "Create", call: withClient(func(ctx context.Context, c *Client) error {
 			_, err := c.Create(ctx, nil)
 			return err
 		})},
-		{"joinBattle", "Join", withClient(func(ctx context.Context, c *Client) error {
+		{op: "joinBattle", method: "Join", call: withClient(func(ctx context.Context, c *Client) error {
 			_, err := c.Join(ctx, "abc123", nil)
 			return err
 		})},
-		{"takeTurn", "Attack", withClient(func(ctx context.Context, c *Client) error {
+		{op: "takeTurn", method: "Attack", call: withClient(func(ctx context.Context, c *Client) error {
 			_, err := c.Attack(ctx, "abc123", 0, 0, 0)
 			return err
 		})},
-		{"getBattle", "Get", withClient(func(ctx context.Context, c *Client) error {
+		{op: "getBattle", method: "Get", call: withClient(func(ctx context.Context, c *Client) error {
 			_, err := c.Get(ctx, "abc123")
 			return err
 		})},
-		{"listWaitingTrainers", "Lobby", withClient(func(ctx context.Context, c *Client) error {
+		{op: "listWaitingTrainers", method: "Lobby", call: withClient(func(ctx context.Context, c *Client) error {
 			_, err := c.Lobby(ctx)
 			return err
 		})},
