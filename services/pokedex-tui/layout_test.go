@@ -20,9 +20,8 @@ var terminalSizes = []struct{ w, h int }{
 const probeStatus = "probe status line"
 
 // sizedTo delivers a terminal size to m, as Bubble Tea does on start
-// and on every resize, and gives it a status to show.
+// and on every resize.
 func sizedTo(m model, w, h int) model {
-	m.status = probeStatus
 	out, _ := m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	return out.(model)
 }
@@ -37,10 +36,13 @@ func press(m model, k string) model {
 	return out.(model)
 }
 
-// assertFits fails if the screen m draws is taller than the terminal,
-// which cuts off its bottom rows: the hint and the status line.
+// assertFits draws m with a status and fails if that is taller than
+// the terminal, which cuts off its bottom rows: the hint and the
+// status line. The status is set here, after sizing, because a screen
+// keeps a row for it whether or not there is one.
 func assertFits(t *testing.T, m model, h int) {
 	t.Helper()
+	m.status = probeStatus
 	content := m.View().Content
 	if got := lipgloss.Height(content); got > h {
 		t.Errorf("%v screen draws %d rows in a %d-row terminal, so its last %d are cut off:\n%s",
@@ -126,7 +128,6 @@ func TestTheListRefitsWhenTheScreenChanges(t *testing.T) {
 			if m.screen != screenTeam {
 				t.Fatalf("on %v, want the team picker", m.screen)
 			}
-			m.status = probeStatus
 			assertFits(t, m, sz.h)
 
 			m = press(m, "esc") // team picker -> lobby
@@ -134,7 +135,6 @@ func TestTheListRefitsWhenTheScreenChanges(t *testing.T) {
 			if m.screen != screenBrowse {
 				t.Fatalf("on %v, want browse", m.screen)
 			}
-			m.status = probeStatus
 			assertFits(t, m, sz.h)
 		})
 	}
