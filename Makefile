@@ -73,7 +73,7 @@ help:
 	@echo "  make run          API + both front ends together"
 	@echo "  make db           just start postgres"
 	@echo "  make seed         load the 100 pokemon"
-	@echo "  make regen        regenerate each service's generated code"
+	@echo "  make regen        homelabctl regen in each service it manages (what CI checks)"
 	@echo "  make tidy         go mod tidy every Go service"
 	@echo "  make clean        stop postgres, remove build output"
 	@echo "  make quickstart-check   clone HEAD, check setup + run work (minutes)"
