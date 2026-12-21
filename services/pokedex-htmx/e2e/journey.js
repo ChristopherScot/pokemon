@@ -132,6 +132,10 @@ await h.goto(B+'/',{waitUntil:'networkidle'})
 // no-op, so prove the signal exists before relying on it.
 const sawBusy=h.waitForFunction(()=>document.body.hasAttribute('data-busy'),
   null,{timeout:5000}).then(()=>true,notYet)
+// It can fail while the clicks below are still running, before anything
+// awaits it. Handled now, its failure reaches the await, and so "FAILED at",
+// instead of ending the process as an unhandled rejection.
+sawBusy.catch(()=>{})
 for(const n of ['pikachu','onix','gengar']) await h.click('#card-'+n)
 ok(await sawBusy, 'the page reports when htmx is busy')
 await settled(h)
