@@ -160,6 +160,7 @@ test('targets come from the server\'s verdict, not from fainted', () => {
   const html = board({ b, me: 'ash', sel: ZERO, rejected: '' })
   assert.deepEqual(offered(html, 'attacker'), [0], 'the board offers choices at all')
   assert.doesNotMatch(html, /name="target"/)
+  assert.doesNotMatch(html, /id="go"/)
 })
 
 // The board offers only what the server's verdicts allow, so a battle with
@@ -175,7 +176,10 @@ test('without the server\'s verdict, nothing is offered', () => {
 
   const noMoves = battle()
   for (const s of noMoves.sides) for (const p of s.team) delete p.usableMoves
-  assert.doesNotMatch(board({ b: noMoves, me: 'ash', sel: ZERO, rejected: '' }), /name="move"/)
+  const unmoved = board({ b: noMoves, me: 'ash', sel: ZERO, rejected: '' })
+  assert.doesNotMatch(unmoved, /name="move"/)
+  assert.doesNotMatch(unmoved, /id="go"/)
+  assert.doesNotMatch(unmoved, /disabled this turn/, 'no reason is invented')
 })
 
 test('a fainted lead is never pre-selected, on either side', () => {

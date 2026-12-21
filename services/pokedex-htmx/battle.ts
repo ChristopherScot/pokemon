@@ -187,10 +187,13 @@ function pick(b: Battle, mine: Side, theirs: Side, sel: Turn): string {
   if (!attacker || !ROLE.me.allows(attacker)) return ''
 
   const moves = attacker.moves.map((m, i) => {
-    // A disabled move is omitted (with the reason stated), not greyed:
-    // "disabled this turn" is information a tooltip would hide.
+    // A move the server disabled is omitted with the reason stated, not
+    // greyed: "disabled this turn" is information a tooltip would hide. A move
+    // it gave no verdict on is not offered, and no reason is invented for it.
     if (!moveUsable(attacker, i)) {
-      return `<span class="move-off">${esc(m.name)} <small>disabled this turn</small></span>`
+      return attacker.usableMoves?.[i] === false
+        ? `<span class="move-off">${esc(m.name)} <small>disabled this turn</small></span>`
+        : ''
     }
     return `<label class="movebtn${sel.move === i ? ' sel' : ''}" id="move-${i}">` +
       `<input type="radio" name="move" value="${i}" form="turn" class="sr-only"` +
@@ -198,15 +201,24 @@ function pick(b: Battle, mine: Side, theirs: Side, sel: Turn): string {
       `${esc(m.name)} <span style="opacity:.6">${m.power || '—'}</span></label>`
   }).join('')
 
+  // The button sends the turn as selected, so it is rendered only when the
+  // server allows every part of it; otherwise the board says what is missing.
   const target = theirs.team[sel.target]
+  let commit: string
+  if (!target || !ROLE.them.allows(target)) {
+    commit = `<span class="move-off">nothing can be attacked</span>`
+  } else if (!moveUsable(attacker, sel.move)) {
+    commit = `<span class="move-off">no move can be used</span>`
+  } else {
+    commit = `<button id="go" type="submit" form="turn">attack ${esc(target.name)}</button>`
+  }
 
   // Every wrapper needs an id or morph rebuilds the subtree and detaches the
   // attack button; a click landing mid-poll would then be lost.
   return `<div class="pick" id="pick">` +
     `<strong id="pick-who">${esc(attacker.name)}</strong> uses…` +
     `<div class="moves" id="moves">${moves}</div>` +
-    `<div class="commit" id="commit"><button id="go" type="submit" form="turn">` +
-    `attack ${esc(target?.name ?? '')}</button></div>` +
+    `<div class="commit" id="commit">${commit}</div>` +
     `</div>`
 }
 
