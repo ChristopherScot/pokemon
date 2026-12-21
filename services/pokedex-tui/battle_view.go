@@ -201,18 +201,19 @@ func (bs *battleState) view(width, height int) string {
 	}
 
 	sb.WriteString("\n" + bs.moveRow(mine) + "\n")
-	help := bs.help(b)
+	top, help := sb.String(), bs.help(b)
+	withLog := func(logRows int) string {
+		return top + "\n" + bs.logView(logRows) + "\n" + help
+	}
 
 	// The log takes the rows the rest leaves it, up to maxLogLines, so
 	// the help line stays on screen in a short terminal. Each log line
-	// adds one row to the screen drawn without a log.
+	// adds one row, so withLog(0) is exactly the rows the rest takes.
 	logRows := maxLogLines
 	if height > 0 {
-		logRows = min(maxLogLines, height-lineCount(sb.String()+"\n\n"+help))
+		logRows = min(maxLogLines, height-lineCount(withLog(0)))
 	}
-	sb.WriteString("\n" + bs.logView(logRows) + "\n")
-	sb.WriteString(help)
-	return sb.String()
+	return withLog(logRows)
 }
 
 func (bs *battleState) banner(b *api.Battle) string {
