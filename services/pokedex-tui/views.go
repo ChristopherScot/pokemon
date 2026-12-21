@@ -66,5 +66,5 @@ func (m model) teamView() string {
 
 	return head + "\n" + picked + "\n\n" +
 		lipgloss.JoinHorizontal(lipgloss.Top, left, right) + "\n" +
-		dimStyle.Render("  enter pick · backspace undo · / filter · tab start with what you have · esc back")
+		dimStyle.Render("  enter pick · backspace undo · / filter · tab start with what you have · esc back · q quit")
 }

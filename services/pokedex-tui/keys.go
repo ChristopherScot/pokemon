@@ -16,8 +16,6 @@ func shortCtx() (context.Context, context.CancelFunc) {
 
 func (m model) browseKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
-	case "q":
-		return m, tea.Quit
 
 	case "enter", "\r":
 		it, ok := m.list.SelectedItem().(item)
@@ -76,8 +74,6 @@ func (m model) browseKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 func (m model) lobbyKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
-	case "q":
-		return m, tea.Quit
 	case "esc":
 		m.screen = screenBrowse
 		m.status = ""
@@ -156,8 +152,6 @@ func (m model) battleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	switch msg.String() {
-	case "q":
-		return m, tea.Quit
 	case "esc":
 		m.screen = screenLobby
 		m.battle = nil
