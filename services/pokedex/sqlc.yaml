@@ -1,10 +1,9 @@
 # sqlc generates the database layer from the schema and the queries,
 # so a typo in SQL is a build error rather than a 500 in the cluster.
 #
-# Run `homelabctl regen` or `go generate ./...` after editing migrations/
-# or queries/. sqlc's //go:generate line is in generate.go and the API's
-# is in generate_clients.go, so either command regenerates both, and
-# CI's diff check covers internal/dbgen as well as api/.
+# Run `homelabctl regen` or `go generate ./...` after changing queries/
+# or adding a migration. The //go:generate line that runs sqlc is in
+# generate.go.
 version: "2"
 sql:
   - engine: postgresql
