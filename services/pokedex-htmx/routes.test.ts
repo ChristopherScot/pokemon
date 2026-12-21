@@ -7,6 +7,7 @@ import Fastify from 'fastify'
 import { createClient, noRetry, type Battle } from '@christopherscot/pokedex-client'
 
 import { app } from './server.ts'
+import { type Turn } from './battle.ts'
 import { readTeam, readTrainer, readTurn, register } from './routes.ts'
 
 after(() => app.close())
@@ -54,7 +55,7 @@ test('a turn index is always one the board could have produced', () => {
 test('submitting the board as rendered sends a turn the API accepts', async () => {
   const captured = readFileSync(new URL('./testdata/leads-fainted.json', import.meta.url), 'utf8')
   const b = JSON.parse(captured) as Battle
-  const sent: { attacker: number; move: number; target: number }[] = []
+  const sent: Turn[] = []
 
   const api = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const req = new Request(input, init)

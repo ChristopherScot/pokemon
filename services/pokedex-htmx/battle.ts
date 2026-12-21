@@ -89,7 +89,9 @@ const hpColour = (hp: number, max: number): string => {
 const ROLE = {
   me: { field: 'attacker', allows: (p: BattlePokemon) => p.canAct === true },
   them: { field: 'target', allows: (p: BattlePokemon) => p.canBeTargeted === true },
-} as const
+} as const satisfies Record<string, { field: keyof Turn; allows: (p: BattlePokemon) => boolean }>
+
+type SideKey = keyof typeof ROLE
 
 // The server's verdict on each move, read the same way: missing means no.
 const moveUsable = (p: BattlePokemon, i: number): boolean =>
@@ -98,7 +100,7 @@ const moveUsable = (p: BattlePokemon, i: number): boolean =>
 // Every element that animates or holds state carries a stable id, so idiomorph
 // matches it across a swap and mutates in place rather than replacing.
 export function mon(
-  p: BattlePokemon, side: 'me' | 'them', i: number,
+  p: BattlePokemon, side: SideKey, i: number,
   { floats, selectable, selected, name }:
   { floats: Float[]; selectable: boolean; selected: boolean; name?: string },
 ): string {
@@ -166,7 +168,7 @@ function log(b: Battle, rejected: string): string {
 }
 
 const sideBlock = (
-  title: string, team: BattlePokemon[], side: 'me' | 'them',
+  title: string, team: BattlePokemon[], side: SideKey,
   floats: Float[], selectable: boolean, selectedAt: number,
 ): string =>
   `<div class="side"><h2>${esc(title)}</h2>` +
@@ -214,18 +216,20 @@ export type Turn = { attacker: number; move: number; target: number }
 // server no longer allows (fainted, disabled, or the 0 a fresh page starts
 // from) gives way to the first it does, so attacking without choosing works.
 function legalTurn(sel: Turn, mine: Side, theirs: Side): Turn {
-  const firstOf = (at: number, n: number, ok: (i: number) => boolean) => {
+  // `at` if it is allowed, else the first index that is. If none is, `at`
+  // stands, and pick() renders nothing for an attacker that may not act.
+  const keepOrFirst = (at: number, n: number, ok: (i: number) => boolean) => {
     if (ok(at)) return at
     for (let i = 0; i < n; i++) if (ok(i)) return i
     return at
   }
-  const choice = (team: BattlePokemon[], side: 'me' | 'them', at: number) =>
-    firstOf(at, team.length, (i) => team[i] !== undefined && ROLE[side].allows(team[i]))
+  const choice = (team: BattlePokemon[], side: SideKey, at: number) =>
+    keepOrFirst(at, team.length, (i) => team[i] !== undefined && ROLE[side].allows(team[i]))
 
   const attacker = choice(mine.team, 'me', sel.attacker)
   const target = choice(theirs.team, 'them', sel.target)
   const a = mine.team[attacker]
-  const move = a ? firstOf(sel.move, a.moves.length, (i) => moveUsable(a, i)) : sel.move
+  const move = a ? keepOrFirst(sel.move, a.moves.length, (i) => moveUsable(a, i)) : sel.move
   return { attacker, move, target }
 }
 
