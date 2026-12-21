@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/png"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"testing"
 	"time"
@@ -198,6 +199,31 @@ func (h *harness) pressBack() (kept bool) {
 		}
 	}
 	return kept
+}
+
+// pressBackCopiesGio is the Gio whose Android glue pressBack copies. Another
+// Gio can change that glue while every back test keeps passing.
+const pressBackCopiesGio = "v0.10.3"
+
+func TestPressBackCopiesTheGioInUse(t *testing.T) {
+	bi, ok := debug.ReadBuildInfo()
+	if !ok {
+		t.Fatal("no build info, so the Gio in use cannot be checked")
+	}
+	for _, d := range bi.Deps {
+		if d.Path != "gioui.org" {
+			continue
+		}
+		got := d.Version
+		if d.Replace != nil {
+			got += " replaced by " + d.Replace.Path + " " + d.Replace.Version
+		}
+		if d.Version != pressBackCopiesGio || d.Replace != nil {
+			t.Fatalf("gioui.org is %s, but pressBack copies %s's Android glue: re-read app/os_android.go, app/GioActivity.java and app/window.go in the new Gio, update pressBack to match, then pressBackCopiesGio", got, pressBackCopiesGio)
+		}
+		return
+	}
+	t.Fatal("gioui.org is not in the build info")
 }
 
 // find returns the on-screen bounds of the widget whose a11y description matches, so tests name what to tap rather than pick coordinates.
