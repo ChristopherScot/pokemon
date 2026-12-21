@@ -103,6 +103,15 @@ func TestAPKCheckFailsWhenAToolIsMissingOrTooOld(t *testing.T) {
 			wantOK:     true,
 		},
 		{
+			// A Java runtime without a compiler, and JAVA_HOME unset:
+			// gogio falls back to the javac on PATH, which cannot run.
+			name:       "Java runtime on PATH, javac a stub",
+			java:       jdk17,
+			javac:      cannotRun,
+			buildTools: true,
+			wantOK:     false,
+		},
+		{
 			name:       "JDK 17 and build-tools",
 			java:       jdk17,
 			javac:      works,
