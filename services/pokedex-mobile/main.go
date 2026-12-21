@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"gioui.org/app"
@@ -120,6 +121,8 @@ type ui struct {
 	logList  widget.List
 	// watchingID is the battle a long poll is in flight for, or "" when none is.
 	watchingID string
+	// watchTimeout is how long one long poll waits before keepWatching starts another.
+	watchTimeout time.Duration
 	// lastVersion is the battle version the watch has already seen.
 	// Named for the quantity it holds: it was lastSeen, and a log
 	// length was assigned to it.
@@ -130,7 +133,7 @@ type ui struct {
 }
 
 func newUI(w *app.Window) *ui {
-	a := &ui{w: w, results: make(chan result, 8), done: make(chan struct{})}
+	a := &ui{w: w, results: make(chan result, 8), done: make(chan struct{}), watchTimeout: defaultWatchTimeout}
 	a.dexList.Axis = layout.Vertical
 	a.lobbyList.Axis = layout.Vertical
 	a.logList.Axis = layout.Vertical

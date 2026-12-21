@@ -24,8 +24,8 @@ func apiBase() string {
 // requestTimeout bounds every call so a network change mid-tap does not hang the UI on the OS's own retry timeout.
 const requestTimeout = 15 * time.Second
 
-// watchTimeout bounds a long poll that deliberately waits for the opponent.
-const watchTimeout = 2 * time.Minute
+// defaultWatchTimeout bounds a long poll that deliberately waits for the opponent.
+const defaultWatchTimeout = 2 * time.Minute
 
 type result struct {
 	kind   resultKind
@@ -149,7 +149,7 @@ func (u *ui) watch(id string, seen int) {
 	if bc == nil {
 		return
 	}
-	u.go1(watchTimeout, func(ctx context.Context) result {
+	u.go1(u.watchTimeout, func(ctx context.Context) result {
 		b, err := bc.Watch(ctx, id, seen)
 		// errors.Is, not ctx.Err() != nil, so a server error landing after the deadline is not swallowed as idle.
 		if errors.Is(err, context.DeadlineExceeded) {
