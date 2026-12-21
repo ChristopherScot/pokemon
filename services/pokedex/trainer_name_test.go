@@ -55,6 +55,12 @@ func TestATakenTrainerNameIsStillAConflict(t *testing.T) {
 // response. battleclient.Register is what the CLI shows a player, so it
 // must hand back the server's own message, not ogen's wrapping of it.
 func TestABlankNameReachesAGoClientAsTheServersMessage(t *testing.T) {
+	// Register saves an identity on success. This test expects none, but
+	// a regression must not overwrite the developer's real trainer.json.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+
 	h := newHandler(t)
 	srv := httptest.NewServer(h)
 	defer srv.Close()
