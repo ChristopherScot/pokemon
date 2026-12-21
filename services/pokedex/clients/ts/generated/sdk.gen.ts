@@ -75,7 +75,7 @@ export const getReadyz = <ThrowOnError extends boolean = false>(options?: Option
 /**
  * Claim a trainer name and receive a token.
  *
- * The token authorises this trainer's moves; the name is public. This is not authentication - it stops one player moving another player's Pokemon, nothing more. Names are first-come, and a name already in use is a 409.
+ * The token authorises this trainer's moves; the name is public. This is not authentication - it stops one player moving another player's Pokemon, nothing more. Names are first-come, and a name already in use is a 409. Surrounding whitespace is trimmed, and a name that is blank once trimmed is a 400.
  *
  */
 export const registerTrainer = <ThrowOnError extends boolean = false>(options: Options<RegisterTrainerData, ThrowOnError>): RequestResult<RegisterTrainerResponses, RegisterTrainerErrors, ThrowOnError> => (options.client ?? client).post<RegisterTrainerResponses, RegisterTrainerErrors, ThrowOnError>({
@@ -98,7 +98,7 @@ export const listWaitingTrainers = <ThrowOnError extends boolean = false>(option
 /**
  * Open a battle and wait for an opponent.
  *
- * Names three Pokemon. The battle sits in `waiting` until another trainer joins, which is when turn order is decided.
+ * Names three Pokemon. The battle sits in `waiting` until another trainer joins. The trainer who opened it moves first.
  *
  */
 export const createBattle = <ThrowOnError extends boolean = false>(options: Options<CreateBattleData, ThrowOnError>): RequestResult<CreateBattleResponses, CreateBattleErrors, ThrowOnError> => (options.client ?? client).post<CreateBattleResponses, CreateBattleErrors, ThrowOnError>({

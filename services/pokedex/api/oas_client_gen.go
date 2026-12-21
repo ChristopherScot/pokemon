@@ -23,8 +23,8 @@ func trimTrailingSlashes(u *url.URL) {
 type Invoker interface {
 	// CreateBattle invokes createBattle operation.
 	//
-	// Names three Pokemon. The battle sits in `waiting` until another trainer joins, which is when turn
-	// order is decided.
+	// Names three Pokemon. The battle sits in `waiting` until another trainer joins. The trainer who
+	// opened it moves first.
 	//
 	// POST /battles
 	CreateBattle(ctx context.Context, request *CreateBattle, params CreateBattleParams) (CreateBattleRes, error)
@@ -109,7 +109,7 @@ type Invoker interface {
 	//
 	// The token authorises this trainer's moves; the name is public. This is not authentication - it stops
 	// one player moving another player's Pokemon, nothing more. Names are first-come, and a name already
-	// in use is a 409.
+	// in use is a 409. Surrounding whitespace is trimmed, and a name that is blank once trimmed is a 400.
 	//
 	// POST /trainers
 	RegisterTrainer(ctx context.Context, request *RegisterTrainer) (RegisterTrainerRes, error)
@@ -164,8 +164,8 @@ func (c *Client) requestURL(ctx context.Context) *url.URL {
 
 // CreateBattle invokes createBattle operation.
 //
-// Names three Pokemon. The battle sits in `waiting` until another trainer joins, which is when turn
-// order is decided.
+// Names three Pokemon. The battle sits in `waiting` until another trainer joins. The trainer who
+// opened it moves first.
 //
 // POST /battles
 func (c *Client) CreateBattle(ctx context.Context, request *CreateBattle, params CreateBattleParams) (CreateBattleRes, error) {
@@ -927,7 +927,7 @@ func (c *Client) sendListWaitingTrainers(ctx context.Context) (res *WaitingList,
 //
 // The token authorises this trainer's moves; the name is public. This is not authentication - it stops
 // one player moving another player's Pokemon, nothing more. Names are first-come, and a name already
-// in use is a 409.
+// in use is a 409. Surrounding whitespace is trimmed, and a name that is blank once trimmed is a 400.
 //
 // POST /trainers
 func (c *Client) RegisterTrainer(ctx context.Context, request *RegisterTrainer) (RegisterTrainerRes, error) {

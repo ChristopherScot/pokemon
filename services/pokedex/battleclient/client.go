@@ -6,7 +6,9 @@
 // ErrStaleIdentity, and every other declared error carries the server's
 // message. A request the generated client refuses to send, a transport
 // failure, or a status the spec leaves to `default` comes back as the
-// generated client's own error.
+// generated client's own error - except from Register, which returns
+// the server's message for a `default` status as well, because that is
+// how the server answers a blank name.
 package battleclient
 
 import (
@@ -142,6 +144,13 @@ func Register(ctx context.Context, apiURL, name string, caller Caller) (Identity
 	}
 	res, err := c.RegisterTrainer(ctx, &api.RegisterTrainer{Name: name})
 	if err != nil {
+		// Whatever the server answers through the spec's default
+		// response - a blank name's 400, or a failure's 500 - arrives
+		// as an error; its message is the part a player can read.
+		var answered *api.ErrorStatusCode
+		if errors.As(err, &answered) {
+			return Identity{}, errors.New(answered.Response.Message)
+		}
 		return Identity{}, err
 	}
 	switch v := res.(type) {

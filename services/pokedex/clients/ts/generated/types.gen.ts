@@ -10,7 +10,7 @@ export type ClientOptions = {
 
 export type RegisterTrainer = {
     /**
-     * Displayed to other trainers in the lobby.
+     * Displayed to other trainers in the lobby. Surrounding whitespace is trimmed.
      *
      * minLength: 1, maxLength: 32
      */
@@ -86,7 +86,8 @@ export type Battle = {
      */
     turn?: string;
     /**
-     * Set when status is finished. Absent on a draw.
+     * Set when status is finished, and always set then: a battle ends only when one team is wiped out, so there are no draws.
+     *
      */
     winner?: string;
     /**
@@ -146,7 +147,7 @@ export type BattlePokemon = {
      */
     canBeTargeted?: boolean;
     /**
-     * One entry per move, in the same order, saying whether it can be selected this turn. Disabled moves and moves with no PP are false. A client greys out the false ones and needs no rules of its own to do it.
+     * One entry per move, in the same order, saying whether it can be selected this turn. Only a move that Disable has switched off is false: battles do not track PP, so every other move can be used as often as you like. A client greys out the false ones and needs no rules of its own to do it.
      *
      */
     usableMoves?: Array<boolean>;
@@ -252,7 +253,7 @@ export type Move = {
      */
     accuracy?: number;
     /**
-     * How many times it can be used.
+     * How many times the games let it be used. Battles here do not spend PP.
      */
     pp: number;
     /**
@@ -596,7 +597,7 @@ export type RegisterTrainerErrors = {
      */
     409: Error;
     /**
-     * Unexpected error.
+     * A name that is blank once trimmed (400), or an unexpected error.
      */
     default: Error;
 };
@@ -788,7 +789,7 @@ export type TakeTurnErrors = {
      */
     404: Error;
     /**
-     * Not your turn, or the move is not legal.
+     * Not your turn, the move is not legal, or the battle is not in progress: nobody has joined it yet, or it is finished.
      */
     409: Error;
     /**

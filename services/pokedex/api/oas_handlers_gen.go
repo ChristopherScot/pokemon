@@ -30,8 +30,8 @@ func recordError(string, error) {}
 
 // handleCreateBattleRequest handles createBattle operation.
 //
-// Names three Pokemon. The battle sits in `waiting` until another trainer joins, which is when turn
-// order is decided.
+// Names three Pokemon. The battle sits in `waiting` until another trainer joins. The trainer who
+// opened it moves first.
 //
 // POST /battles
 func (s *Server) handleCreateBattleRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -1201,7 +1201,7 @@ func (s *Server) handleListWaitingTrainersRequest(args [0]string, argsEscaped bo
 //
 // The token authorises this trainer's moves; the name is public. This is not authentication - it stops
 // one player moving another player's Pokemon, nothing more. Names are first-come, and a name already
-// in use is a 409.
+// in use is a 409. Surrounding whitespace is trimmed, and a name that is blank once trimmed is a 400.
 //
 // POST /trainers
 func (s *Server) handleRegisterTrainerRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
