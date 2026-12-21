@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -16,23 +15,27 @@ import (
 // when the problem is that it sent none.
 func TestABlankTrainerNameIsABadRequest(t *testing.T) {
 	h := newHandler(t)
-	for _, name := range []string{"   ", "\t", "\u00a0"} {
-		t.Run(fmt.Sprintf("%q", name), func(t *testing.T) {
-			body, err := json.Marshal(map[string]string{"name": name})
+	for _, tc := range []struct{ desc, name string }{
+		{desc: "spaces", name: "   "},
+		{desc: "tab", name: "\t"},
+		{desc: "no-break-space", name: "\u00a0"},
+	} {
+		t.Run(tc.desc, func(t *testing.T) {
+			body, err := json.Marshal(map[string]string{"name": tc.name})
 			if err != nil {
 				t.Fatal(err)
 			}
 			w := post(t, h, "/trainers", string(body), nil)
 			if w.Code != http.StatusBadRequest {
 				t.Fatalf("registering %q: status %d, want %d; body %s",
-					name, w.Code, http.StatusBadRequest, w.Body)
+					tc.name, w.Code, http.StatusBadRequest, w.Body)
 			}
 			msg, err := errorMessage(w.Body.Bytes())
 			if err != nil {
-				t.Fatalf("registering %q: %v", name, err)
+				t.Fatalf("registering %q: %v", tc.name, err)
 			}
 			if msg == "" {
-				t.Errorf("registering %q: the 400 says nothing", name)
+				t.Errorf("registering %q: the 400 says nothing", tc.name)
 			}
 		})
 	}
