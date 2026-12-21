@@ -16,6 +16,7 @@ const watch=(p,w)=>{ p.on('pageerror',e=>errs.push(w+': '+e.message))
 // and, on a loaded machine, shorter than it.
 const settled=(p,ms=15000)=>p.waitForFunction(
   ()=>!document.body.hasAttribute('data-busy'),null,{timeout:ms})
+  .catch((e)=>{ notYet(e); fail('an htmx request was still outstanding after '+ms/1000+'s') })
 
 // Where the journey is, so a failure names the turn and the step rather than
 // surfacing as a bare Playwright timeout.
@@ -26,6 +27,16 @@ function step(s){ where=s; console.log(s) }
 // page or a predicate that throws, is a failure in its own right.
 const notYet=(e)=>{ if(e?.name==='TimeoutError') return false; throw e }
 const banner=async(p)=>(await p.locator('#banner').textContent()).trim()
+// What a player would see, printed when the journey stops: where the page
+// is, what its banner says and the board's last log lines. Read without
+// waiting, so a page that is gone still reports.
+const pages={}
+async function seen(p){
+  if(p.isClosed()) return 'closed'
+  const [b,lines]=await p.evaluate(()=>[document.querySelector('#banner')?.textContent?.trim()??'(no banner)',
+    [...document.querySelectorAll('#log > div')].slice(-3).map((d)=>d.textContent)]).catch((e)=>['(unreadable: '+e.message+')',[]])
+  return p.url()+'\n    banner: '+b+lines.map((l)=>'\n    log: '+l).join('')
+}
 
 // Selection reaches the server on the next 1s poll, and a poll already in
 // flight when the click lands comes back with the old selection and morphs
@@ -96,6 +107,7 @@ async function playTurn(p,who,n){
   if(targets.length) t=n===1?targets[targets.length-1]:targets[0]
   else {
     ok(false,'turn '+n+' ('+who+'): the board offers a target')
+    if(!await p.locator('#go').count()) fail('no target is offered, and no attack button')
     const named=(await p.locator('#go').textContent()).trim().replace(/^attack /,'')
     t=(await p.locator('[id^="mon-them-"] .name').allTextContents()).map((x)=>x.trim()).indexOf(named)
     if(t<0) fail('the attack button names no pokemon on the board: '+JSON.stringify(named))
@@ -138,7 +150,7 @@ async function playTurn(p,who,n){
 const br=await chromium.launch({ignoreHTTPSErrors:true})
 const c1=await br.newContext({ignoreHTTPSErrors:true}), c2=await br.newContext({ignoreHTTPSErrors:true})
 const h=await c1.newPage(), g=await c2.newPage()
-watch(h,'HOST'); watch(g,'GUEST')
+watch(h,'HOST'); watch(g,'GUEST'); pages.HOST=h; pages.GUEST=g
 const hn='h'+Math.floor(Math.random()*99999), gn='g'+Math.floor(Math.random()*99999)
 
 step('1. host: pick a team as a new visitor, then register when asked')
@@ -240,4 +252,8 @@ ok(polls.every((c)=>c()===0), 'and neither keeps polling')
 console.log('\nclicks repeated:', repeated)
 console.log('ERRORS:', errs.length?errs:'none')
 await br.close(); process.exit(failed||errs.length?1:0)
-})().catch(e=>{console.log('FAILED at '+where+': '+e.message); console.log(errs); process.exit(1)})
+})().catch(async(e)=>{
+  console.log('FAILED at '+where+': '+e.message)
+  for(const [w,p] of Object.entries(pages)) console.log(w+': '+await seen(p))
+  console.log(errs); process.exit(1)
+})
