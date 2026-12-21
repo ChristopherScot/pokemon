@@ -53,9 +53,11 @@ POKEDEX_URL=http://127.0.0.1:3000 PORT=3002 INSECURE_COOKIES=1 make run
 <http://localhost:3002>.
 
 `INSECURE_COOKIES=1` is for local work only. The trainer cookie carries
-an API token, so it is `Secure` by default — and a `Secure` cookie is
-dropped over plain HTTP, which means without this you can register and
-nothing happens.
+an API token, so it is `Secure` by default, and whether a browser keeps a
+`Secure` cookie sent over plain HTTP depends on the browser: Chromium
+(Chrome) keeps one from `localhost` and `127.0.0.1`, while WebKit, the
+engine Safari uses, drops it. Without this flag, in WebKit you can
+register and nothing happens.
 
 `make run` builds the generated API client and installs dependencies,
 then runs `npm start`, which is `node server.ts`. Started before the
@@ -126,8 +128,11 @@ B=http://127.0.0.1:3001 node e2e/journey.js
 
 It prints PASS or FAIL for each check and carries on past a FAIL.
 During the game it prints one line per turn: who attacked whom with
-which move for how much damage, and how many clicks it had to repeat because the board did not
-show them within 3s (usually a stale poll undoing them).
+which move for how much damage. A click the board does not show within
+3s is a FAIL; the journey clicks again so the game can go on, and the
+turn's line says how many clicks it repeated. After the game it makes
+each race between the board's requests happen on purpose, by holding a
+request in flight, and checks that the newest request wins.
 Anything that stops it early, such as a turn that cannot be played or a
 page that never reaches the state a step waits for, prints `FAILED at`
 with the step, and the turn number during the game. It exits non-zero if

@@ -275,17 +275,39 @@ function spectating(b: Battle, floats: Float[]): string {
       : '')
 }
 
-// Polling control lives inside the fragment it swaps, so a board that should
-// stop polling simply comes back without it. hx-include sends the turn form
-// each poll so the selection round-trips: morph forces `checked` to match
-// server markup, so client-only state would be reset. hx-sync=this:replace
-// drops an in-flight poll when the next tick fires, so slow responses do not
-// pile up. ignoreActiveValue keeps morph from clobbering the value the user
-// is typing into a focused input.
-const POLL =
-  ` hx-get="{url}" hx-trigger="every 1s [!document.hidden]"` +
-  ` hx-sync="this:replace" hx-swap="morph:{ignoreActiveValue:true}"` +
-  ` hx-include="#turn" hx-target="this"`
+// Three requests redraw the board, and all three sync on #board, so none of
+// them can land after one sent later and morph an older board back in:
+//  - Choosing (`change`, on the board itself) fetches the board with the new
+//    choice and replaces whatever is in flight. Until it answers, the attack
+//    button still names the old choice, so it is disabled until then.
+//  - The poll sits on its own element so it can yield: a tick while anything
+//    is in flight is dropped. It never cancels a choice or a turn, and an
+//    answer slower than the interval still lands.
+//  - The turn (the form in battlePage) replaces whatever is in flight.
+// Every request sends the turn form, so the selection round-trips: morph
+// forces `checked` to match server markup, so client-only state would be
+// reset. ignoreActiveValue keeps morph from clobbering the value the user is
+// typing into a focused input. The poll inherits target, swap, include and
+// the give-up below from the board, but not hx-disabled-elt: a poll every
+// second must not keep disabling the button. Polling control lives inside
+// the fragment it swaps, so a board that should stop polling simply comes
+// back without it.
+
+// Because the poll yields to whatever is in flight, a request that is never
+// answered would hold back every poll after it. So each gives up, though not
+// before the server's own slowest answer: with the API hanging, the server
+// spends its client's timeouts and retries and answers that it is unreachable
+// after about 33s for the board and 38s for a turn.
+const GIVE_UP = ` hx-request='{"timeout":45000}'`
+
+const redraws = (url: string): string =>
+  ` hx-get="${url}" hx-trigger="change" hx-sync="this:replace"` +
+  ` hx-swap="morph:{ignoreActiveValue:true}" hx-include="#turn" hx-target="this"` +
+  ` hx-disabled-elt="#go"${GIVE_UP}`
+
+const poll = (url: string): string =>
+  `<i id="poll" hidden hx-get="${url}" hx-trigger="every 1s [!document.hidden]"` +
+  ` hx-sync="#board:drop" hx-disabled-elt="unset"></i>`
 
 export function board(
   { b, me, sel, rejected, now }:
@@ -296,12 +318,12 @@ export function board(
   const floats = floatsFor(b, mineIdx, now)
   const sides = sideFor(b, me)
 
-  const poll = b.status === 'finished'
-    ? ''
-    : POLL.replace('{url}', `/battle/${encodeURIComponent(b.id)}/board`)
+  const live = b.status !== 'finished'
+  const url = `/battle/${encodeURIComponent(b.id)}/board`
 
   const won = b.status === 'finished' && b.winner === me
-  const open = `<div class="board${won ? ' won' : ''}" id="board" hx-ext="morph"${poll}>`
+  const open = `<div class="board${won ? ' won' : ''}" id="board" hx-ext="morph"` +
+    `${live ? redraws(url) : ''}>${live ? poll(url) : ''}`
 
   if (!sides) return open + spectating(b, floats) + `</div>`
 
@@ -320,6 +342,12 @@ export function board(
 
 // The turn form lives in the page, not the polled board fragment. The radios
 // inside the board reference it by `form="turn"` (HTML allows cross-document).
+// The turn replaces any board request in flight, so nothing sent before it
+// lands after it. Its controls are disabled while it is in flight: a choice
+// would replace it in turn, and a second attack would be refused. It names
+// the morph extension itself because htmx looks for one from the element
+// that made the request, and the form is not inside the board: without it
+// the swap falls back to innerHTML and puts a second board inside the first.
 export function battlePage(
   { id, trainer, first }: { id: string; trainer: string; first: string },
 ): string {
@@ -334,8 +362,9 @@ export function battlePage(
   <h1>Battle</h1>
   <p class="sub">you are <strong>${esc(trainer)}</strong> · battle <code>${esc(id)}</code> ·
      <a href="/">back to the pokedex</a></p>
-  <form id="turn" hx-post="/battle/${encodeURIComponent(id)}/turn"
-        hx-target="#board" hx-swap="morph:{ignoreActiveValue:true}"></form>
+  <form id="turn" hx-post="/battle/${encodeURIComponent(id)}/turn" hx-ext="morph"
+        hx-target="#board" hx-swap="morph:{ignoreActiveValue:true}"
+        hx-sync="#board:replace" hx-disabled-elt="input[form=turn], #go"${GIVE_UP}></form>
   ${first}
 <script src="${HTMX.url}"></script>
 <script src="${MORPH.url}"></script>

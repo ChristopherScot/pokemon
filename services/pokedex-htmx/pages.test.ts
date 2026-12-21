@@ -126,6 +126,30 @@ test('the board polls with the morph swap, and pauses on a hidden tab', () => {
   assert.match(html, /hx-sync="this:replace"/)
 })
 
+// The opening tag of the element with this id.
+const tag = (html: string, id: string) => html.match(new RegExp(`<[^>]*\\sid="${id}"[^>]*>`))?.[0] ?? ''
+
+// The races themselves are e2e/journey.js's; this pins the markup they need.
+test('a choice replaces any board request in flight, and the poll yields to it', () => {
+  const html = board({ b: battle(), me: 'ash', sel: ZERO, rejected: '' })
+  const own = tag(html, 'board'), poll = tag(html, 'poll')
+  assert.match(own, /hx-trigger="change"/)
+  assert.match(own, /hx-sync="this:replace"/)
+  assert.match(own, /hx-disabled-elt="#go"/, 'the button waits for the board to name the choice')
+  assert.match(poll, /hx-trigger="every 1s \[!document\.hidden\]"/)
+  assert.match(poll, /hx-sync="#board:drop"/)
+  assert.match(poll, /hx-disabled-elt="unset"/, 'a poll does not disable the button')
+  assert.match(own, /hx-request='\{"timeout":\d+\}'/, 'a request that never answers gives up')
+})
+
+test('the turn replaces any board request in flight, and morphs the board', () => {
+  const form = tag(battlePage({ id: 'b1', trainer: 'ash', first: '' }), 'turn')
+  assert.match(form, /hx-sync="#board:replace"/)
+  assert.match(form, /hx-disabled-elt="input\[form=turn\], #go"/)
+  assert.match(form, /hx-ext="morph"/, 'without it the swap falls back to innerHTML')
+  assert.match(form, /hx-request='\{"timeout":\d+\}'/)
+})
+
 test('a finished battle stops polling by not rendering the trigger', () => {
   const html = board({ b: battle({ status: 'finished', winner: 'ash' }), me: 'ash', sel: ZERO, rejected: '' })
   assert.doesNotMatch(html, /hx-trigger/)
