@@ -78,20 +78,27 @@ jobs:
       - name: Build the production bundle
         run: npm run build
 
+      # Through `make run-dist`, the target a developer uses for the same
+      # check: it runs the bundle from an otherwise empty directory laid
+      # out like the image, so a file the server reads at runtime and the
+      # image lacks fails here. It rebuilds first, hence the longer wait,
+      # which ends early if make exits. setsid gives make, its shell and
+      # the server one process group, so one kill stops all three.
       - name: Smoke-test the bundle
         run: |
-          PORT=8099 npm run start:dist &
+          setsid make run-dist PORT=8099 &
           pid=$!
-          for i in $(seq 1 20); do
+          for i in $(seq 1 180); do
             if curl -fsS --max-time 2 http://127.0.0.1:8099/healthz >/dev/null 2>&1; then
               echo "the bundle serves /healthz"
-              kill $pid
+              kill -- -$pid
               exit 0
             fi
+            kill -0 $pid 2>/dev/null || break
             sleep 1
           done
-          echo "::error::the bundle did not answer /healthz within 20s"
-          kill $pid 2>/dev/null || true
+          echo "::error::the bundle did not answer /healthz"
+          kill -- -$pid 2>/dev/null || true
           exit 1
 
       - name: Check deploy manifests
