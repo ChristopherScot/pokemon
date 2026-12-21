@@ -266,7 +266,7 @@ Three separate things, and only the middle one is tied to the spec:
 
 | | when it changes |
 |---|---|
-| deployed image | every merge to main - image-updater watches the `:latest` digest |
+| deployed image | every merge to main that touches this service - image-updater watches the `:latest` digest |
 | client version | only when `info.version` changes in `openapi.yml` |
 | npm publish | when someone runs `publish.yaml`, which skips a version npm already has |
 
@@ -389,9 +389,11 @@ The path is all lowercase; spelled `ChristopherScot`, `go get` fails with
 
 ## Deploy
 
-Push to main. CI builds the image; argocd-image-updater sees the new digest
-and commits it to the homelab repo; ArgoCD syncs it. No homelab credential
-lives in this repo.
+Push to main. CI builds and pushes the image. argocd-image-updater sees
+the new `:latest` digest and pins it on the live Argo Application, in
+`spec.source.kustomize.images`, rather than committing it anywhere. Argo
+syncs `deploy/pokedex/` from this repo with that digest. No homelab
+credential lives in this repo.
 
 `deploy/` is rendered from `config.yaml`. Adjust it with `patches` there,
 keyed by resource kind, rather than editing the manifests — a patch merges
