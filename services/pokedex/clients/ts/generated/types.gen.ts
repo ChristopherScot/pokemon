@@ -597,7 +597,7 @@ export type RegisterTrainerErrors = {
      */
     409: Error;
     /**
-     * Unexpected error.
+     * A name that is blank once trimmed (400), or an unexpected error.
      */
     default: Error;
 };

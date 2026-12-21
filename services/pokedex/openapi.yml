@@ -300,8 +300,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        # The blank-name 400 is answered here, not as a listed '400':
+        # a second listed Error response makes ogen replace the 409's
+        # Go type, *api.Error, with RegisterTrainerConflict, which
+        # breaks battleclient.Register and the server's handler.
         default:
-          description: Unexpected error.
+          description: A name that is blank once trimmed (400), or an unexpected error.
           content:
             application/json:
               schema:
