@@ -1,8 +1,6 @@
 package main
 
 import (
-	"net/http"
-	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -28,41 +26,25 @@ func TestAWatchOnABattleYouLeftCannotReplaceTheOneYouAreIn(t *testing.T) {
 
 	var aMoved, movedServed atomic.Bool
 	var cWatched atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var reply interface{ MarshalJSON() ([]byte, error) }
-		switch r.Method + " " + r.URL.Path {
-		case "GET /battles/bA":
-			reply = left
+	url := fakePokedex(t, map[string]func() reply{
+		"GET /battles/bA": func() reply {
 			if aMoved.Load() {
-				reply = moved
 				movedServed.Store(true)
+				return reply{body: moved}
 			}
-		case "GET /trainers/waiting":
-			reply = lobby
-		case "POST /battles/bC/join":
-			reply = joined
-		case "GET /battles/bC":
+			return reply{body: left}
+		},
+		"GET /trainers/waiting": func() reply { return reply{body: lobby} },
+		"POST /battles/bC/join": func() reply { return reply{body: joined} },
+		"GET /battles/bC": func() reply {
 			cWatched.Add(1)
-			reply = joined
-		default:
-			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
-			http.NotFound(w, r)
-			return
-		}
-		body, err := reply.MarshalJSON()
-		if err != nil {
-			t.Errorf("encoding reply: %v", err)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Write(body) // A failed write shows up as the client's error, which the test reports.
-	}))
-	t.Cleanup(srv.Close)
+			return reply{body: joined}
+		},
+	})
 
 	h := newHarness(t)
 	t.Cleanup(func() { close(h.ui.done) })
-	h.ui.useIdentity(battleclient.Identity{Name: "ash", Token: "t", API: srv.URL})
+	h.ui.useIdentity(battleclient.Identity{Name: "ash", Token: "t", API: url})
 	h.ui.team = []string{"pikachu", "geodude", "staryu"}
 	h.ui.apply(result{kind: resBattle, battle: left})
 	h.frame()

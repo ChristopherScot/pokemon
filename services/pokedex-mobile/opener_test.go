@@ -2,7 +2,6 @@ package main
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -32,40 +31,21 @@ func newOpenerServer(t *testing.T) *openerServer {
 	lobby := &api.WaitingList{Waiting: []api.WaitingBattle{}}
 
 	s := &openerServer{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var reply interface{ MarshalJSON() ([]byte, error) }
-		b := waiting
+	battle := func() *api.Battle {
 		if s.joined.Load() {
-			b = joined
+			return joined
 		}
-		status := http.StatusOK
-		switch r.Method + " " + r.URL.Path {
-		case "POST /battles":
-			reply, status = b, http.StatusCreated
-		case "GET /battles/b1":
-			reply = b
-		case "POST /battles/b1/turn":
+		return waiting
+	}
+	s.url = fakePokedex(t, map[string]func() reply{
+		"POST /battles":   func() reply { return reply{status: http.StatusCreated, body: battle()} },
+		"GET /battles/b1": func() reply { return reply{body: battle()} },
+		"POST /battles/b1/turn": func() reply {
 			s.turns.Add(1)
-			reply = b
-		case "GET /trainers/waiting":
-			reply = lobby
-		default:
-			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
-			http.NotFound(w, r)
-			return
-		}
-		body, err := reply.MarshalJSON()
-		if err != nil {
-			t.Errorf("encoding reply: %v", err)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(status)
-		w.Write(body) // A failed write shows up as the client's error, which the test reports.
-	}))
-	t.Cleanup(srv.Close)
-	s.url = srv.URL
+			return reply{body: battle()}
+		},
+		"GET /trainers/waiting": func() reply { return reply{body: lobby} },
+	})
 	return s
 }
 
