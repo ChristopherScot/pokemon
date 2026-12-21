@@ -102,7 +102,9 @@ answers() {
 # and a commit on no branch work as well as a branch does.
 echo "==> clone $repo ($ref)"
 git clone --quiet --no-local --no-checkout "$repo" "$clone"
-git -C "$clone" fetch --quiet "$repo" "$ref"
+# origin, not "$repo": the clone records it as an absolute path, where
+# a relative "$repo" would resolve against the clone.
+git -C "$clone" fetch --quiet origin "$ref"
 git -C "$clone" checkout --quiet --detach FETCH_HEAD
 cd "$clone"
 echo "    $(git log -1 --format='%h %s')"
