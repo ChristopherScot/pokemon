@@ -396,7 +396,7 @@ func (a *ui) layout(gtx layout.Context, th *material.Theme) layout.Dimensions {
 		}),
 	)
 	// Last, once every tap in this frame has moved the screen it is going to.
-	a.readBack(gtx)
+	a.claimBack(gtx)
 	return dims
 }
 

@@ -435,14 +435,14 @@ func (a *ui) handleBack() {
 	}
 }
 
-// readBack asks for the back key on every screen that keeps it in the app,
+// claimBack asks for the back key on every screen that keeps it in the app,
 // and must run after everything else in the frame. Gio answers Android's
 // "was back handled?" before the app sees the press, from whether the
 // previous frame asked for the key; asking on a screen where back belongs
 // to Android would keep the app open for good. A press it handles asks
 // for another frame, which draws where back went and, if that is a screen
 // where back leaves the app, stops asking.
-func (a *ui) readBack(gtx layout.Context) {
+func (a *ui) claimBack(gtx layout.Context) {
 	if a.backLeavesApp() {
 		return
 	}
