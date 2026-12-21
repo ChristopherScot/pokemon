@@ -82,14 +82,27 @@ make test         # typecheck, then node --test
 
 ### The browser journey
 
-The `journey` CI job runs this on every push, against a stack it starts
-itself. `make test` does not: it needs a browser, and Playwright is
-installed in that job rather than in this service's dependencies, so a
-browser is not downloaded on every `npm ci`.
+The `journey` job in `.github/workflows/pokedex-htmx.yaml` runs this,
+against a stack it starts itself. `make test` does not: it needs a
+browser, and Playwright is installed in that job rather than in this
+service's dependencies, so a browser is not downloaded on every `npm ci`.
 
 `e2e/journey.js` drives two players through a whole game in a real
-browser: pick a team, register, open, join from the lobby, take a turn,
-wander back to the pokedex mid-battle and come back to it.
+browser. The host picks a team and registers when asked; the guest
+registers in the lobby and joins from it. The host takes the first turn,
+choosing a target other than the one the board pre-selects, wanders back
+to the pokedex and returns to the battle, and then the two play on until
+one of them wins. After the first turn each side aims at the first target
+offered, so each lead falls early and most of the game is played with a
+fainted lead.
+
+Each turn is taken the way a player takes it: click an attacker, a move
+and a target, wait until the server's own markup shows them chosen, then
+attack, and check that the attack landed on the chosen target. It uses
+only damaging moves and cycles through them, so a target immune to one
+move costs a turn rather than stalling the game. At
+the end both boards must name the winner and stop polling. A run takes
+under a minute locally.
 
 It exists because the bugs that reached production got past the unit
 tests AND a zero-pixel diff against the React version. A name that was
@@ -110,7 +123,15 @@ POKEDEX_URL=http://127.0.0.1:3000 PORT=3001 INSECURE_COOKIES=1 npm start &
 B=http://127.0.0.1:3001 node e2e/journey.js
 ```
 
-It prints PASS/FAIL per step and exits non-zero on the first failure.
+It prints PASS or FAIL for each check and carries on past a FAIL.
+During the game it prints one line per turn: who attacked whom with
+which move for how much damage, and how many clicks it had to repeat because the board did not
+show them within 3s (usually a stale poll undoing them).
+Anything that stops it early, such as a turn that cannot be played or a
+page that never reaches the state a step waits for, prints `FAILED at`
+with the step, and the turn number during the game. It exits non-zero if
+any check failed, it stopped early, or a page threw, got a 5xx or dropped
+an out-of-band swap.
 
 If you bump htmx or idiomorph in `vendor/`, run `npm run vendor` to
 regenerate `vendor/sources.ts`. They are compiled into the bundle as

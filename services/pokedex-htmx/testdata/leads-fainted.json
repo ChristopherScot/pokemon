@@ -1,0 +1,519 @@
+{
+  "id": "kade8f",
+  "status": "active",
+  "version": 4,
+  "turn": "ash",
+  "sides": [
+    {
+      "trainer": "ash",
+      "team": [
+        {
+          "name": "rattata",
+          "types": [
+            "normal"
+          ],
+          "hp": 0,
+          "maxHp": 90,
+          "fainted": true,
+          "sprite": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/19.png",
+          "moves": [
+            {
+              "name": "cut",
+              "type": "normal",
+              "power": 50,
+              "description": "The target is cut with a scythe or claw.",
+              "effect": "Inflicts regular damage with no additional effect.",
+              "accuracy": 95,
+              "pp": 30,
+              "damageClass": "physical"
+            },
+            {
+              "name": "headbutt",
+              "type": "normal",
+              "power": 70,
+              "description": "The user sticks out its head and attacks by charging straight into the target. This may also make the target flinch.",
+              "effect": "Has a chance to make the target flinch.",
+              "accuracy": 100,
+              "pp": 15,
+              "damageClass": "physical"
+            },
+            {
+              "name": "tackle",
+              "type": "normal",
+              "power": 40,
+              "description": "A physical attack in which the user charges and slams into the target with its whole body.",
+              "effect": "Inflicts regular damage with no additional effect.",
+              "accuracy": 100,
+              "pp": 35,
+              "damageClass": "physical"
+            },
+            {
+              "name": "body-slam",
+              "type": "normal",
+              "power": 85,
+              "description": "The user attacks by dropping onto the target with its full body weight. This may also leave the target with paralysis.",
+              "effect": "Has a chance to paralyze the target.",
+              "accuracy": 100,
+              "pp": 15,
+              "damageClass": "physical"
+            },
+            {
+              "name": "take-down",
+              "type": "normal",
+              "power": 90,
+              "description": "A reckless full-body charge attack for slamming into the target. This also damages the user a little.",
+              "effect": "User receives 1/4 the damage it inflicts in recoil.",
+              "accuracy": 85,
+              "pp": 20,
+              "damageClass": "physical"
+            },
+            {
+              "name": "double-edge",
+              "type": "normal",
+              "power": 120,
+              "description": "A reckless life-risking tackle in which the user rushes the target. This also damages the user quite a lot.",
+              "effect": "User receives 1/3 the damage inflicted in recoil.",
+              "accuracy": 100,
+              "pp": 15,
+              "damageClass": "physical"
+            }
+          ],
+          "canAct": false,
+          "canBeTargeted": false,
+          "usableMoves": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        {
+          "name": "pikachu",
+          "types": [
+            "electric"
+          ],
+          "hp": 95,
+          "maxHp": 95,
+          "fainted": false,
+          "sprite": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/25.png",
+          "moves": [
+            {
+              "name": "mega-punch",
+              "type": "normal",
+              "power": 80,
+              "description": "The target is slugged by a punch thrown with muscle-packed power.",
+              "effect": "Inflicts regular damage with no additional effect.",
+              "accuracy": 85,
+              "pp": 20,
+              "damageClass": "physical"
+            },
+            {
+              "name": "pay-day",
+              "type": "normal",
+              "power": 40,
+              "description": "Coins are hurled at the target to inflict damage. Money is earned after the battle.",
+              "effect": "Scatters money on the ground worth five times the user’s level.",
+              "accuracy": 100,
+              "pp": 20,
+              "damageClass": "physical"
+            },
+            {
+              "name": "thunder-punch",
+              "type": "electric",
+              "power": 75,
+              "description": "The target is attacked with an electrified punch. This may also leave the target with paralysis.",
+              "effect": "Has a chance to paralyze the target.",
+              "accuracy": 100,
+              "pp": 15,
+              "damageClass": "physical"
+            },
+            {
+              "name": "slam",
+              "type": "normal",
+              "power": 80,
+              "description": "The target is slammed with a long tail, vines, or the like to inflict damage.",
+              "effect": "Inflicts regular damage with no additional effect.",
+              "accuracy": 75,
+              "pp": 20,
+              "damageClass": "physical"
+            },
+            {
+              "name": "double-kick",
+              "type": "fighting",
+              "power": 30,
+              "description": "The user attacks by kicking the target twice in a row using two feet.",
+              "effect": "Hits twice in one turn.",
+              "accuracy": 100,
+              "pp": 30,
+              "damageClass": "physical"
+            },
+            {
+              "name": "mega-kick",
+              "type": "normal",
+              "power": 120,
+              "description": "The target is attacked by a kick launched with muscle-packed power.",
+              "effect": "Inflicts regular damage with no additional effect.",
+              "accuracy": 75,
+              "pp": 5,
+              "damageClass": "physical"
+            }
+          ],
+          "canAct": true,
+          "canBeTargeted": false,
+          "usableMoves": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        {
+          "name": "onix",
+          "types": [
+            "rock",
+            "ground"
+          ],
+          "hp": 95,
+          "maxHp": 95,
+          "fainted": false,
+          "sprite": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/95.png",
+          "moves": [
+            {
+              "name": "bind",
+              "type": "normal",
+              "power": 15,
+              "description": "A long body, tentacles, or the like are used to bind and squeeze the target for four to five turns.",
+              "effect": "Prevents the target from fleeing and inflicts damage for 2-5 turns.",
+              "accuracy": 85,
+              "pp": 20,
+              "damageClass": "physical"
+            },
+            {
+              "name": "slam",
+              "type": "normal",
+              "power": 80,
+              "description": "The target is slammed with a long tail, vines, or the like to inflict damage.",
+              "effect": "Inflicts regular damage with no additional effect.",
+              "accuracy": 75,
+              "pp": 20,
+              "damageClass": "physical"
+            },
+            {
+              "name": "headbutt",
+              "type": "normal",
+              "power": 70,
+              "description": "The user sticks out its head and attacks by charging straight into the target. This may also make the target flinch.",
+              "effect": "Has a chance to make the target flinch.",
+              "accuracy": 100,
+              "pp": 15,
+              "damageClass": "physical"
+            },
+            {
+              "name": "tackle",
+              "type": "normal",
+              "power": 40,
+              "description": "A physical attack in which the user charges and slams into the target with its whole body.",
+              "effect": "Inflicts regular damage with no additional effect.",
+              "accuracy": 100,
+              "pp": 35,
+              "damageClass": "physical"
+            },
+            {
+              "name": "body-slam",
+              "type": "normal",
+              "power": 85,
+              "description": "The user attacks by dropping onto the target with its full body weight. This may also leave the target with paralysis.",
+              "effect": "Has a chance to paralyze the target.",
+              "accuracy": 100,
+              "pp": 15,
+              "damageClass": "physical"
+            },
+            {
+              "name": "take-down",
+              "type": "normal",
+              "power": 90,
+              "description": "A reckless full-body charge attack for slamming into the target. This also damages the user a little.",
+              "effect": "User receives 1/4 the damage it inflicts in recoil.",
+              "accuracy": 85,
+              "pp": 20,
+              "damageClass": "physical"
+            }
+          ],
+          "canAct": true,
+          "canBeTargeted": false,
+          "usableMoves": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      ]
+    },
+    {
+      "trainer": "misty",
+      "team": [
+        {
+          "name": "weedle",
+          "types": [
+            "bug",
+            "poison"
+          ],
+          "hp": 0,
+          "maxHp": 100,
+          "fainted": true,
+          "sprite": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/13.png",
+          "moves": [
+            {
+              "name": "poison-sting",
+              "type": "poison",
+              "power": 15,
+              "description": "The user stabs the target with a poisonous stinger to inflict damage. This may also poison the target.",
+              "effect": "Has a chance to poison the target.",
+              "accuracy": 100,
+              "pp": 35,
+              "damageClass": "physical"
+            },
+            {
+              "name": "string-shot",
+              "type": "bug",
+              "power": 0,
+              "description": "The user blows silk from its mouth that binds opposing Pokémon and harshly lowers their Speed stats.",
+              "effect": "Lowers the target’s Speed by two stages.",
+              "accuracy": 95,
+              "pp": 40,
+              "damageClass": "status"
+            },
+            {
+              "name": "bug-bite",
+              "type": "bug",
+              "power": 60,
+              "description": "The user attacks by biting the target. If the target is holding a Berry, the user eats it and gains its effect.",
+              "effect": "If target has a berry, inflicts double damage and uses the berry.",
+              "accuracy": 100,
+              "pp": 20,
+              "damageClass": "physical"
+            },
+            {
+              "name": "electroweb",
+              "type": "electric",
+              "power": 55,
+              "description": "The user captures opposing Pokémon in an electric net to inflict damage. This also lowers their Speed stats.",
+              "effect": "Lowers the target’s Speed by one stage.",
+              "accuracy": 95,
+              "pp": 15,
+              "damageClass": "special"
+            }
+          ],
+          "canAct": false,
+          "canBeTargeted": false,
+          "usableMoves": [
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        {
+          "name": "psyduck",
+          "types": [
+            "water"
+          ],
+          "hp": 110,
+          "maxHp": 110,
+          "fainted": false,
+          "sprite": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/54.png",
+          "moves": [
+            {
+              "name": "mega-punch",
+              "type": "normal",
+              "power": 80,
+              "description": "The target is slugged by a punch thrown with muscle-packed power.",
+              "effect": "Inflicts regular damage with no additional effect.",
+              "accuracy": 85,
+              "pp": 20,
+              "damageClass": "physical"
+            },
+            {
+              "name": "pay-day",
+              "type": "normal",
+              "power": 40,
+              "description": "Coins are hurled at the target to inflict damage. Money is earned after the battle.",
+              "effect": "Scatters money on the ground worth five times the user’s level.",
+              "accuracy": 100,
+              "pp": 20,
+              "damageClass": "physical"
+            },
+            {
+              "name": "ice-punch",
+              "type": "ice",
+              "power": 75,
+              "description": "The target is attacked with an icy punch. This may also leave the target frozen.",
+              "effect": "Has a chance to freeze the target.",
+              "accuracy": 100,
+              "pp": 15,
+              "damageClass": "physical"
+            },
+            {
+              "name": "scratch",
+              "type": "normal",
+              "power": 40,
+              "description": "Hard, pointed, sharp claws rake the target to inflict damage.",
+              "effect": "Inflicts regular damage with no additional effect.",
+              "accuracy": 100,
+              "pp": 35,
+              "damageClass": "physical"
+            },
+            {
+              "name": "mega-kick",
+              "type": "normal",
+              "power": 120,
+              "description": "The target is attacked by a kick launched with muscle-packed power.",
+              "effect": "Inflicts regular damage with no additional effect.",
+              "accuracy": 75,
+              "pp": 5,
+              "damageClass": "physical"
+            },
+            {
+              "name": "headbutt",
+              "type": "normal",
+              "power": 70,
+              "description": "The user sticks out its head and attacks by charging straight into the target. This may also make the target flinch.",
+              "effect": "Has a chance to make the target flinch.",
+              "accuracy": 100,
+              "pp": 15,
+              "damageClass": "physical"
+            }
+          ],
+          "canAct": false,
+          "canBeTargeted": true,
+          "usableMoves": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        {
+          "name": "caterpie",
+          "types": [
+            "bug"
+          ],
+          "hp": 105,
+          "maxHp": 105,
+          "fainted": false,
+          "sprite": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/10.png",
+          "moves": [
+            {
+              "name": "tackle",
+              "type": "normal",
+              "power": 40,
+              "description": "A physical attack in which the user charges and slams into the target with its whole body.",
+              "effect": "Inflicts regular damage with no additional effect.",
+              "accuracy": 100,
+              "pp": 35,
+              "damageClass": "physical"
+            },
+            {
+              "name": "string-shot",
+              "type": "bug",
+              "power": 0,
+              "description": "The user blows silk from its mouth that binds opposing Pokémon and harshly lowers their Speed stats.",
+              "effect": "Lowers the target’s Speed by two stages.",
+              "accuracy": 95,
+              "pp": 40,
+              "damageClass": "status"
+            },
+            {
+              "name": "snore",
+              "type": "normal",
+              "power": 50,
+              "description": "This attack can be used only if the user is asleep. The harsh noise may also make the target flinch.",
+              "effect": "Has a chance to make the target flinch. Only works if the user is sleeping.",
+              "accuracy": 100,
+              "pp": 15,
+              "damageClass": "special"
+            },
+            {
+              "name": "bug-bite",
+              "type": "bug",
+              "power": 60,
+              "description": "The user attacks by biting the target. If the target is holding a Berry, the user eats it and gains its effect.",
+              "effect": "If target has a berry, inflicts double damage and uses the berry.",
+              "accuracy": 100,
+              "pp": 20,
+              "damageClass": "physical"
+            },
+            {
+              "name": "electroweb",
+              "type": "electric",
+              "power": 55,
+              "description": "The user captures opposing Pokémon in an electric net to inflict damage. This also lowers their Speed stats.",
+              "effect": "Lowers the target’s Speed by one stage.",
+              "accuracy": 95,
+              "pp": 15,
+              "damageClass": "special"
+            }
+          ],
+          "canAct": false,
+          "canBeTargeted": true,
+          "usableMoves": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      ]
+    }
+  ],
+  "log": [
+    {
+      "turnNumber": 0,
+      "text": "ash is looking for a battle."
+    },
+    {
+      "turnNumber": 0,
+      "text": "misty joined. ash moves first!"
+    },
+    {
+      "turnNumber": 1,
+      "text": "Rattata used Double Edge on Weedle!",
+      "attacker": "rattata",
+      "target": "weedle",
+      "move": "double-edge",
+      "damage": 249,
+      "effectiveness": 1
+    },
+    {
+      "turnNumber": 1,
+      "text": "Weedle fainted!",
+      "target": "weedle",
+      "fainted": true
+    },
+    {
+      "turnNumber": 2,
+      "text": "Psyduck used Mega Kick on Rattata!",
+      "attacker": "psyduck",
+      "target": "rattata",
+      "move": "mega-kick",
+      "damage": 161,
+      "effectiveness": 1
+    },
+    {
+      "turnNumber": 2,
+      "text": "Rattata fainted!",
+      "target": "rattata",
+      "fainted": true
+    }
+  ]
+}

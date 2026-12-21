@@ -81,10 +81,26 @@ const hpColour = (hp: number, max: number): string => {
   return f <= 0.2 ? 'var(--danger)' : f <= 0.5 ? 'var(--warn)' : 'var(--good)'
 }
 
+// The turn field each side fills, and the server's verdict on whether a
+// pokemon may fill it: your side supplies the attacker, theirs the target.
+// A missing verdict means no. Guessing one from `fainted` would be a second
+// copy of the rules, and would let a fixture without verdicts pass for a
+// battle the API could send.
+const ROLE = {
+  me: { field: 'attacker', allows: (p: BattlePokemon) => p.canAct === true },
+  them: { field: 'target', allows: (p: BattlePokemon) => p.canBeTargeted === true },
+} as const satisfies Record<string, { field: keyof Turn; allows: (p: BattlePokemon) => boolean }>
+
+type SideKey = keyof typeof ROLE
+
+// The server's verdict on each move, read the same way: missing means no.
+const moveUsable = (p: BattlePokemon, i: number): boolean =>
+  i < p.moves.length && p.usableMoves?.[i] === true
+
 // Every element that animates or holds state carries a stable id, so idiomorph
 // matches it across a swap and mutates in place rather than replacing.
 export function mon(
-  p: BattlePokemon, side: 'me' | 'them', i: number,
+  p: BattlePokemon, side: SideKey, i: number,
   { floats, selectable, selected, name }:
   { floats: Float[]; selectable: boolean; selected: boolean; name?: string },
 ): string {
@@ -117,7 +133,7 @@ export function mon(
   // Server-rendered `checked`: idiomorph forces a live checked property to
   // match markup, so a client-only selection would be clobbered each poll.
   // form="turn" points at the form in battlePage(), outside the polled region.
-  const field = side === 'me' ? 'attacker' : 'target'
+  const field = ROLE[side].field
   return `<label class="${cls}" id="mon-${slot}" data-slot="${slot}"` +
     `${selected ? ' style="outline:2px solid #6d5ae0"' : ''}>` +
     `<input type="radio" name="${field}" value="${i}" id="pick-${slot}" class="sr-only"` +
@@ -152,14 +168,13 @@ function log(b: Battle, rejected: string): string {
 }
 
 const sideBlock = (
-  title: string, team: BattlePokemon[], side: 'me' | 'them',
+  title: string, team: BattlePokemon[], side: SideKey,
   floats: Float[], selectable: boolean, selectedAt: number,
 ): string =>
   `<div class="side"><h2>${esc(title)}</h2>` +
   team.map((p, i) => mon(p, side, i, {
     floats,
-    // canAct is the server's verdict; !fainted would be re-deriving the rule.
-    selectable: selectable && (p.canAct ?? !p.fainted),
+    selectable: selectable && ROLE[side].allows(p),
     selected: selectedAt === i,
     name: p.name,
   })).join('') +
@@ -169,15 +184,16 @@ const sideBlock = (
 // there is no client-side copy of the turn rules to drift from them.
 function pick(b: Battle, mine: Side, theirs: Side, sel: Turn): string {
   const attacker = mine.team[sel.attacker]
-  if (!attacker) return ''
+  if (!attacker || !ROLE.me.allows(attacker)) return ''
 
   const moves = attacker.moves.map((m, i) => {
-    // A disabled move is omitted (with the reason stated), not greyed:
-    // "disabled this turn" is information a tooltip would hide.
-    // disabledMove is a fallback for a battle from a pre-usableMoves server.
-    const usable = attacker.usableMoves ? attacker.usableMoves[i] : attacker.disabledMove !== i
-    if (!usable) {
-      return `<span class="move-off">${esc(m.name)} <small>disabled this turn</small></span>`
+    // A move the server disabled is omitted with the reason stated, not
+    // greyed: "disabled this turn" is information a tooltip would hide. A move
+    // it gave no verdict on is not offered, and no reason is invented for it.
+    if (!moveUsable(attacker, i)) {
+      return attacker.usableMoves?.[i] === false
+        ? `<span class="move-off">${esc(m.name)} <small>disabled this turn</small></span>`
+        : ''
     }
     return `<label class="movebtn${sel.move === i ? ' sel' : ''}" id="move-${i}">` +
       `<input type="radio" name="move" value="${i}" form="turn" class="sr-only"` +
@@ -185,19 +201,49 @@ function pick(b: Battle, mine: Side, theirs: Side, sel: Turn): string {
       `${esc(m.name)} <span style="opacity:.6">${m.power || '—'}</span></label>`
   }).join('')
 
+  // The button sends the turn as selected, so it is rendered only when the
+  // server allows every part of it; otherwise the board says what is missing.
   const target = theirs.team[sel.target]
+  let commit: string
+  if (!target || !ROLE.them.allows(target)) {
+    commit = `<span class="move-off">nothing can be attacked</span>`
+  } else if (!moveUsable(attacker, sel.move)) {
+    commit = `<span class="move-off">no move can be used</span>`
+  } else {
+    commit = `<button id="go" type="submit" form="turn">attack ${esc(target.name)}</button>`
+  }
 
   // Every wrapper needs an id or morph rebuilds the subtree and detaches the
   // attack button; a click landing mid-poll would then be lost.
   return `<div class="pick" id="pick">` +
     `<strong id="pick-who">${esc(attacker.name)}</strong> uses…` +
     `<div class="moves" id="moves">${moves}</div>` +
-    `<div class="commit" id="commit"><button id="go" type="submit" form="turn">` +
-    `attack ${esc(target?.name ?? '')}</button></div>` +
+    `<div class="commit" id="commit">${commit}</div>` +
     `</div>`
 }
 
 export type Turn = { attacker: number; move: number; target: number }
+
+// The board pre-selects only a turn the server would accept. A choice the
+// server no longer allows (fainted, disabled, or the 0 a fresh page starts
+// from) gives way to the first it does, so attacking without choosing works.
+function legalTurn(sel: Turn, mine: Side, theirs: Side): Turn {
+  // `at` if it is allowed, else the first index that is. If none is, `at`
+  // stands, and pick() renders nothing for an attacker that may not act.
+  const keepOrFirst = (at: number, n: number, ok: (i: number) => boolean) => {
+    if (ok(at)) return at
+    for (let i = 0; i < n; i++) if (ok(i)) return i
+    return at
+  }
+  const choice = (team: BattlePokemon[], side: SideKey, at: number) =>
+    keepOrFirst(at, team.length, (i) => team[i] !== undefined && ROLE[side].allows(team[i]))
+
+  const attacker = choice(mine.team, 'me', sel.attacker)
+  const target = choice(theirs.team, 'them', sel.target)
+  const a = mine.team[attacker]
+  const move = a ? keepOrFirst(sel.move, a.moves.length, (i) => moveUsable(a, i)) : sel.move
+  return { attacker, move, target }
+}
 
 export const sideFor = (b: Battle, me: string): { mine: Side; theirs: Side } | null => {
   const i = b.sides.findIndex((s) => s.trainer === me)
@@ -252,12 +298,13 @@ export function board(
 
   const { mine, theirs } = sides
   const myTurn = b.status === 'active' && b.turn === me
+  const turn = myTurn ? legalTurn(sel, mine, theirs) : sel
 
   return open +
     banner(b, me, myTurn) +
-    sideBlock(theirs.trainer, theirs.team, 'them', floats, myTurn, sel.target) +
-    sideBlock('you', mine.team, 'me', floats, myTurn, sel.attacker) +
-    (myTurn ? pick(b, mine, theirs, sel) : '') +
+    sideBlock(theirs.trainer, theirs.team, 'them', floats, myTurn, turn.target) +
+    sideBlock('you', mine.team, 'me', floats, myTurn, turn.attacker) +
+    (myTurn ? pick(b, mine, theirs, turn) : '') +
     log(b, rejected) +
     `</div>`
 }

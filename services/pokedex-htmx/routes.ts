@@ -395,8 +395,10 @@ export function register(app: FastifyInstance, client: PokedexClient) {
 
 const ZERO: Turn = { attacker: 0, move: 0, target: 0 }
 
-// 0 is the only index the API is guaranteed to accept, so garbage clamps to a
-// legal move rather than an API error.
+// Garbage clamps to 0, an index every team and move list has. That makes it
+// a placeholder, not a legal turn: slot 0 may have fainted. Legality is the
+// server's call. board() moves a choice it does not allow to one it does,
+// and the API refuses a submitted turn it does not allow.
 export const readTurn = (v: Record<string, unknown>): Turn => {
   const n = (x: unknown, fallback = 0) => {
     const i = Number(x)
