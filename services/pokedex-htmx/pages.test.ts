@@ -101,6 +101,7 @@ const battle = (over: Record<string, unknown> = {}) => {
 
 // Captured from GET /battles/{id} on the real API: ash's turn, after both
 // leads (ash's rattata, misty's weedle) have fainted.
+// testdata/capture-leads-fainted.mjs captures it again.
 const leadsFainted = () => JSON.parse(readFileSync(
   new URL('./testdata/leads-fainted.json', import.meta.url), 'utf8')) as Parameters<typeof board>[0]['b']
 
