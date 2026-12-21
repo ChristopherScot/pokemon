@@ -169,14 +169,16 @@ go test ./...                    # server matches the new spec
 cd ../pokedex-cli && go test ./...     # the Go consumers see it immediately
 cd ../pokedex-tui && go test ./...
 cd ../pokedex-mobile && go test ./...
-cd ../pokedex-web && make test         # make, not npm: it rebuilds the client
+cd ../pokedex-web && make test         # make, not npm: it rebuilds clients/ts/dist/
 cd ../pokedex-htmx && make test
 ```
 
-`npm test` alone runs against the client's `dist/`, which
+`npm test` alone runs against this directory's `clients/ts/dist/`, which
 `homelabctl regen` does not rebuild, so after a regen it tests the
 previous client and passes a change that breaks the consumer.
-`make test` runs the `client` target first.
+`make test` runs its `client` target first, which rebuilds that `dist/`.
+That is not pokedex-web's `build:client` npm script, which bundles the
+service's own browser code.
 
 Nothing is published in that loop, and CI does not publish the clients
 either: releasing them is a step by hand — see
