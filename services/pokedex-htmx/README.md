@@ -97,8 +97,8 @@ one of them wins.
 Each turn is taken the way a player takes it: click an attacker, a move
 and a target, wait until the server's own markup shows them chosen, then
 attack, and check that the attack landed on the chosen target. It uses
-only damaging moves, which always hit, and cycles through them, so a
-target immune to one move costs a turn rather than stalling the game. At
+only damaging moves and cycles through them, so a target immune to one
+move costs a turn rather than stalling the game. At
 the end both boards must name the winner and stop polling. A run takes
 under a minute locally.
 
@@ -122,6 +122,8 @@ B=http://127.0.0.1:3001 node e2e/journey.js
 ```
 
 It prints PASS or FAIL for each check and carries on past a FAIL.
+During the game it prints one line per turn: who attacked whom with
+which move, and how many clicks a stale poll undid.
 Anything that stops it early, such as a turn that cannot be played or a
 page that never reaches the state a step waits for, prints `FAILED at`
 with the step, and the turn number during the game. It exits non-zero if
