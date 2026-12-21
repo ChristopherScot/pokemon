@@ -3,6 +3,7 @@ package battleclient
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -58,10 +59,11 @@ func declaredResponses(t *testing.T) map[string][]string {
 
 // The statuses come from the spec rather than a list in this file, so a
 // status openapi.yml gains for an operation in calls fails here until
-// battleclient maps it. Only operations in calls are checked: a method
-// that wraps a new operation needs its own entry. A type switch has no
-// exhaustiveness check; an unmapped response otherwise reaches the
-// player as "unexpected response <type>".
+// battleclient maps it, and a 401 must also wrap ErrStaleIdentity. Only
+// operations in calls are checked: a method that wraps a new operation
+// needs its own entry. A type switch has no exhaustiveness check; an
+// unmapped response otherwise reaches the player as "unexpected
+// response <type>".
 func TestEveryErrorTheSpecDeclaresCarriesTheServersMessage(t *testing.T) {
 	// Register saves an identity on success. No response served here is
 	// a success, but a mistake must not overwrite the real trainer.json.
@@ -146,6 +148,9 @@ func TestEveryErrorTheSpecDeclaresCarriesTheServersMessage(t *testing.T) {
 					}
 					if !strings.Contains(err.Error(), msg) {
 						t.Errorf("%s() on a %d: error = %q, want it to contain the server's message %q", tc.method, code, err, msg)
+					}
+					if code == http.StatusUnauthorized && !errors.Is(err, ErrStaleIdentity) {
+						t.Errorf("%s() on a 401: error = %q, want it to wrap ErrStaleIdentity", tc.method, err)
 					}
 				})
 			}
