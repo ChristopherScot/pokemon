@@ -57,6 +57,8 @@ COPY --from=build --chown=65532:65532 /repo/services/pokedex-web/dist/server.js 
 # crashlooped 1805 times while the previous ReplicaSet kept serving - the
 # site stayed up, so nothing paged. It was dropped a second time by a
 # hand-applied template block, which is what this comment is for.
+#
+# `make run-dist` copies the same files: change the two together.
 COPY --from=build --chown=65532:65532 /repo/services/pokedex-web/dist/assets ./assets
 
 USER 65532:65532
