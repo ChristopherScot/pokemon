@@ -19,6 +19,7 @@ help:
 	@echo "  make run        run it in a window"
 	@echo "  make apk        build an installable Android APK"
 	@echo "  make apk-check  check the tools make apk needs, except the NDK"
+	@echo "  make regen      tidy go.mod and go.sum"
 	@echo "  make clean      remove build output"
 ifneq (,$(wildcard Makefile.local))
 	@$(MAKE) --no-print-directory help-local 2>/dev/null || true
@@ -144,6 +145,10 @@ apk:
 apk-check: apk-tools
 	@command -v gogio >/dev/null && echo "gogio present" || echo "gogio missing (make apk installs it)"
 	@echo "tools OK (gogio checks the NDK itself)"
+
+.PHONY: regen
+regen:
+	go mod tidy
 
 .PHONY: clean
 clean:

@@ -17,6 +17,7 @@ help:
 	@echo "  make build      compile"
 	@echo "  make test       vet and tests (what CI runs)"
 	@echo "  make run        run it (make run ARGS='--help')"
+	@echo "  make regen      tidy go.mod and go.sum"
 	@echo "  make clean      remove build output"
 ifneq (,$(wildcard Makefile.local))
 	@$(MAKE) --no-print-directory help-local 2>/dev/null || true
@@ -37,6 +38,10 @@ test:
 .PHONY: run
 run:
 	go run . $(ARGS)
+
+.PHONY: regen
+regen:
+	go mod tidy
 
 .PHONY: clean
 clean:
