@@ -54,7 +54,7 @@ func TestBackLeavesTheAppAfterTheBackToPokedexButton(t *testing.T) {
 	h := backHarness(t, screenTeam)
 	h.tapOn("Back to Pokedex")
 	if h.ui.screen != screenBrowse {
-		t.Fatalf("Back to Pokedex went to %v", h.ui.screen)
+		t.Fatalf("Back to Pokedex went to %v, want %v", h.ui.screen, screenBrowse)
 	}
 	if h.pressBack() {
 		t.Error("the app kept back on the Pokedex after the Back to Pokedex button")
