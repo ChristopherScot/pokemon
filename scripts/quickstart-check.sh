@@ -24,6 +24,7 @@
 #   - README.md sections 1, 2 or 4
 #   - a front end's package.json, package-lock.json, .npmrc or Makefile
 #   - services/pokedex/clients/ts: its package.json, tsconfig or lockfile
+#   - services/pokedex/compose.yaml, the postgres `make setup` starts
 #
 # A clone sees only what is committed: commit before checking.
 set -euo pipefail
