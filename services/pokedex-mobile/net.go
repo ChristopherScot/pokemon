@@ -149,11 +149,24 @@ func (u *ui) watch(id string, seen int) {
 	if bc == nil {
 		return
 	}
+	done := u.done
 	u.go1(u.watchTimeout, func(ctx context.Context) result {
 		b, err := bc.Watch(ctx, id, seen)
 		// errors.Is, not ctx.Err() != nil, so a server error landing after the deadline is not swallowed as idle.
 		if errors.Is(err, context.DeadlineExceeded) {
 			return result{kind: resWatchIdle, battleID: id}
+		}
+		if err != nil {
+			// keepWatching starts the next watch as soon as this answer is
+			// applied, so an error that comes back at once, such as the 404
+			// for a battle the server has swept, would otherwise be asked
+			// again at frame rate. Waiting a poll interval keeps a failing
+			// watch to the pace of a healthy one.
+			select {
+			case <-time.After(battleclient.PollInterval):
+			case <-ctx.Done():
+			case <-done:
+			}
 		}
 		return result{kind: resWatch, battleID: id, battle: b, err: err}
 	})

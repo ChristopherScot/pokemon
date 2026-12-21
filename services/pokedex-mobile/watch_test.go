@@ -99,8 +99,9 @@ func TestAWatchThatRunsOutClearsAnEarlierError(t *testing.T) {
 	h := newHarness(t)
 	t.Cleanup(func() { close(h.ui.done) })
 	h.ui.useIdentity(battleclient.Identity{Name: "ash", Token: "t", API: url})
-	// Long enough for the retry, short enough that the next watch runs out soon.
-	h.ui.watchTimeout = 1500 * time.Millisecond
+	// Long enough for the retry with a second to spare, short enough that
+	// the next watch runs out soon.
+	h.ui.watchTimeout = 2 * time.Second
 	h.ui.apply(result{kind: resBattle, battle: b})
 
 	if !h.frameUntil(5*time.Second, func() bool { return h.ui.status != "" }) {

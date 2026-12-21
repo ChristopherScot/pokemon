@@ -13,11 +13,13 @@ import (
 // openerServer is a pokedex holding battle b1, which ash opens. It answers
 // with the server's own shapes: waiting has one side and no turn, and the
 // join adds the second side, bumps the version and gives the opener the
-// first move.
+// first move. Once swept, b1 is gone, as a battle nobody joins is after a day.
 type openerServer struct {
 	url    string
 	joined atomic.Bool
+	swept  atomic.Bool
 	turns  atomic.Int32
+	gets   atomic.Int32 // requests for b1
 }
 
 func newOpenerServer(t *testing.T) *openerServer {
@@ -38,8 +40,14 @@ func newOpenerServer(t *testing.T) *openerServer {
 		return waiting
 	}
 	s.url = fakePokedex(t, map[string]func() reply{
-		"POST /battles":   func() reply { return reply{status: http.StatusCreated, body: battle()} },
-		"GET /battles/b1": func() reply { return reply{body: battle()} },
+		"POST /battles": func() reply { return reply{status: http.StatusCreated, body: battle()} },
+		"GET /battles/b1": func() reply {
+			s.gets.Add(1)
+			if s.swept.Load() {
+				return reply{status: http.StatusNotFound, body: &api.Error{Message: "no such battle"}}
+			}
+			return reply{body: battle()}
+		},
 		"POST /battles/b1/turn": func() reply {
 			s.turns.Add(1)
 			return reply{body: battle()}
@@ -175,10 +183,32 @@ func TestAJoinWhileYouAreOnAnotherTabTakesYouToTheBattle(t *testing.T) {
 
 	s.join()
 	if !h.frameUntil(5*time.Second, func() bool { return h.ui.screen == screenBattle }) {
-		t.Fatalf("misty joined while ash was on the Team tab, but the app never took ash to the battle; battle version %d, watching %q",
-			h.ui.battle.Version, h.ui.watchingID)
+		t.Fatalf("misty joined while ash was on the Team tab, but the app never took ash to the battle; holding %s, watching %q",
+			h.shownBattle(), h.ui.watchingID)
 	}
 	if !h.frameUntil(time.Second, h.offered("choose Pikachu")) {
 		t.Errorf("back on the battle, ash is not offered the first move; visible: %v", h.visible())
+	}
+}
+
+// A battle nobody joined is swept by the server after a day, and the app,
+// which keeps it, then gets an error at once on every watch. A failing watch
+// still asks no more than a healthy one, once a second, on whatever screen
+// the opener is.
+func TestAWatchOnASweptBattleAsksAtMostOnceASecond(t *testing.T) {
+	const wait = 3 * time.Second
+	s := newOpenerServer(t)
+	h := openerHarness(t, s)
+	openABattle(t, h)
+	h.tapOn("Back to lobby")
+
+	s.swept.Store(true)
+	before := s.gets.Load()
+	h.framesFor(wait)
+	asked := s.gets.Load() - before
+
+	if limit := int32(wait/battleclient.PollInterval) + 1; asked > limit {
+		t.Errorf("the server no longer has b1, yet the app asked about it %d times in %v from the lobby; want at most %d, one a second",
+			asked, wait, limit)
 	}
 }
