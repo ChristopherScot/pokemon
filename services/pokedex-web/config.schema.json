@@ -38,7 +38,7 @@
       "examples": ["America/New_York"]
     },
     "namespace": { "type": "string", "description": "Defaults to the service name." },
-    "replicas": { "type": "integer", "minimum": 1, "default": 1 },
+    "replicas": { "type": "integer", "minimum": 1, "default": 1, "description": "Pods to run. With scaleToZero, the most it wakes up to: it runs none while idle." },
     "port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 3000 },
     "hardened": {
       "type": "boolean",
@@ -53,7 +53,7 @@
     "spec": {
       "type": "boolean",
       "default": true,
-      "description": "Generate the API from openapi.yml. Set false to hand-write server.go instead - no spec, no generated client for consumers to import."
+      "description": "Create openapi.yml if missing during init or regen. Go services also generate a server interface and clients. Set false to skip the spec."
     },
     "image": {
       "type": "object",
@@ -153,10 +153,10 @@
     "scaleToZero": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Sleep when idle and wake on the next request, through the cluster's KEDA HTTP add-on. Needs an ingress, and replicas becomes the most it wakes up to. Woken traffic arrives from the keda namespace rather than from nginx, so a NetworkPolicy among manifests that selects this service must admit the keda namespace; render refuses one that does not.",
+      "description": "Sleep when idle and wake on the next request, through the cluster's KEDA HTTP add-on. Needs an ingress, and replicas becomes the most it wakes up to. Woken traffic arrives from the keda namespace rather than from nginx, so a NetworkPolicy among manifests that selects this service must admit the keda namespace; render refuses one that does not. The objects it adds, in scale-to-zero.yaml, take no patches or override, and render refuses a patch or override elsewhere that pins replicas or routes the Ingress past the interceptor.",
       "properties": {
         "idleSeconds": { "type": "integer", "minimum": 1, "default": 900, "description": "Seconds without a request before the service scales back to zero." },
-        "wakingPage": { "type": "string", "description": "HTML file in the service directory, served with a Refresh header while the service wakes. Without one, the first request is held until the service is ready." }
+        "wakingPage": { "type": "string", "description": "UTF-8 HTML file in the service directory, served with a Refresh header while the service wakes. Without one, the first request is held until the service is ready." }
       }
     },
     "probes": {

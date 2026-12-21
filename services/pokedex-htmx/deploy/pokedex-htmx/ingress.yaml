@@ -20,6 +20,6 @@ spec:
               service:
                 # The KEDA HTTP interceptor, which wakes this service; see
                 # scale-to-zero.yaml. The app's own Service is behind it.
-                name: keda-http-interceptor
+                name: pokedex-htmx-keda-interceptor
                 port:
                   number: 8080
