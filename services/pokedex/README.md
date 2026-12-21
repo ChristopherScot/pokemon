@@ -398,8 +398,11 @@ CI builds and pushes the image on each push to `main` that matches the
 paths in `.github/workflows/pokedex.yaml`. argocd-image-updater sees
 the new `:latest` digest and pins it on the live Argo Application, in
 `spec.source.kustomize.images`, rather than committing it anywhere. Argo
-syncs `deploy/pokedex/` from this repo with that digest. No homelab
-credential lives in this repo.
+syncs `deploy/pokedex/` from this repo with that digest. So git does not
+record which image is running - `kubectl -n argocd get application
+pokedex -o jsonpath='{.spec.source.kustomize.images}'` shows it - and
+reverting a commit rolls the service back only once CI has built and
+pushed the reverted code. No homelab credential lives in this repo.
 
 `deploy/` is rendered from `config.yaml`. Adjust it with `patches` there,
 keyed by resource kind, rather than editing the manifests — a patch merges
