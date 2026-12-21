@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"sync/atomic"
 	"testing"
@@ -109,4 +110,59 @@ func TestAWatchThatRunsOutClearsAnEarlierError(t *testing.T) {
 	if !h.frameUntil(5*time.Second, func() bool { return h.ui.status == "" }) {
 		t.Errorf("the server answers again and the next watch ran out with nothing new, but the screen still says %q", failure)
 	}
+}
+
+// Leaving a battle during the opponent's turn lets it go, so their move,
+// arriving on the watch that was already running, must not pull the player
+// back into it.
+func TestAMoveInABattleYouLeftDoesNotPullYouBack(t *testing.T) {
+	left := testBattle("ash", "misty")
+	left.Version, left.Turn = 3, api.NewOptString("misty")
+	moved := testBattle("ash", "misty")
+	moved.Version = 4
+	var mistyMoved, movedServed atomic.Bool
+	url := fakePokedex(t, map[string]func() reply{
+		"GET /battles/b1": func() reply {
+			if mistyMoved.Load() {
+				movedServed.Store(true)
+				return reply{body: moved}
+			}
+			return reply{body: left}
+		},
+		"GET /trainers/waiting": func() reply {
+			return reply{body: &api.WaitingList{Waiting: []api.WaitingBattle{}}}
+		},
+	})
+
+	h := newHarness(t)
+	t.Cleanup(func() { close(h.ui.done) })
+	h.ui.useIdentity(battleclient.Identity{Name: "ash", Token: "t", API: url})
+	h.ui.apply(result{kind: resBattle, battle: left})
+	h.frame()
+	if h.ui.watchingID != "b1" {
+		t.Fatalf("on misty's turn the app is watching %q, not the battle, so there is no answer to drop", h.ui.watchingID)
+	}
+
+	h.tapOn("Leave")
+	if h.ui.screen != screenLobby || h.ui.battle != nil {
+		t.Fatalf("leaving went to %v with %s; want the lobby and no battle", h.ui.screen, h.shownBattle())
+	}
+
+	mistyMoved.Store(true)
+	if !h.frameUntil(5*time.Second, movedServed.Load) {
+		t.Fatal("the watch on the battle ash left never asked about it again")
+	}
+	h.framesFor(500 * time.Millisecond)
+
+	if h.ui.screen != screenLobby || h.ui.battle != nil {
+		t.Errorf("ash left the battle, but misty's move put it back: screen %v with %s", h.ui.screen, h.shownBattle())
+	}
+}
+
+// shownBattle names the battle the app holds, for a failure message.
+func (h *harness) shownBattle() string {
+	if h.ui.battle == nil {
+		return "no battle"
+	}
+	return fmt.Sprintf("battle %q", h.ui.battle.ID)
 }
