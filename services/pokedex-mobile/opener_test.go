@@ -113,7 +113,7 @@ func TestGoingBackToTheLobbyKeepsAWaitingBattle(t *testing.T) {
 		leave func(h *harness)
 	}{
 		{"button", func(h *harness) { h.tapOn("Back to lobby") }},
-		{"back key", func(h *harness) {
+		{"back_key", func(h *harness) {
 			// Up to two presses, so a screen that asks for confirmation first still gets left.
 			for i := 0; i < 2 && h.ui.screen == screenBattle; i++ {
 				h.ui.handleBack(h.gtx())

@@ -69,7 +69,7 @@ func TestAWatchOnABattleYouLeftCannotReplaceTheOneYouAreIn(t *testing.T) {
 	h.framesFor(500 * time.Millisecond)
 
 	if id := h.ui.battle.ID; id != "bC" || h.ui.screen != screenBattle {
-		t.Errorf("after leaving bA and joining bC, the screen shows %v with battle %s: a late answer about bA replaced bC", h.ui.screen, id)
+		t.Errorf("after leaving bA and joining bC, the screen shows %v with battle %q: a late answer about bA replaced bC", h.ui.screen, id)
 	}
 	if !h.frameUntil(3*time.Second, func() bool { return cWatched.Load() > 0 }) {
 		t.Error("brock moves first in bC, but nothing is watching it, so ash would never see the move")

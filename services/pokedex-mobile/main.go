@@ -119,7 +119,9 @@ type ui struct {
 	leaveBtn widget.Clickable
 	backBtn  widget.Clickable
 	logList  widget.List
-	// watchingID is the battle a long poll is in flight for, or "" when none is.
+	// watchingID is the battle whose watch answer apply will take, and ""
+	// takes none. An answer about any other battle is dropped: after a
+	// switch, the old battle's watch may still be running until it ends.
 	watchingID string
 	// watchTimeout is how long one long poll waits before keepWatching starts another.
 	watchTimeout time.Duration
