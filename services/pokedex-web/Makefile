@@ -74,9 +74,9 @@ run: deps
 
 # What the image runs, laid out the way the Dockerfile's COPY lines lay
 # it out: server.js, and the browser bundle beside it in assets/. Nothing
-# else from the repo is there, so a file the server reads at runtime and
-# the image lacks fails here too. Keep these copies in step with those
-# COPY lines.
+# else from the repo is there, so a file the server reads at runtime that
+# the lines below do not copy fails here. They mirror the Dockerfile's
+# COPY lines but do not check them: change the two together.
 #
 # The directory is removed when the server exits or is stopped. `kill`
 # on make's PID reaches this shell but not the server, so the server
