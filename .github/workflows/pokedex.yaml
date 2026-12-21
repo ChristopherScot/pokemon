@@ -1,7 +1,8 @@
 # Builds and pushes the image. Deployment happens in-cluster:
-# argocd-image-updater watches the registry and commits the new digest to
-# the homelab repo itself, so this workflow needs no homelab credential -
-# GITHUB_TOKEN is issued per run and can only push packages.
+# argocd-image-updater watches the registry and records the new digest on
+# the live Argo Application, not in git, so this workflow needs no homelab
+# credential - GITHUB_TOKEN is issued per run, with only the permissions
+# each job below grants.
 name: build pokedex
 
 on:
