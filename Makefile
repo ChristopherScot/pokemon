@@ -209,6 +209,11 @@ test-%: db
 # is served over plain http, so its cookies must not be marked Secure.
 LOCAL_FRONT_END_ENV := INSECURE_COOKIES=1
 
+# The front ends start with npm, not through their own `make run`, which
+# rebuilds the API client first. So after a pull that changes the
+# client, run `make deps` before this - and do not swap these lines for
+# `make run-web & make run-htmx`, which would build the one client
+# twice at once.
 .PHONY: run
 run: db ports
 	@echo "API :$(PORT_API) · react :$(PORT_WEB) · htmx :$(PORT_HTMX) — ctrl-c stops all three"
