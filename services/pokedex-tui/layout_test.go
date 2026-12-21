@@ -94,7 +94,7 @@ func TestEveryScreenFitsTheTerminal(t *testing.T) {
 			m.screen, m.joining = screenTeam, "b07"
 			return m
 		},
-		"lobby with a long list": func(t *testing.T) model {
+		"lobby_long": func(t *testing.T) model {
 			m := fullDex(t)
 			m.screen = screenLobby
 			m.lobby = &api.WaitingList{Count: len(waiting), Waiting: waiting}
@@ -107,11 +107,13 @@ func TestEveryScreenFitsTheTerminal(t *testing.T) {
 		},
 	}
 	for name, build := range screens {
-		for _, sz := range terminalSizes {
-			t.Run(fmt.Sprintf("%s/%dx%d", name, sz.w, sz.h), func(t *testing.T) {
-				assertFits(t, sizedTo(build(t), sz.w, sz.h), sz.h)
-			})
-		}
+		t.Run(name, func(t *testing.T) {
+			for _, sz := range terminalSizes {
+				t.Run(fmt.Sprintf("%dx%d", sz.w, sz.h), func(t *testing.T) {
+					assertFits(t, sizedTo(build(t), sz.w, sz.h), sz.h)
+				})
+			}
+		})
 	}
 }
 
