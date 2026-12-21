@@ -435,14 +435,15 @@ func (a *ui) handleBack() {
 	}
 }
 
-// claimBack asks for the back key on every screen that keeps it in the app,
-// and must run after everything else in the frame. Gio answers Android's
-// "was back handled?" before the app sees the press, from whether the
-// previous frame asked for the key; asking on a screen where back belongs
-// to Android would keep the app open for good. A press it handles asks
-// for another frame, which draws where back went and, if that is a screen
-// where back leaves the app, stops asking.
+// claimBack takes the back key from Android on every screen that keeps it
+// in the app, and handles its presses. Call it after everything else in the
+// frame, so it claims back for the screen the frame ends on.
 func (a *ui) claimBack(gtx layout.Context) {
+	// Gio answers Android's "was back handled?" before the app sees the
+	// press, from whether the previous frame asked for the key, so asking
+	// here would keep the app open for good. That answer reaches Android
+	// only while it calls GioActivity.onBackPressed: an app targeting SDK
+	// 36 gets predictive back on Android 16, which no longer calls it.
 	if a.backLeavesApp() {
 		return
 	}
@@ -453,6 +454,9 @@ func (a *ui) claimBack(gtx layout.Context) {
 		}
 		if ke, isKey := ev.(key.Event); isKey && ke.State == key.Press {
 			a.handleBack()
+			// Another frame draws where back went and, if back now belongs
+			// to Android, stops asking for it. This frame has already
+			// asked, so a second press before the next one is kept and lost.
 			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
