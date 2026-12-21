@@ -82,10 +82,17 @@ func (h *harness) frame() *image.RGBA {
 	return h.img
 }
 
-// onCI reports whether CI says it is running these tests; CI=false or an unset CI is a local run.
+// onCI reports whether these tests run under CI. Only an unset CI, or one
+// that parses as false, is a local run: any other value counts as CI, even
+// one that is not a boolean, so no runner's spelling can turn the CI
+// failure into a skip.
 func onCI() bool {
-	ci, _ := strconv.ParseBool(os.Getenv("CI"))
-	return ci
+	v := os.Getenv("CI")
+	if v == "" {
+		return false
+	}
+	ci, err := strconv.ParseBool(v)
+	return err != nil || ci
 }
 
 // frameUntil draws frames until done reports true or d passes, so results from background calls are applied as the app would apply them.
@@ -263,4 +270,19 @@ func notBlank(img *image.RGBA) bool {
 		}
 	}
 	return false
+}
+
+// Only an unset CI, or one that says false, is a local run. Any other value
+// is a CI run, so a runner that spells it its own way cannot have the
+// screen tests skip there.
+func TestOnlyAnUnsetOrFalseCIIsALocalRun(t *testing.T) {
+	for v, want := range map[string]bool{
+		"": false, "false": false, "0": false,
+		"true": true, "1": true, "yes": true, "woodpecker": true,
+	} {
+		t.Setenv("CI", v)
+		if got := onCI(); got != want {
+			t.Errorf("with CI=%q, onCI() = %v, want %v", v, got, want)
+		}
+	}
 }
