@@ -32,6 +32,11 @@ ingress:
           # Per client IP, on this host only. The LAN name above is
           # where a battle board polls every second; that is the
           # household, not abuse.
+          #
+          # With scaleToZero below, this host routes to the cluster's
+          # KEDA interceptor, so the interceptor is reachable from the
+          # internet through it. nginx applies this limit before a
+          # request reaches the interceptor, so it bounds that too.
           rateLimitRPS: 20
 
 # Sleeps after idleSeconds without a request and wakes on the next one,
