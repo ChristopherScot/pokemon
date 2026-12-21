@@ -167,10 +167,10 @@ do the same thing, rather than leaving it to whoever remembers.
 ## 4. The services
 
 Each has its own README with what it is and how to work on it. The
-port is the one `make run` gives each server; started on its own,
-every server defaults to 3000.
+port is the one the root `make run` gives each server; started on its
+own, every server defaults to 3000.
 
-| | what it is | `make run` port | read |
+| | what it is | root `make run` port | read |
 |---|---|---|---|
 | [`services/pokedex`](services/pokedex) | the API and the game rules. Go, generated from `openapi.yml`. | 3000 | [README](services/pokedex/README.md) |
 | [`services/pokedex-web`](services/pokedex-web) | the React front end. The one on the public internet. | 3001 | [README](services/pokedex-web/README.md) |
