@@ -14,9 +14,10 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/battleclient"
 )
 
-// refusingPokedex answers like the real pokedex does for a battle the
-// caller has fallen out of step with: every turn is refused with 409
-// "not your turn", and the battle itself is 404 "no such battle".
+// refusingPokedex refuses every turn with 409 "not your turn" and
+// answers every battle GET with 404 "no such battle", the bodies the
+// real pokedex sends for those. No real battle gives both answers at
+// once; each test uses one of them.
 func refusingPokedex(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
