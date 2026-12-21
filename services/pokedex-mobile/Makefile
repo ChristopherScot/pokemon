@@ -1,6 +1,12 @@
 # pokedex-mobile
 #
-# Include Makefile.local for service-specific setup; it survives regenerate.
+# Copied from homelabctl's go-mobile template and kept by hand since.
+# Nothing regenerates it, so a template fix arrives only when someone
+# carries it across: by hand, or by running `homelabctl init
+# --overwrite Makefile` and reviewing the diff, since that replaces the
+# whole file and drops what differs here. The API client it uses is
+# generated in ../pokedex; regenerate it with `make regen` from the
+# repository root.
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -11,9 +17,10 @@ help:
 	@echo
 	@echo "  make build      compile for the desktop (TARGET=apk for Android)"
 	@echo "  make test       vet and tests (what CI runs)"
-	@echo "  make run        run it (make run ARGS='--help')"
+	@echo "  make run        run it in a window"
 	@echo "  make apk        build an installable Android APK"
-	@echo "  make regen      regenerate code derived from the spec"
+	@echo "  make apk-check  check the tools make apk needs, except the NDK"
+	@echo "  make regen      tidy go.mod and go.sum"
 	@echo "  make clean      remove build output"
 ifneq (,$(wildcard Makefile.local))
 	@$(MAKE) --no-print-directory help-local 2>/dev/null || true
@@ -84,6 +91,19 @@ repack:
 
 # Report missing tools up front, or the build reaches apksigner and fails
 # with "command not found" that says nothing about the Android SDK.
+#
+# build-tools' d8 is Java 11 bytecode, so the java it runs must be 11 or
+# newer. `java -version` reports Java 8 and older as 1.x, so for those
+# the major version is the second number.
+#
+# Each Java tool is checked where the build finds it: d8 and apksigner
+# run the java on PATH; gogio compiles with $JAVA_HOME/bin/javac, or the
+# javac on PATH when JAVA_HOME is unset. The NDK is not checked here:
+# gogio looks for it in several places and reports a missing one before
+# it compiles anything.
+#
+# The platform check follows gogio's rule: it compiles against the
+# newest platforms/android-NN and skips any whose NN is not a number.
 .PHONY: apk-tools
 apk-tools:
 	@fail=0; \
@@ -91,8 +111,18 @@ apk-tools:
 		echo "ANDROID_HOME is unset - the Android SDK is needed to build an APK"; fail=1; }; \
 	[ -n "$(BUILD_TOOLS)" ] || { \
 		echo "no build-tools under $(ANDROID_HOME) - install them with sdkmanager"; fail=1; }; \
-	command -v java >/dev/null || { \
-		echo "no java - gogio needs a JDK, 17 or newer"; fail=1; }; \
+	ls -d "$(ANDROID_HOME)"/platforms/android-* 2>/dev/null | grep -Eq '/android-[0-9]+$$' || { \
+		echo "no platforms/android-NN under $(ANDROID_HOME) - install a platform with sdkmanager"; fail=1; }; \
+	jv=$$(java -version 2>&1 | awk -F'"' '/ version "/ {print $$2; exit}'); \
+	jmajor=$${jv%%[!0-9]*}; [ "$$jmajor" = 1 ] && jmajor=$$(echo "$$jv" | cut -d. -f2); \
+	if [ -z "$$jv" ]; then \
+		echo "no working java - java is missing or a stub that cannot run; d8 needs Java 11+"; fail=1; \
+	elif ! [ "$$jmajor" -ge 11 ] 2>/dev/null; then \
+		echo "java is $$jv - d8 needs Java 11+"; fail=1; \
+	fi; \
+	javac="$${JAVA_HOME:+$$JAVA_HOME/bin/}javac"; \
+	"$$javac" -version >/dev/null 2>&1 || { \
+		echo "no working $$javac - gogio compiles with it, so a JDK is needed, not only a runtime"; fail=1; }; \
 	command -v python3 >/dev/null || { echo "no python3 - needed to repack the APK"; fail=1; }; \
 	[ $$fail = 0 ] || exit 1
 
@@ -110,21 +140,22 @@ run:
 apk:
 	@$(MAKE) --no-print-directory build TARGET=apk
 
-# gogio needs JDK 17+.
+# The checks make apk runs first, which leave the NDK to gogio. gogio
+# itself is not required: make apk installs it.
 .PHONY: apk-check
-apk-check:
-	@java -version 2>&1 | head -1
+apk-check: apk-tools
 	@command -v gogio >/dev/null && echo "gogio present" || echo "gogio missing (make apk installs it)"
+	@echo "tools OK (gogio checks the NDK itself)"
 
 .PHONY: regen
 regen:
-	@command -v homelabctl >/dev/null || { \
-		echo "homelabctl not found - https://github.com/ChristopherScot/homelabctl"; exit 1; }
-	@homelabctl regen
+	go mod tidy
 
 .PHONY: clean
 clean:
 	go clean
-	rm -f pokedex-mobile pokedex-mobile.apk
+	rm -f pokedex-mobile pokedex-mobile*.apk
 
+# Optional: a Makefile.local beside this file adds targets of your own;
+# define help-local there to list them in `make help`.
 -include Makefile.local
