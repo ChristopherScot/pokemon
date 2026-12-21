@@ -91,7 +91,7 @@ span per attempt rather than one span with a retry count.
 docker compose up -d             # postgres, on :15432
 make run                         # PORT=3000 by default
 wgo run .                        # the same, restarted on every save
-homelabctl regen                 # after editing openapi.yml
+homelabctl regen                 # after editing openapi.yml, migrations/ or queries/
 homelabctl check deploy          # deploy manifests and spec problems
 homelabctl diff                  # what rendering would change in deploy/
 ```
@@ -111,6 +111,9 @@ api/                 generated: ogen's oas_*_gen.go, plus oapi-gen's
   paging.go            cursor iteration as a range loop
   paging_ops.go        a typed iterator per paged operation
 clients/ts/          the TypeScript client
+migrations/          the database schema, applied at startup with DATABASE_URL
+queries/             the SQL the service runs
+internal/dbgen/      generated from migrations/ and queries/ by sqlc
 deploy/              Kubernetes manifests, rendered from config.yaml
 config.yaml          what this service is, for homelabctl
 ```
@@ -125,6 +128,16 @@ oapi-gen rather than ogen, and live in `api/` on purpose: a consumer
 imports that package, and getting the protocol client without the
 defaults would be worse than useless. Change them in oapi-gen's
 templates — `make regen` rewrites them here.
+
+### The database layer
+
+`migrations/` is the schema and `queries/` is the SQL the service runs.
+sqlc generates `internal/dbgen/` from both, so a query naming a column
+the schema does not have fails at `homelabctl regen` instead of in the
+cluster. After editing either, run `homelabctl regen`: it runs
+`go generate ./...`, and the sqlc directive is in `generate.go`. CI
+fails on a diff here just as it does for `api/`, so a query change
+cannot merge without the code generated from it.
 
 ### Changing the API and its consumers in one commit
 
