@@ -180,6 +180,10 @@ previous client and passes a change that breaks the consumer.
 That is not pokedex-web's `build:client` npm script, which bundles the
 service's own browser code.
 
+From the repo root, `make test` starts the Postgres the database tests
+need and runs `make test` in every directory under `services/`, so it
+covers a consumer added after this list was written.
+
 Nothing is published in that loop, and CI does not publish the clients
 either: releasing them is a step by hand — see
 [Releasing the clients](#releasing-the-clients).
