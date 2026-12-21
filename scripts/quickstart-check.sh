@@ -101,7 +101,9 @@ answers() {
 # Fetched by ref rather than cloned by branch name, so a detached HEAD
 # and a commit on no branch work as well as a branch does.
 echo "==> clone $repo ($ref)"
-git clone --quiet --no-local --no-checkout "$repo" "$clone"
+# init.defaultBranch only quiets git's hint when the source's HEAD is
+# detached; the checkout below is detached whatever it names.
+git -c init.defaultBranch=main clone --quiet --no-local --no-checkout "$repo" "$clone"
 # origin, not "$repo": the clone records it as an absolute path, where
 # a relative "$repo" would resolve against the clone.
 git -C "$clone" fetch --quiet origin "$ref"
