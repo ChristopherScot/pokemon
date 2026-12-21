@@ -227,11 +227,12 @@ So each consumer's workflow also triggers on this directory, in its
 | `replace` | `services/pokedex/**` |
 | `file:` | `services/pokedex/clients/ts/**` and `services/pokedex/openapi.yml` |
 
+Any new consumer adds its wiring's row to both filters.
+
 `replace` takes the whole directory because Go builds the packages a
 consumer imports from here, and the packages those import, and reads this
 module's `go.mod` as well. A list of the packages imported today would be
-a copy of the import graph that nothing updates. Any new consumer needs
-the same.
+a copy of the import graph that nothing updates.
 
 The `file:` side matters more than it sounds, because `vite build` does
 not typecheck - a renamed field compiles fine and renders as a dash. The
