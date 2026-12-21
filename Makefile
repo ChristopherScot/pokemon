@@ -181,8 +181,9 @@ build: $(addprefix build-,$(SERVICES))
 
 # Delegates. Each service has its own Makefile, so the commands live
 # with the service rather than being restated here per toolchain. Each
-# began as a homelabctl template; nothing regenerates them, so a fix to
-# a template reaches a service only when someone carries it across.
+# began as a homelabctl template and nothing regenerates them: a
+# template fix reaches a service only when someone carries it across,
+# by hand or with `homelabctl init --overwrite Makefile`.
 build-%:
 	@echo "==> build $*"
 	@$(MAKE) -C services/$* build

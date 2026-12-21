@@ -1,11 +1,12 @@
 # pokedex-mobile
 #
-# Copied from homelabctl's go-mobile template and kept by hand since. A fix
-# to the template reaches it only if someone copies the fix across:
-# `homelabctl init --overwrite Makefile` would replace the whole file
-# with the template's and lose what differs here. The API client it
-# uses is generated in ../pokedex; regenerate it with `make regen` from
-# the repository root.
+# Copied from homelabctl's go-mobile template and kept by hand since.
+# Nothing regenerates it, so a template fix arrives only when someone
+# carries it across: by hand, or by running `homelabctl init
+# --overwrite Makefile` and reviewing the diff, since that replaces the
+# whole file and drops what differs here. The API client it uses is
+# generated in ../pokedex; regenerate it with `make regen` from the
+# repository root.
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
