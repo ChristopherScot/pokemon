@@ -21,11 +21,15 @@ func (a *ui) battleScreen(gtx layout.Context, th *material.Theme) layout.Dimensi
 		return material.Body1(th, "No battle.").Layout(gtx)
 	}
 	if a.leaveBtn.Clicked(gtx) {
-		a.battle = nil
-		a.sel.reset()
-		a.screen = screenLobby
-		a.loadLobby()
+		a.leaveBattle()
 		return layout.Dimensions{}
+	}
+
+	// A battle nobody has joined has one side, so SideFor has no opponent
+	// to pair it with. layout keeps it watched, here and on every other
+	// screen; the join is what moves it on.
+	if b.Status == api.BattleStatusWaiting {
+		return a.waitingForOpponent(gtx, th, b)
 	}
 
 	mine, theirs, ok := a.bc.SideFor(b)
@@ -61,6 +65,45 @@ func (a *ui) battleScreen(gtx layout.Context, th *material.Theme) layout.Dimensi
 			return a.controls(gtx, th, b, mine, theirs)
 		}),
 	)
+}
+
+// waitingForOpponent shows the battle you opened, your team, and a way out, until someone joins.
+func (a *ui) waitingForOpponent(gtx layout.Context, th *material.Theme, b *api.Battle) layout.Dimensions {
+	children := []layout.FlexChild{
+		rigid(func(gtx layout.Context) layout.Dimensions {
+			l := material.Body1(th, "Waiting for an opponent to join…")
+			l.Color = m3.onSurfaceVariant
+			return l.Layout(gtx)
+		}),
+		spacer(6),
+	}
+	if len(b.Sides) > 0 {
+		children = append(children,
+			rigid(func(gtx layout.Context) layout.Dimensions {
+				return a.sideRow(gtx, th, b.Sides[0], "You", false)
+			}),
+			spacer(6),
+		)
+	}
+	children = append(children, rigid(func(gtx layout.Context) layout.Dimensions {
+		return m3Button(gtx, th, &a.leaveBtn, "Back to lobby", btnOutlined, true)
+	}))
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+}
+
+// leaveBattle goes back to the lobby. A battle still waiting for an
+// opponent is kept: the server holds it open whatever the app does, allows
+// one per trainer and cannot withdraw it, so the Battle tab has to lead
+// back to it, and layout keeps watching it so the join brings the opener
+// back by itself. Any other battle is let go.
+func (a *ui) leaveBattle() {
+	if a.battle == nil || a.battle.Status != api.BattleStatusWaiting {
+		a.battle = nil
+	}
+	a.confirmLeave = false
+	a.sel.reset()
+	a.screen = screenLobby
+	a.loadLobby()
 }
 
 // banner says whose turn it is and, on your turn, what to tap next.
@@ -310,11 +353,11 @@ func (a *ui) send(b *api.Battle) {
 	a.sel.reset()
 }
 
-// keepWatching long-polls while it is not our turn so the opponent's move appears without a manual refresh.
+// keepWatching long-polls while it is not our turn, so the opponent joining or moving appears without a manual refresh.
 func (a *ui) keepWatching(b *api.Battle) {
-	if a.watching || b.Status == "finished" || a.bc.MyTurn(b) {
+	if a.watchingID == b.ID || b.Status == "finished" || a.bc.MyTurn(b) {
 		return
 	}
-	a.watching = true
+	a.watchingID = b.ID
 	a.watch(b.ID, a.lastVersion)
 }

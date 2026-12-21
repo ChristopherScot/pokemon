@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/png"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -38,7 +39,11 @@ func newHarness(t *testing.T) *harness {
 	t.Helper()
 	w, err := headless.NewWindow(phoneW, phoneH)
 	if err != nil {
-		t.Skipf("no GPU available for headless rendering: %v", err)
+		// A skip on CI would pass a build whose screens were never drawn.
+		if onCI() {
+			t.Fatalf("no GPU available for headless rendering on CI (does the job set EGL_PLATFORM=surfaceless?): %v", err)
+		}
+		t.Skipf("no GPU available for headless rendering (on Linux without a display, set EGL_PLATFORM=surfaceless): %v", err)
 	}
 	t.Cleanup(w.Release)
 
@@ -75,6 +80,41 @@ func (h *harness) frame() *image.RGBA {
 		h.t.Fatalf("screenshot: %v", err)
 	}
 	return h.img
+}
+
+// onCI reports whether these tests run under CI. Only an unset CI, or one
+// that parses as false, is a local run: any other value counts as CI, even
+// one that is not a boolean, so no runner's spelling can turn the CI
+// failure into a skip.
+func onCI() bool {
+	v := os.Getenv("CI")
+	if v == "" {
+		return false
+	}
+	ci, err := strconv.ParseBool(v)
+	return err != nil || ci
+}
+
+// frameUntil draws frames until done reports true or d passes, so results from background calls are applied as the app would apply them.
+func (h *harness) frameUntil(d time.Duration, done func() bool) bool {
+	h.t.Helper()
+	deadline := time.Now().Add(d)
+	for {
+		h.frame()
+		if done() {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// framesFor draws frames for d, so results already on their way are applied before a test looks at what they did.
+func (h *harness) framesFor(d time.Duration) {
+	h.t.Helper()
+	h.frameUntil(d, func() bool { return false })
 }
 
 func (h *harness) tap(x, y int) {
@@ -145,17 +185,26 @@ func (h *harness) gtx() layout.Context {
 func (h *harness) find(desc string) (image.Point, bool) {
 	h.t.Helper()
 	// SemanticNode carries no public bounds, so probe a 4px grid via the router and return the first hit.
-	want := map[input.SemanticID]bool{}
+	// A control's description names it; prefer that over a label with the
+	// same text, such as the "Join battle" heading above the Join battle button.
+	described, labelled := map[input.SemanticID]bool{}, map[input.SemanticID]bool{}
 	var walk func([]input.SemanticNode)
 	walk = func(ns []input.SemanticNode) {
 		for _, n := range ns {
-			if n.Desc.Description == desc || n.Desc.Label == desc {
-				want[n.ID] = true
+			if n.Desc.Description == desc {
+				described[n.ID] = true
+			}
+			if n.Desc.Label == desc {
+				labelled[n.ID] = true
 			}
 			walk(n.Children)
 		}
 	}
 	walk(h.rtr.AppendSemantics(nil))
+	want := described
+	if len(want) == 0 {
+		want = labelled
+	}
 	if len(want) == 0 {
 		return image.Point{}, false
 	}
@@ -221,4 +270,19 @@ func notBlank(img *image.RGBA) bool {
 		}
 	}
 	return false
+}
+
+// Only an unset CI, or one that says false, is a local run. Any other value
+// is a CI run, so a runner that spells it its own way cannot have the
+// screen tests skip there.
+func TestOnlyAnUnsetOrFalseCIIsALocalRun(t *testing.T) {
+	for v, want := range map[string]bool{
+		"": false, "false": false, "0": false,
+		"true": true, "1": true, "yes": true, "woodpecker": true,
+	} {
+		t.Setenv("CI", v)
+		if got := onCI(); got != want {
+			t.Errorf("with CI=%q, onCI() = %v, want %v", v, got, want)
+		}
+	}
 }

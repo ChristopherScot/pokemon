@@ -24,8 +24,8 @@ func apiBase() string {
 // requestTimeout bounds every call so a network change mid-tap does not hang the UI on the OS's own retry timeout.
 const requestTimeout = 15 * time.Second
 
-// watchTimeout bounds a long poll that deliberately waits for the opponent.
-const watchTimeout = 2 * time.Minute
+// defaultWatchTimeout bounds a long poll that deliberately waits for the opponent.
+const defaultWatchTimeout = 2 * time.Minute
 
 type result struct {
 	kind   resultKind
@@ -34,6 +34,8 @@ type result struct {
 	lobby  *api.WaitingList
 	ident  battleclient.Identity
 	err    error
+	// battleID is the battle a watch was started for, so apply can drop an answer about a battle the player has left.
+	battleID string
 }
 
 type resultKind int
@@ -45,6 +47,8 @@ const (
 	resRegistered
 	// resWatchIdle: a long poll expired empty; distinct from an error so apply can re-arm silently.
 	resWatchIdle
+	// resWatch: a long poll's answer, a changed battle or an error, about the battle in battleID.
+	resWatch
 )
 
 // go1 runs fn off the UI goroutine and posts its result; every network call goes through here.
@@ -139,18 +143,31 @@ func (u *ui) attack(id string, attacker, move, target int) {
 	})
 }
 
-// watch long-polls for the opponent's move; longer deadline than the rest, and no busy flag since it is expected to wait.
+// watch long-polls until the battle changes, when the opponent joins or moves; longer deadline than the rest, and no busy flag since it is expected to wait.
 func (u *ui) watch(id string, seen int) {
 	bc := u.bc
 	if bc == nil {
 		return
 	}
-	u.go1(watchTimeout, func(ctx context.Context) result {
+	done := u.done
+	u.go1(u.watchTimeout, func(ctx context.Context) result {
 		b, err := bc.Watch(ctx, id, seen)
 		// errors.Is, not ctx.Err() != nil, so a server error landing after the deadline is not swallowed as idle.
 		if errors.Is(err, context.DeadlineExceeded) {
-			return result{kind: resWatchIdle}
+			return result{kind: resWatchIdle, battleID: id}
 		}
-		return result{kind: resBattle, battle: b, err: err}
+		if err != nil {
+			// keepWatching starts the next watch as soon as this answer is
+			// applied, so an error that comes back at once, such as the 404
+			// for a battle the server has swept, would otherwise be asked
+			// again at frame rate. Waiting a poll interval keeps a failing
+			// watch to the pace of a healthy one.
+			select {
+			case <-time.After(battleclient.PollInterval):
+			case <-ctx.Done():
+			case <-done:
+			}
+		}
+		return result{kind: resWatch, battleID: id, battle: b, err: err}
 	})
 }
