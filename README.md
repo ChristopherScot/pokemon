@@ -24,9 +24,12 @@ data and the battles; nothing else has a database.
 | tool | why | check |
 |---|---|---|
 | [Go](https://go.dev/dl/) 1.27+ | the API, TUI, CLI, mobile app | `go version` |
-| [Node](https://nodejs.org/) 22+ | the two web front ends | `node --version` |
+| [Node](https://nodejs.org/) 24+ | the two web front ends | `node --version` |
 | [Docker](https://docs.docker.com/get-started/get-docker/) | postgres for local runs and tests | `docker ps` |
 | [git](https://git-scm.com/downloads) | | `git --version` |
+
+Node 24 is a floor, not a suggestion: both front ends set
+`engine-strict`, so npm refuses to install them on anything older.
 
 On a Mac, all four in one go:
 
@@ -70,14 +73,22 @@ curl -s localhost:3000/pokemon/pikachu | head -c 80
 
 **Terminal two — a front end:**
 
-Every service defaults to port 3000, so the front end needs one of its
+Every server defaults to port 3000, so the front end needs one of its
 own:
 
 ```sh
 cd services/pokedex-web
-npm install
-POKEDEX_URL=http://127.0.0.1:3000 PORT=3001 npm start
+POKEDEX_URL=http://127.0.0.1:3000 PORT=3001 INSECURE_COOKIES=1 make run
 ```
+
+`make run` rather than `npm install` and `npm start`, because it builds
+the API client first. The front ends depend on
+`services/pokedex/clients/ts` by path, and npm does not build it, so in
+a fresh clone `npm start` stops at start-up with `ERR_MODULE_NOT_FOUND`.
+
+`INSECURE_COOKIES=1` leaves the `Secure` flag off the cookies a front
+end sets, because here it is served over plain http rather than https.
+The root `make run` sets it for both front ends.
 
 Open <http://localhost:3001>. Pick three pokemon, hit **Ready to
 battle**, choose a trainer name. To play both sides, open the same URL
@@ -96,13 +107,16 @@ POKEDEX_URL=http://127.0.0.1:3000 go run .
 
 ### If something does not work
 
-**`address already in use`** — everything defaults to 3000, and it is a
-popular port besides. Every service takes `PORT`:
+**`address already in use`** — every server defaults to 3000, and it is
+a popular port besides. Each takes `PORT`:
 
 ```sh
-DATABASE_URL=$DB PORT=19001 go run .
-POKEDEX_URL=http://127.0.0.1:19001 PORT=19002 npm start
+DATABASE_URL=$DB PORT=19000 go run .
+POKEDEX_URL=http://127.0.0.1:19000 PORT=19001 INSECURE_COOKIES=1 make run
 ```
+
+The root `make run` takes all three at once:
+`make run PORT_API=19000 PORT_WEB=19001 PORT_HTMX=19002`.
 
 **The CLI or TUI shows data you did not seed** — they default to the
 deployed API, not yours. Always pass `POKEDEX_URL` when working locally.
@@ -152,13 +166,15 @@ do the same thing, rather than leaving it to whoever remembers.
 
 ## 4. The services
 
-Each has its own README with what it is and how to work on it.
+Each has its own README with what it is and how to work on it. The
+port is the one the root `make run` gives each server; started on its
+own, every server defaults to 3000.
 
-| | what it is | port | read |
+| | what it is | root `make run` port | read |
 |---|---|---|---|
 | [`services/pokedex`](services/pokedex) | the API and the game rules. Go, generated from `openapi.yml`. | 3000 | [README](services/pokedex/README.md) |
-| [`services/pokedex-web`](services/pokedex-web) | the React front end. The one on the public internet. | 3000 | [README](services/pokedex-web/README.md) |
-| [`services/pokedex-htmx`](services/pokedex-htmx) | the same app in htmx — HTML over the wire, almost no JavaScript. LAN only. | 3001 | [README](services/pokedex-htmx/README.md) |
+| [`services/pokedex-web`](services/pokedex-web) | the React front end. The one on the public internet. | 3001 | [README](services/pokedex-web/README.md) |
+| [`services/pokedex-htmx`](services/pokedex-htmx) | the same app in htmx — HTML over the wire, almost no JavaScript. LAN only. | 3002 | [README](services/pokedex-htmx/README.md) |
 | [`services/pokedex-tui`](services/pokedex-tui) | full-screen terminal app. | — | [README](services/pokedex-tui/README.md) |
 | [`services/pokedex-cli`](services/pokedex-cli) | one-shot lookups, scriptable. | — | [README](services/pokedex-cli/README.md) |
 | [`services/pokedex-mobile`](services/pokedex-mobile) | Android app, Go + Gio. | — | [README](services/pokedex-mobile/README.md) |
