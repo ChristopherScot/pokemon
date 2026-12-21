@@ -26,9 +26,9 @@ func (a *ui) battleScreen(gtx layout.Context, th *material.Theme) layout.Dimensi
 	}
 
 	// A battle nobody has joined has one side, so SideFor has no opponent
-	// to pair it with. Watch it anyway: the join is what moves it on.
+	// to pair it with. layout keeps it watched, here and on every other
+	// screen; the join is what moves it on.
 	if b.Status == api.BattleStatusWaiting {
-		a.keepWatching(b)
 		return a.waitingForOpponent(gtx, th, b)
 	}
 
@@ -94,7 +94,8 @@ func (a *ui) waitingForOpponent(gtx layout.Context, th *material.Theme, b *api.B
 // leaveBattle goes back to the lobby. A battle still waiting for an
 // opponent is kept: the server holds it open whatever the app does, allows
 // one per trainer and cannot withdraw it, so the Battle tab has to lead
-// back to it. Any other battle is let go.
+// back to it, and layout keeps watching it so the join brings the opener
+// back by itself. Any other battle is let go.
 func (a *ui) leaveBattle() {
 	if a.battle == nil || a.battle.Status != api.BattleStatusWaiting {
 		a.battle = nil

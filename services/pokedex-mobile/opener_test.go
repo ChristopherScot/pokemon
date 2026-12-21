@@ -51,8 +51,8 @@ func newOpenerServer(t *testing.T) *openerServer {
 
 func (s *openerServer) join() { s.joined.Store(true) }
 
-// openABattle signs ash in against s and taps Start battle, returning once the battle is on screen.
-func openABattle(t *testing.T, s *openerServer) *harness {
+// openerHarness signs ash in against s, on the team screen with a team picked.
+func openerHarness(t *testing.T, s *openerServer) *harness {
 	t.Helper()
 	h := newHarness(t)
 	t.Cleanup(func() { close(h.ui.done) })
@@ -60,12 +60,16 @@ func openABattle(t *testing.T, s *openerServer) *harness {
 	h.ui.screen = screenTeam
 	h.ui.team = []string{"pikachu", "geodude", "staryu"}
 	h.frame()
+	return h
+}
 
+// openABattle taps Start battle, returning once the battle is on screen.
+func openABattle(t *testing.T, h *harness) {
+	t.Helper()
 	h.tapOn("Start battle")
 	if !h.frameUntil(5*time.Second, func() bool { return h.ui.battle != nil }) {
 		t.Fatalf("the battle never opened; status %q", h.ui.status)
 	}
-	return h
 }
 
 // offered reports whether a control described desc is on screen, for frameUntil.
@@ -80,7 +84,8 @@ func (h *harness) offered(desc string) func() bool {
 // joins, then plays the first turn.
 func TestTheOpenerPlaysOnceSomeoneJoins(t *testing.T) {
 	s := newOpenerServer(t)
-	h := openABattle(t, s)
+	h := openerHarness(t, s)
+	openABattle(t, h)
 
 	if h.ui.watchingID != "b1" {
 		t.Error("waiting for an opponent, the app is not polling, so it will never see one join")
@@ -122,7 +127,8 @@ func TestGoingBackToTheLobbyKeepsAWaitingBattle(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newOpenerServer(t)
-			h := openABattle(t, s)
+			h := openerHarness(t, s)
+			openABattle(t, h)
 
 			tc.leave(h)
 			h.frame()
@@ -142,5 +148,37 @@ func TestGoingBackToTheLobbyKeepsAWaitingBattle(t *testing.T) {
 				t.Errorf("after coming back, the opener never saw the join; visible: %v", h.visible())
 			}
 		})
+	}
+}
+
+// A battle nobody has joined is kept when the opener goes back to the lobby,
+// so it stays watched from whichever tab they are on, however long the wait,
+// and the join takes them to it to play the first move.
+func TestAJoinWhileYouAreOnAnotherTabTakesYouToTheBattle(t *testing.T) {
+	const watchTimeout = 200 * time.Millisecond
+	s := newOpenerServer(t)
+	h := openerHarness(t, s)
+	h.ui.watchTimeout = watchTimeout
+	openABattle(t, h)
+
+	h.tapOn("Back to lobby")
+	h.frame()
+	h.tapOn("Team")
+	if h.ui.screen != screenTeam {
+		t.Fatalf("the Team tab went to %v", h.ui.screen)
+	}
+	// Outlast the watch started on the battle screen, as a long wait would.
+	h.framesFor(5 * watchTimeout)
+	if h.ui.screen != screenTeam {
+		t.Fatalf("nobody has joined, yet the app left the Team tab for %v", h.ui.screen)
+	}
+
+	s.join()
+	if !h.frameUntil(5*time.Second, func() bool { return h.ui.screen == screenBattle }) {
+		t.Fatalf("misty joined while ash was on the Team tab, but the app never took ash to the battle; battle version %d, watching %q",
+			h.ui.battle.Version, h.ui.watchingID)
+	}
+	if !h.frameUntil(time.Second, h.offered("choose Pikachu")) {
+		t.Errorf("back on the battle, ash is not offered the first move; visible: %v", h.visible())
 	}
 }

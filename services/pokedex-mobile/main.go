@@ -356,6 +356,12 @@ const tapTarget = unit.Dp(48)
 func (a *ui) layout(gtx layout.Context, th *material.Theme) layout.Dimensions {
 	a.handleNav(gtx)
 	a.readKeys(gtx)
+	// A battle nobody has joined is kept when the opener leaves its screen,
+	// so it is watched from every screen: the join takes them to it,
+	// however long they waited and wherever they waited.
+	if b := a.battle; b != nil && b.Status == api.BattleStatusWaiting {
+		a.keepWatching(b)
+	}
 	paint.Fill(gtx.Ops, m3.surface)
 
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
