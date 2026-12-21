@@ -171,37 +171,33 @@ func (h *harness) scroll(x, y, dy int) {
 	h.frame()
 }
 
-// pressBack delivers Android's back key and reports whether the app kept
-// it; when it did not, Android takes the app off screen. It does what Gio
-// v0.10.3's Android glue does, which no test can run. GioActivity's
-// onBackPressed calls super.onBackPressed, which hands back to Android,
-// only when GioView.onBack (app/os_android.go) returns false. onBack queues
-// key.Event{Name: key.NameBack} on the window's input.Router and returns
-// Window.processEvent's answer (app/window.go): the router's WakeupTime
-// flag right after the queue.
+// pressBack delivers Android's back key straight after the last frame and
+// reports whether the app kept it; when it did not, Android takes the app
+// off screen. It does what Gio v0.10.3's Android glue does, which no test
+// can run. GioActivity's onBackPressed calls super.onBackPressed, which
+// hands back to Android, only when GioView.onBack (app/os_android.go)
+// returns false. onBack queues key.Event{Name: key.NameBack} on the
+// window's input.Router and returns Window.processEvent's answer
+// (app/window.go): the router's WakeupTime flag right after the queue.
+//
+// After every frame the window takes the router's wakeup request to
+// schedule the next frame (Window.updateState), so a ripple or a caret
+// still animating does not answer the press; pressBack does the same.
+// Pressing before any frame the UI asked for is the hardest case for the
+// app: what it asked for must already match the screen that frame ended on.
 func (h *harness) pressBack() (kept bool) {
 	h.t.Helper()
-	h.settle()
+	h.rtr.WakeupTime()
 	h.rtr.Queue(key.Event{Name: key.NameBack})
 	_, kept = h.rtr.WakeupTime()
 	if kept {
+		// The frame that handles the press, then the one it asks for, which draws where back went.
 		h.frame()
-		h.settle()
+		if _, again := h.rtr.WakeupTime(); again {
+			h.frame()
+		}
 	}
 	return kept
-}
-
-// settle draws frames for as long as the router asks for one, as a window
-// does after every frame, so the next event meets the UI a person would see.
-func (h *harness) settle() {
-	h.t.Helper()
-	for range 20 {
-		if _, again := h.rtr.WakeupTime(); !again {
-			return
-		}
-		h.frame()
-	}
-	h.t.Fatal("the UI still asks for another frame after 20")
 }
 
 // find returns the on-screen bounds of the widget whose a11y description matches, so tests name what to tap rather than pick coordinates.
