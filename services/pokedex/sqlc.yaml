@@ -20,9 +20,9 @@ sql:
         # database/sql default would mean two connection stacks.
         sql_package: pgx/v5
         emit_json_tags: false
-        # A pointer for a nullable column, rather than sql.NullInt32.
-        # moves.accuracy is the only one, and *int32 reads better at
-        # the call site than a struct with a Valid field.
+        # A pointer for a nullable column - *int32 for moves.accuracy,
+        # say - reads better at the call site than sql.NullInt32, a
+        # struct with a Valid field.
         emit_pointers_for_null_types: true
         # Interfaces for the generated methods, so a test can supply a
         # fake without a database.
