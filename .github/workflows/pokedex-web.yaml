@@ -78,27 +78,35 @@ jobs:
       - name: Build the production bundle
         run: npm run build
 
-      # Through `make run-dist`, the target a developer uses for the same
-      # check: it runs the bundle from an otherwise empty directory laid
-      # out like the image, so a file the server reads at runtime and the
-      # image lacks fails here. It rebuilds first, hence the longer wait,
-      # which ends early if make exits. setsid gives make, its shell and
-      # the server one process group, so one kill stops all three.
+      # Through `make run-dist`, so the target a developer uses to run the
+      # bundle the way the image lays it out keeps working. A file the
+      # server reads at start-up that the target does not copy fails here;
+      # the Dockerfile's COPY lines are not checked here. The target builds
+      # first, hence the long wait, which ends early if make exits. Then a
+      # plain kill of make has to stop the server too.
       - name: Smoke-test the bundle
         run: |
-          setsid make run-dist PORT=8099 &
+          make run-dist PORT=8099 &
           pid=$!
           for i in $(seq 1 180); do
             if curl -fsS --max-time 2 http://127.0.0.1:8099/healthz >/dev/null 2>&1; then
               echo "the bundle serves /healthz"
-              kill -- -$pid
-              exit 0
+              kill $pid
+              for _ in $(seq 1 20); do
+                if ! kill -0 $pid 2>/dev/null && ! curl -fsS --max-time 1 http://127.0.0.1:8099/healthz >/dev/null 2>&1; then
+                  echo "killing make stopped the server"
+                  exit 0
+                fi
+                sleep 0.5
+              done
+              echo "::error::make or the server was still running 10s after make was killed"
+              exit 1
             fi
             kill -0 $pid 2>/dev/null || break
             sleep 1
           done
           echo "::error::the bundle did not answer /healthz"
-          kill -- -$pid 2>/dev/null || true
+          kill $pid 2>/dev/null || true
           exit 1
 
       - name: Check deploy manifests
