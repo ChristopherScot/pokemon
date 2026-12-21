@@ -73,17 +73,31 @@ test('the grid carries every pokemon the server returned', () => {
   assert.equal(grid(ctx()).match(/class="card/g)?.length, 4)
 })
 
-// Shaped like the API's answer on ash's turn: the verdicts are per side, so
-// only ash's pokemon can act and only misty's can be targeted.
-const battle = (over: Record<string, unknown> = {}) => ({
-  id: 'b1', status: 'active', version: 1, turn: 'ash',
-  sides: [
-    { trainer: 'ash', team: [{ name: 'pikachu', types: ['electric'], hp: 8, maxHp: 10, fainted: false, sprite: '/p.png', moves: [move('thunderbolt', 'electric', 90), move('tackle', 'normal', 40)], canAct: true, canBeTargeted: false, usableMoves: [true, true] }] },
-    { trainer: 'misty', team: [{ name: 'staryu', types: ['water'], hp: 10, maxHp: 10, fainted: false, sprite: '/s.png', moves: [move('bubble', 'water', 40)], canAct: false, canBeTargeted: true, usableMoves: [true] }] },
-  ],
-  log: [],
-  ...over,
-}) as unknown as Parameters<typeof board>[0]['b']
+// Shaped like the API's answer, with the verdicts set the way toAPI sets
+// them (services/pokedex/battle.go): only the side to move can act, only the
+// other side can be targeted, and a fainted pokemon can do neither.
+const battle = (over: Record<string, unknown> = {}) => {
+  const b = ({
+    id: 'b1', status: 'active', version: 1, turn: 'ash',
+    sides: [
+      { trainer: 'ash', team: [{ name: 'pikachu', types: ['electric'], hp: 8, maxHp: 10, fainted: false, sprite: '/p.png', moves: [move('thunderbolt', 'electric', 90), move('tackle', 'normal', 40)] }] },
+      { trainer: 'misty', team: [{ name: 'staryu', types: ['water'], hp: 10, maxHp: 10, fainted: false, sprite: '/s.png', moves: [move('bubble', 'water', 40)] }] },
+    ],
+    log: [],
+    ...over,
+  }) as unknown as Parameters<typeof board>[0]['b']
+  for (const s of b.sides) {
+    const toMove = b.status === 'active' && s.trainer === b.turn
+    for (const p of s.team) {
+      Object.assign(p, {
+        canAct: toMove && !p.fainted,
+        canBeTargeted: !toMove && !p.fainted,
+        usableMoves: p.moves.map(() => true),
+      })
+    }
+  }
+  return b
+}
 
 // Captured from GET /battles/{id} on the real API: ash's turn, after both
 // leads (ash's rattata, misty's weedle) have fainted.
@@ -179,11 +193,7 @@ test('a chosen target the server allows stays chosen', () => {
 })
 
 test('it is not your turn, so no controls are rendered at all', () => {
-  const b = battle({ turn: 'misty' })
-  // On misty's turn the verdicts swap sides with the turn.
-  Object.assign(b.sides[0].team[0], { canAct: false, canBeTargeted: true })
-  Object.assign(b.sides[1].team[0], { canAct: true, canBeTargeted: false })
-  const html = board({ b, me: 'ash', sel: ZERO, rejected: '' })
+  const html = board({ b: battle({ turn: 'misty' }), me: 'ash', sel: ZERO, rejected: '' })
   assert.doesNotMatch(html, /id="pick"/)
   assert.doesNotMatch(html, /name="move"/)
   assert.match(html, /waiting on misty/)
