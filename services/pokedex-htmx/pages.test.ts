@@ -197,6 +197,16 @@ test('a chosen target the server allows stays chosen', () => {
   assert.match(html, />attack caterpie<\/button>/)
 })
 
+// Unequal indices, so a board that put the attacker's index on the target
+// side, or the target's on the attacker side, fails here.
+test('the attacker and the target are each read from their own field', () => {
+  const html = board({ b: leadsFainted(), me: 'ash', sel: { attacker: 1, move: 0, target: 2 }, rejected: '' })
+  assert.deepEqual(checked(html, 'attacker'), [1])
+  assert.deepEqual(checked(html, 'target'), [2])
+  assert.match(html, /id="pick-who">pikachu</)
+  assert.match(html, />attack caterpie<\/button>/)
+})
+
 test('it is not your turn, so no controls are rendered at all', () => {
   const html = board({ b: battle({ turn: 'misty' }), me: 'ash', sel: ZERO, rejected: '' })
   assert.doesNotMatch(html, /id="pick"/)
