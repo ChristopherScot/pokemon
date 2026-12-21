@@ -1,62 +1,98 @@
 package main
 
-import (
-	"testing"
+import "testing"
 
-	"gioui.org/io/key"
-)
+// These press back the way Android does, through the router, because what
+// Android does next depends on Gio's answer, not on what the app's handler
+// decides: see pressBack.
 
-// Back must go somewhere from every non-root screen or Android closes the app mid-battle.
-func TestBackNavigatesRatherThanExiting(t *testing.T) {
+func backHarness(t *testing.T, on screen) *harness {
+	t.Helper()
 	h := newHarness(t)
 	h.ui.id.Name = "ash"
 	h.ui.bc = testClient(t)
+	h.ui.screen = on
+	h.frame()
+	return h
+}
 
-	h.ui.screen = screenLobby
-	if consumed := h.ui.handleBack(h.gtx()); !consumed {
-		t.Error("back from the lobby was not consumed; Android would close the app")
+// The Pokedex and the register screen are where the app starts, so back
+// there is Android's and takes the app off screen.
+func TestBackOnAScreenTheAppStartsOnLeavesTheApp(t *testing.T) {
+	for _, on := range []screen{screenBrowse, screenRegister} {
+		t.Run(on.String(), func(t *testing.T) {
+			h := backHarness(t, on)
+			if h.pressBack() {
+				t.Errorf("the app kept back on %v, so back can never take it off screen", on)
+			}
+		})
 	}
+}
+
+// Back from any other screen goes to the Pokedex rather than out of the
+// app, and the press after it leaves.
+func TestBackGoesToThePokedexAndThenLeaves(t *testing.T) {
+	for _, from := range []screen{screenLobby, screenTeam} {
+		t.Run(from.String(), func(t *testing.T) {
+			h := backHarness(t, from)
+			if !h.pressBack() {
+				t.Fatalf("the app gave back on %v to Android, which takes it off screen", from)
+			}
+			if h.ui.screen != screenBrowse {
+				t.Fatalf("back from %v went to %v, want the Pokedex", from, h.ui.screen)
+			}
+			if h.pressBack() {
+				t.Error("the app kept back on the Pokedex it had just gone back to")
+			}
+		})
+	}
+}
+
+// Reaching the Pokedex by a button rather than by back leaves back there
+// to Android just the same.
+func TestBackLeavesTheAppAfterTheBackToPokedexButton(t *testing.T) {
+	h := backHarness(t, screenTeam)
+	h.tapOn("Back to Pokedex")
 	if h.ui.screen != screenBrowse {
-		t.Errorf("back from the lobby went to %v, want browse", h.ui.screen)
+		t.Fatalf("Back to Pokedex went to %v", h.ui.screen)
 	}
-
-	// Root must NOT consume back, so Android can close the app.
-	h.ui.screen = screenBrowse
-	if consumed := h.ui.handleBack(h.gtx()); consumed {
-		t.Error("back from the Pokedex was consumed; the app can never be closed")
+	if h.pressBack() {
+		t.Error("the app kept back on the Pokedex after the Back to Pokedex button")
 	}
 }
 
 func TestBackConfirmsBeforeLeavingABattle(t *testing.T) {
-	h := newHarness(t)
-	h.ui.id.Name = "ash"
-	h.ui.bc = testClient(t)
-	h.ui.screen = screenBattle
+	h := backHarness(t, screenBattle)
 	h.ui.battle = testBattle("ash", "misty")
+	h.frame()
 
-	h.ui.handleBack(h.gtx())
+	if !h.pressBack() {
+		t.Fatal("the app gave back in a live battle to Android, which takes it off screen")
+	}
 	if h.ui.screen != screenBattle {
 		t.Fatal("one back press left a live battle without confirming")
 	}
 	if h.ui.status == "" {
 		t.Error("nothing told the player a second press would leave")
 	}
-	h.ui.handleBack(h.gtx())
-	if h.ui.screen == screenBattle {
-		t.Error("a second back press did not leave the battle")
+	if !h.pressBack() {
+		t.Fatal("the app gave the confirming back press to Android")
+	}
+	if h.ui.screen != screenLobby {
+		t.Errorf("a second back press went to %v, want the lobby", h.ui.screen)
 	}
 }
 
 // Mid-turn, back undoes the selection so the gesture agrees with the on-screen Back button.
 func TestBackUndoesASelectionFirst(t *testing.T) {
-	h := newHarness(t)
-	h.ui.id.Name = "ash"
-	h.ui.bc = testClient(t)
-	h.ui.screen = screenBattle
+	h := backHarness(t, screenBattle)
 	h.ui.battle = testBattle("ash", "misty")
 	h.ui.sel.haveAttacker = true
+	h.frame()
 
-	h.ui.handleBack(h.gtx())
+	if !h.pressBack() {
+		t.Fatal("the app gave back mid-turn to Android, which takes it off screen")
+	}
 	if h.ui.sel.haveAttacker {
 		t.Error("back did not undo the attacker selection")
 	}
@@ -64,5 +100,3 @@ func TestBackUndoesASelectionFirst(t *testing.T) {
 		t.Error("back left the battle instead of undoing the selection")
 	}
 }
-
-var _ = key.NameBack

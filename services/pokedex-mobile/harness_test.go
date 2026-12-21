@@ -14,6 +14,7 @@ import (
 	"gioui.org/font/gofont"
 	"gioui.org/gpu/headless"
 	"gioui.org/io/input"
+	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -170,15 +171,37 @@ func (h *harness) scroll(x, y, dy int) {
 	h.frame()
 }
 
-// gtx builds a context for calling layout logic directly, when a test drives a handler rather than a tap.
-func (h *harness) gtx() layout.Context {
-	return layout.Context{
-		Ops:         &h.ops,
-		Constraints: layout.Exact(image.Pt(phoneW, phoneH)),
-		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
-		Now:         time.Now(),
-		Source:      h.rtr.Source(),
+// pressBack delivers Android's back key and reports whether the app kept
+// it; when it did not, Android takes the app off screen. It does what Gio
+// v0.10.3's Android glue does, which no test can run. GioActivity's
+// onBackPressed calls super.onBackPressed, which hands back to Android,
+// only when GioView.onBack (app/os_android.go) returns false. onBack queues
+// key.Event{Name: key.NameBack} on the window's input.Router and returns
+// Window.processEvent's answer (app/window.go): the router's WakeupTime
+// flag right after the queue.
+func (h *harness) pressBack() (kept bool) {
+	h.t.Helper()
+	h.settle()
+	h.rtr.Queue(key.Event{Name: key.NameBack})
+	_, kept = h.rtr.WakeupTime()
+	if kept {
+		h.frame()
+		h.settle()
 	}
+	return kept
+}
+
+// settle draws frames for as long as the router asks for one, as a window
+// does after every frame, so the next event meets the UI a person would see.
+func (h *harness) settle() {
+	h.t.Helper()
+	for range 20 {
+		if _, again := h.rtr.WakeupTime(); !again {
+			return
+		}
+		h.frame()
+	}
+	h.t.Fatal("the UI still asks for another frame after 20")
 }
 
 // find returns the on-screen bounds of the widget whose a11y description matches, so tests name what to tap rather than pick coordinates.

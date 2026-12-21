@@ -404,38 +404,54 @@ func (a *ui) handleNav(gtx layout.Context) {
 	}
 }
 
-func (a *ui) handleBack(gtx layout.Context) bool {
+// backLeavesApp reports whether back on this screen belongs to Android,
+// which takes the app off screen, as it does for any app's first screen.
+func (a *ui) backLeavesApp() bool {
+	return a.screen == screenBrowse || a.screen == screenRegister
+}
+
+// handleBack takes one step back inside the app.
+func (a *ui) handleBack() {
 	if a.screen == screenBattle && a.sel.canGoBack() {
 		a.sel.back()
-		return true
+		return
 	}
 	switch a.screen {
-	case screenBrowse, screenRegister:
-		return false // root: let Android close the app
 	case screenBattle:
 		// A live battle needs one back to arm and a second to leave. A
 		// waiting one is kept when you leave it, so there is nothing to confirm.
 		if a.battle != nil && a.battle.Status == api.BattleStatusActive && !a.confirmLeave {
 			a.confirmLeave = true
 			a.status = "Press back again to leave the battle"
-			return true
+			return
 		}
 		a.leaveBattle()
-		return true
 	default:
 		a.screen = screenBrowse
-		return true
 	}
 }
 
-func (a *ui) readKeys(gtx layout.Context) {
+// readBack asks for the back key on every screen that keeps it in the app,
+// and must run after everything else in the frame. Gio answers Android's
+// "was back handled?" before the app sees the press, from whether the
+// previous frame asked for the key; asking on a screen where back belongs
+// to Android would keep the app open for good. A press it handles asks
+// for another frame, which draws where back went and, if that is a screen
+// where back leaves the app, stops asking.
+func (a *ui) readBack(gtx layout.Context) {
+	if a.backLeavesApp() {
+		return
+	}
 	for {
 		ev, ok := gtx.Event(key.Filter{Name: key.NameBack})
 		if !ok {
 			return
 		}
-		if ke, isKey := ev.(key.Event); isKey && ke.State == key.Press {
-			a.handleBack(gtx)
+		// A second press in the same frame may find back has already
+		// reached a screen where it belongs to Android; nothing is left to do.
+		if ke, isKey := ev.(key.Event); isKey && ke.State == key.Press && !a.backLeavesApp() {
+			a.handleBack()
+			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
 }

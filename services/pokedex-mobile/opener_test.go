@@ -129,7 +129,7 @@ func TestGoingBackToTheLobbyKeepsAWaitingBattle(t *testing.T) {
 		{"back_key", func(h *harness) {
 			// Up to two presses, so a screen that asks for confirmation first still gets left.
 			for i := 0; i < 2 && h.ui.screen == screenBattle; i++ {
-				h.ui.handleBack(h.gtx())
+				h.pressBack()
 			}
 		}},
 	} {
