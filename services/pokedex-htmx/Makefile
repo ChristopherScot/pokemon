@@ -75,14 +75,18 @@ run: deps
 # What the image runs, from an empty directory - the image copies only
 # dist/server.js, so a file read at runtime resolves here and 500s.
 #
-# The directory is removed when the server exits or is stopped. bash
-# runs an EXIT trap when it exits, but not when a signal kills it, so
-# the second trap turns Ctrl-C, SIGTERM and a closed terminal into an
-# exit.
+# The directory is removed when the server exits or is stopped. `kill`
+# on make's PID reaches this shell but not the server, so the server
+# runs in the background and the shell forwards INT, TERM and HUP to it:
+# bash runs a trap during `wait`, not while a foreground command runs.
+# The EXIT trap then removes the directory.
 .PHONY: run-dist
 run-dist: build
-	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && trap exit INT TERM HUP && \
-	cp dist/server.js "$$tmp/" && cd "$$tmp" && PORT=$(PORT) node server.js
+	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
+	cp dist/server.js "$$tmp/" && cd "$$tmp" && \
+	{ PORT=$(PORT) node server.js & server=$$!; \
+	trap 'kill $$server 2>/dev/null; wait $$server' INT TERM HUP; \
+	wait $$server; }
 
 .PHONY: regen
 regen:
