@@ -7,8 +7,14 @@ import (
 	"testing"
 )
 
+// newHandler builds the server on its in-memory store, whatever the
+// caller's environment says. handler() reads DATABASE_URL, so without
+// this a variable left in the shell would point these tests at that
+// database, migrate it outside the per-run test schema, and make them
+// pass or fail on whether it happens to be seeded.
 func newHandler(t *testing.T) http.Handler {
 	t.Helper()
+	t.Setenv("DATABASE_URL", "")
 	h, err := handler()
 	if err != nil {
 		t.Fatalf("handler() = %v", err)

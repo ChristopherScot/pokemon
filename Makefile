@@ -8,8 +8,9 @@
 #   make run        the API and both front ends, together
 #
 # Each target works on one service too: `make test-pokedex`,
-# `make run-web`. The same targets are what CI runs, so "it passes
-# locally" means something.
+# `make run-web`. `make test-<service>` runs that service's own
+# `make test`, which is what CI runs, so "it passes locally" means
+# something.
 #
 # Go services and node services need different commands; this knows
 # which is which by looking for go.mod or package.json, so adding a
@@ -37,8 +38,8 @@ MANAGED_SERVICES := $(foreach s,$(SERVICES),$(if $(wildcard services/$(s)/config
 # because a rule's prerequisites expand when the Makefile is read.
 UNMANAGED_GO := $(filter-out $(MANAGED_SERVICES),$(GO_SERVICES))
 
-# Where postgres is. Overridable, because CI's is on 5432 and yours is
-# on 15432 so it cannot collide with a postgres you already run.
+# Where postgres is: services/pokedex/compose.yaml's. Overridable, to
+# use a different one.
 PGPORT ?= 15432
 DATABASE_URL ?= postgres://postgres:test@127.0.0.1:$(PGPORT)/pokedex?sslmode=disable
 export DATABASE_URL
@@ -54,14 +55,9 @@ PORT_HTMX ?= 3002
 POKEDEX_URL ?= http://127.0.0.1:$(PORT_API)
 export POKEDEX_URL
 
-# CI sets CI=true. Locally it is empty. The only thing that changes is
-# whether we start postgres ourselves: CI brings its own as a service
-# container, and starting a second one would bind a port twice.
-ifeq ($(CI),)
-  PG_UP := docker compose -f services/pokedex/compose.yaml up -d --wait
-else
-  PG_UP := @echo "CI provides postgres"
-endif
+# services/pokedex/compose.yaml's postgres; that service's own `make
+# test` starts it too (see its Makefile.local).
+PG_UP := docker compose -f services/pokedex/compose.yaml up -d --wait
 
 .PHONY: help
 help:

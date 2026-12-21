@@ -134,6 +134,14 @@ which one you got — `state is in postgres`, or `state is in memory`.
 
 ```sh
 cd services/pokedex
+make test       # starts postgres from compose.yaml, then vet and every test
+```
+
+`make test` needs docker, because it starts the database first. Plain
+`go test` does not start it, so start it yourself (this needs docker
+too):
+
+```sh
 docker compose up -d
 POKEDEX_TEST_DSN=$DB go test ./...      # note: TEST_DSN, not DATABASE_URL
 ```
@@ -149,20 +157,29 @@ cd services/pokedex-web  && npm test
 cd services/pokedex-htmx && npm test
 ```
 
-CI runs all of this per service on push, against the same postgres
-image.
+CI runs each service's `make test` when a pull request or a push to main
+touches that service, and pokedex's runs against the same `compose.yaml`
+postgres. In CI a missing `POKEDEX_TEST_DSN` fails the run rather than
+letting the database tests skip.
 
 ### What CI does not cover
 
-Each service is tested on its own. Nothing starts the API and a front
-end together and drives them, so a break in how they talk to each other
-only shows up when someone uses it — which is how two htmx bugs reached
-production with every suite green.
+One front end is tested against the API. The `journey` job in
+`.github/workflows/pokedex-htmx.yaml` starts the API and the htmx front
+end, and `services/pokedex-htmx/e2e/journey.js` drives two players
+through them in a headless browser: registering, opening and joining a
+battle, taking a turn, leaving mid-battle and coming back. What that
+leaves out:
 
-`services/pokedex-htmx/e2e/journey.js` is that test, but you have to run
-it yourself; it needs a browser and a running stack. The next step is a
-compose file that brings every service in the repo up together so CI can
-do the same thing, rather than leaving it to whoever remembers.
+- **A change to the API alone.** The job runs when the htmx service, the
+  generated client or `openapi.yml` changes, not when only the API's Go
+  code does.
+- **The database.** It runs the API on its in-memory store; the pokedex
+  database tests above are what cover postgres.
+- **pokedex-web.** Its tests fake the API, and nothing drives the React
+  front end against a real one.
+
+To run the journey yourself, see `services/pokedex-htmx/README.md`.
 
 ## 4. The services
 
