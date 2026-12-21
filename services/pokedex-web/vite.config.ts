@@ -1,11 +1,6 @@
 import { defineConfig } from 'vite'
 
 export default defineConfig({
-  // The pokedex client is a file: dependency (symlink); preserving it here
-  // lets Rollup resolve its transitive deps through the workspace root.
-  resolve: {
-    preserveSymlinks: true,
-  },
   build: {
     ssr: true,
     target: 'node22',

@@ -39,9 +39,9 @@ the flag, registering succeeds but the page still asks for a name.
 Chrome accepts it from localhost, so a missing flag can go unnoticed
 there.
 
-Use `npm start`, not `node server.ts` — the script passes
-`--preserve-symlinks`, without which Node cannot resolve the generated
-API client and the server dies on the first import.
+Use `npm start`, not `node server.ts` — the script builds the browser
+bundle first, and without one the server exits at startup with
+`no asset manifest`.
 
 While editing, `npm run dev:fast` builds the browser bundle once, then
 restarts the server whenever you save a file the server imports. It
