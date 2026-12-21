@@ -12,9 +12,20 @@ name: pokedex-mobile
 on:
   push:
     branches: [main]
-    paths: ['services/pokedex-mobile/**', '.github/workflows/pokedex-mobile.yaml']
+    # The same list for push and pull_request: a change to a path that
+    # only push lists first runs after it merges. That includes this
+    # file, so an edit to the workflow runs on its own PR.
+    #
+    # services/pokedex is a sibling this builds against: go.mod replaces
+    # it with ../pokedex, so a change there can break this build, and no
+    # other workflow builds this service against it. Why the whole
+    # directory: services/pokedex/README.md, "The consumer's CI has to
+    # watch this directory".
+    paths: ['services/pokedex-mobile/**', 'services/pokedex/**',
+            '.github/workflows/pokedex-mobile.yaml']
   pull_request:
-    paths: ['services/pokedex-mobile/**']
+    paths: ['services/pokedex-mobile/**', 'services/pokedex/**',
+            '.github/workflows/pokedex-mobile.yaml']
   workflow_dispatch:
 
 jobs:

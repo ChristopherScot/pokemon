@@ -136,8 +136,8 @@ Two mechanisms, one per language:
 
 | consumer | wiring | where |
 |---|---|---|
-| pokedex-cli, pokedex-tui | `replace ... => ../pokedex` | their `go.mod` |
-| pokedex-web | `"@christopherscot/pokedex-client": "file:../pokedex/clients/ts"` | its `package.json` |
+| pokedex-cli, pokedex-tui, pokedex-mobile | `replace ... => ../pokedex` | their `go.mod` |
+| pokedex-web, pokedex-htmx | `"@christopherscot/pokedex-client": "file:../pokedex/clients/ts"` | their `package.json` |
 
 The loop:
 
@@ -215,18 +215,29 @@ why having zero is better than having one well-documented one.
 
 ### The consumer's CI has to watch this directory
 
-`file:` makes `services/pokedex/` a build input to pokedex-web, and a
-path filter that only lists the consumer's own directory will skip the
-job that would have caught a breaking change.
+Both mechanisms above make `services/pokedex/` a build input to the
+consumer, and a path filter that only lists the consumer's own directory
+will skip the job that would have caught a breaking change.
 
-`pokedex-web.yaml` therefore triggers on `services/pokedex/clients/ts/**`
-and `services/pokedex/openapi.yml` as well as its own tree. Any new
-consumer needs the same.
+So each consumer's workflow also triggers on this directory, in its
+`push` and `pull_request` filters alike:
 
-This matters more than it sounds, because `vite build` does not
-typecheck - a renamed field compiles fine and renders as a dash. The
-typecheck job is the only thing that catches it, so a filter that skips
-that job lets the break ship.
+| wiring | also triggers on |
+|---|---|
+| `replace` | `services/pokedex/**` |
+| `file:` | `services/pokedex/clients/ts/**` and `services/pokedex/openapi.yml` |
+
+Any new consumer adds its wiring's row to both filters.
+
+`replace` takes the whole directory because Go builds the packages a
+consumer imports from here, and the packages those import, and reads this
+module's `go.mod` as well. A list of the packages imported today would be
+a copy of the import graph that nothing updates.
+
+The `file:` side matters more than it sounds, because `vite build` does
+not typecheck - a renamed field compiles fine and renders as a dash. The
+typecheck that the workflow's `make test` runs is what catches it, so a
+filter that skips that workflow lets the break ship.
 
 ### Versions, and what does not bump
 
