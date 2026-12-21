@@ -1,5 +1,12 @@
 // Package battleclient holds trainer identity, typed API calls, and the
 // turn-legality check shared by every Go client (CLI, TUI, Gio app).
+//
+// The API calls turn each error response the API spec (openapi.yml)
+// declares into an error a player can read: a 401 wraps
+// ErrStaleIdentity, and every other declared error carries the server's
+// message. A request the generated client refuses to send, a transport
+// failure, or a status the spec leaves to `default` comes back as the
+// generated client's own error.
 package battleclient
 
 import (
@@ -13,6 +20,10 @@ import (
 
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
+
+// declared_errors_test.go holds the calls below to the error contract in
+// the package comment, for every status openapi.yml declares. A method
+// that wraps a new operation needs an entry in its calls table.
 
 const DefaultAPI = "https://pokemon.home.chrisscotmartin.com/api"
 
@@ -144,6 +155,9 @@ func Register(ctx context.Context, apiURL, name string, caller Caller) (Identity
 	}
 }
 
+// Create opens a battle for another trainer to join; an empty team means
+// "server picks". A trainer can have one battle waiting at a time, so
+// Create fails with the server's message while one is.
 func (c *Client) Create(ctx context.Context, team []string) (*api.Battle, error) {
 	if len(team) == 0 {
 		team = nil
@@ -157,6 +171,8 @@ func (c *Client) Create(ctx context.Context, team []string) (*api.Battle, error)
 	case *api.Battle:
 		return v, nil
 	case *api.CreateBattleBadRequest:
+		return nil, errors.New(v.Message)
+	case *api.CreateBattleConflict:
 		return nil, errors.New(v.Message)
 	case *api.CreateBattleUnauthorized:
 		return nil, fmt.Errorf("%w (%s)", ErrStaleIdentity, v.Message)
