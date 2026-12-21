@@ -22,6 +22,9 @@ const settled=(p,ms=15000)=>p.waitForFunction(
 let where='setup'
 const fail=(m)=>{ throw new Error(m) }
 function step(s){ where=s; console.log(s) }
+// A wait that times out means "not yet". Anything else, such as a crashed
+// page or a predicate that throws, is a failure in its own right.
+const notYet=(e)=>{ if(e?.name==='TimeoutError') return false; throw e }
 const banner=async(p)=>(await p.locator('#banner').textContent()).trim()
 
 // Selection reaches the server on the next 1s poll, and a poll already in
@@ -34,7 +37,7 @@ let undone=0
 async function choose(p,what,click,shown,arg){
   for(let i=0;i<5;i++){
     await click()
-    if(await p.waitForFunction(shown,arg,{timeout:3000}).then(()=>true,()=>false)){ undone+=i; return i }
+    if(await p.waitForFunction(shown,arg,{timeout:3000}).then(()=>true,notYet)){ undone+=i; return i }
   }
   fail('the board never showed '+what+' as chosen')
 }
@@ -44,7 +47,9 @@ async function choose(p,what,click,shown,arg){
 async function myTurnArrives(p){
   const until=Date.now()+15000
   while(Date.now()<until){
-    const req=await p.waitForRequest((r)=>r.url().includes('/board'),{timeout:until-Date.now()})
+    const req=await p.waitForRequest((r)=>r.url().includes('/board'),
+      {timeout:Math.max(1,until-Date.now())}).catch(notYet)
+    if(!req) break
     await req.response(); await settled(p)
     if(/your turn/.test(await banner(p))) return
   }
@@ -126,7 +131,7 @@ await h.goto(B+'/',{waitUntil:'networkidle'})
 // the predicate is true from the first poll and every wait below becomes a
 // no-op, so prove the signal exists before relying on it.
 const sawBusy=h.waitForFunction(()=>document.body.hasAttribute('data-busy'),
-  null,{timeout:5000}).then(()=>true,()=>false)
+  null,{timeout:5000}).then(()=>true,notYet)
 for(const n of ['pikachu','onix','gengar']) await h.click('#card-'+n)
 ok(await sawBusy, 'the page reports when htmx is busy')
 await settled(h)
@@ -161,8 +166,8 @@ step('3. both boards are live')
 // is no request in flight between polls. Wait for the text itself.
 await h.waitForFunction(
   ()=>/your turn|waiting on/.test(document.querySelector('#banner').textContent),
-  // Swallowed: the assertion below reports the failure.
-  null,{timeout:15000}).catch(()=>{})
+  // A timeout is left for the assertion below to report.
+  null,{timeout:15000}).catch(notYet)
 const hb=(await h.locator('#banner').textContent()).trim()
 ok(!/waiting for an opponent/.test(hb), 'host sees the join: '+JSON.stringify(hb))
 
@@ -201,7 +206,7 @@ ok(true, who+' won on turn '+n)
 const ended=(p,text)=>p.waitForFunction((x)=>{
   const b=document.querySelector('#board')
   return b && !b.hasAttribute('hx-trigger') && document.querySelector('#banner').textContent.includes(x)
-},text,{timeout:15000}).then(()=>true,()=>false)
+},text,{timeout:15000}).then(()=>true,notYet)
 where='after the game'
 ok(await ended(w,'you win') && await ended(l,wName+' wins'),
   'both boards name the winner, and neither renders a poll')
