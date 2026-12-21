@@ -185,10 +185,11 @@ ok(h.url().endsWith('/battle/'+id), 'back on the battle')
 ok(await h.locator('.mon').count()===6, 'the board is intact')
 
 step('6. play on until someone wins')
-// Damage varies only by its roll, and with these teams a game where every
-// roll is the lowest lasts 28 turns. The cap sits above 144, a bound on any
-// game these teams play this way, so it only catches a game that has stopped
-// making progress.
+// A guard against a game that has stopped making progress, not a game
+// length. Damage varies only by its roll. For these six pokemon, the API's
+// damage formula and pokedex.json give 28 turns when every roll is the
+// lowest, and at most 144 in any order of attackers and targets. Those
+// figures move if either file changes; a cap left too low fails loudly below.
 const CAP=150
 const players={host:[h,'guest'],guest:[g,'host']}
 let who='guest', n=2
