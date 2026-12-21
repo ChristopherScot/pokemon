@@ -67,16 +67,19 @@ jobs:
       - name: Install homelabctl
         run: curl -fsSL https://github.com/ChristopherScot/homelabctl/releases/latest/download/homelabctl_linux_amd64.tar.gz | tar -xz
 
-      # openapi.yml is the source of truth, so everything derived from it
-      # - the server interface, both clients, the versions they report -
-      # must match what is committed. Otherwise a spec change merges with
-      # stale code and the API quietly diverges from its documentation.
+      # openapi.yml is the source of truth for the API, and migrations/
+      # and queries/ for the database layer, so everything derived from
+      # them - the server interface, both clients, the versions they
+      # report, internal/dbgen - must match what is committed. Otherwise
+      # a spec change merges with stale code and the API quietly diverges
+      # from its documentation, or a query change merges while the
+      # service still runs the old SQL.
       #
       # Two commands because two things own parts of this service:
       # homelabctl owns the scaffolding and the deploy manifests, and
-      # `go generate` owns everything derived from openapi.yml. Each
-      # runs what a developer runs, so CI cannot check a different thing
-      # than they regenerate.
+      # `go generate` owns everything derived from openapi.yml,
+      # migrations/ and queries/. Each runs what a developer runs, so CI
+      # cannot check a different thing than they regenerate.
       #
       # Both are deterministic - they generate from committed inputs and
       # do not touch dependencies - so the whole tree can be diffed.
