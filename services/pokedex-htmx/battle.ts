@@ -83,16 +83,17 @@ const hpColour = (hp: number, max: number): string => {
 
 // The turn field each side fills, and the server's verdict on whether a
 // pokemon may fill it: your side supplies the attacker, theirs the target.
-// The fallback is for a server older than 0.8.0, which sends no verdicts.
+// A missing verdict means no. Guessing one from `fainted` would be a second
+// copy of the rules, and would let a fixture without verdicts pass for a
+// battle the API could send.
 const ROLE = {
-  me: { field: 'attacker', allows: (p: BattlePokemon) => p.canAct ?? !p.fainted },
-  them: { field: 'target', allows: (p: BattlePokemon) => p.canBeTargeted ?? !p.fainted },
+  me: { field: 'attacker', allows: (p: BattlePokemon) => p.canAct === true },
+  them: { field: 'target', allows: (p: BattlePokemon) => p.canBeTargeted === true },
 } as const
 
-// usableMoves is the server's verdict; disabledMove is the fallback for a
-// server older than 0.8.0.
+// The server's verdict on each move, read the same way: missing means no.
 const moveUsable = (p: BattlePokemon, i: number): boolean =>
-  i < p.moves.length && (p.usableMoves ? p.usableMoves[i] === true : p.disabledMove !== i)
+  i < p.moves.length && p.usableMoves?.[i] === true
 
 // Every element that animates or holds state carries a stable id, so idiomorph
 // matches it across a swap and mutates in place rather than replacing.
@@ -171,7 +172,6 @@ const sideBlock = (
   `<div class="side"><h2>${esc(title)}</h2>` +
   team.map((p, i) => mon(p, side, i, {
     floats,
-    // The server's verdict; !fainted would be re-deriving the rule.
     selectable: selectable && ROLE[side].allows(p),
     selected: selectedAt === i,
     name: p.name,
@@ -182,7 +182,7 @@ const sideBlock = (
 // there is no client-side copy of the turn rules to drift from them.
 function pick(b: Battle, mine: Side, theirs: Side, sel: Turn): string {
   const attacker = mine.team[sel.attacker]
-  if (!attacker) return ''
+  if (!attacker || !ROLE.me.allows(attacker)) return ''
 
   const moves = attacker.moves.map((m, i) => {
     // A disabled move is omitted (with the reason stated), not greyed:

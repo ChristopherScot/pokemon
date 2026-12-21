@@ -146,6 +146,22 @@ test('targets come from the server\'s verdict, not from fainted', () => {
   assert.deepEqual(radios(html, 'target'), [])
 })
 
+// The board offers only what the server's verdicts allow, so a battle with
+// a verdict missing offers nothing that verdict would decide. This fails if a
+// fallback (fainted, disabledMove) ever stands in for one again.
+test('without the server\'s verdict, nothing is offered', () => {
+  const noRoles = battle()
+  for (const s of noRoles.sides) for (const p of s.team) { delete p.canAct; delete p.canBeTargeted }
+  const html = board({ b: noRoles, me: 'ash', sel: ZERO, rejected: '' })
+  assert.doesNotMatch(html, /name="attacker"/)
+  assert.doesNotMatch(html, /name="target"/)
+  assert.doesNotMatch(html, /id="go"/)
+
+  const noMoves = battle()
+  for (const s of noMoves.sides) for (const p of s.team) delete p.usableMoves
+  assert.doesNotMatch(board({ b: noMoves, me: 'ash', sel: ZERO, rejected: '' }), /name="move"/)
+})
+
 test('a fainted lead is never pre-selected, on either side', () => {
   const html = board({ b: leadsFainted(), me: 'ash', sel: ZERO, rejected: '' })
   assert.deepEqual(checked(html, 'attacker'), [1])
