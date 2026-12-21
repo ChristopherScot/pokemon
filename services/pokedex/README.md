@@ -27,7 +27,7 @@ list.
 | path | what | regenerate with |
 |---|---|---|
 | `api/oas_*.go` | server interface, types, validation, Go client | `homelabctl regen` |
-| `clients/ts/schema.d.ts` | TypeScript types | `homelabctl regen` |
+| `clients/ts/generated/` | TypeScript client and types | `homelabctl regen` |
 
 **Change the API in `openapi.yml`, never in Go.** Add a path, run
 `homelabctl regen`, and the build will fail until you write the handler:
@@ -93,7 +93,7 @@ make run                         # PORT=3000 by default
 wgo run .                        # the same, restarted on every save
 homelabctl regen                 # after editing openapi.yml
 homelabctl check deploy          # deploy manifests and spec problems
-homelabctl diff                  # what would change in the GitOps repo
+homelabctl diff                  # what rendering would change in deploy/
 ```
 
 Run it with `DATABASE_URL` set, or you get the in-memory store and the
@@ -106,9 +106,10 @@ The startup log says which one you got.
 openapi.yml          the API contract
 main.go              process lifecycle: logging, timeouts, shutdown
 server.go            handlers, metrics middleware, route mounting
-api/                 generated, plus two files that are not:
+api/                 generated: ogen's oas_*_gen.go, plus oapi-gen's
   client.go            timeouts, retries, circuit breaking
   paging.go            cursor iteration as a range loop
+  paging_ops.go        a typed iterator per paged operation
 clients/ts/          the TypeScript client
 deploy/              Kubernetes manifests, rendered from config.yaml
 config.yaml          what this service is, for homelabctl
@@ -119,11 +120,11 @@ reverse proxy, say - replaces that one file with a hand-written
 `handler()`, and everything else stays as generated. Its header lists what
 a replacement has to keep.
 
-`api/client.go` and `api/paging.go` come from oapi-clientgen rather than
-ogen, and live in `api/` on purpose: a consumer imports that package, and
-getting the protocol client without the defaults would be worse than
-useless. Change them in oapi-clientgen's templates — `make regen`
-rewrites them here.
+`api/client.go`, `api/paging.go` and `api/paging_ops.go` come from
+oapi-gen rather than ogen, and live in `api/` on purpose: a consumer
+imports that package, and getting the protocol client without the
+defaults would be worse than useless. Change them in oapi-gen's
+templates — `make regen` rewrites them here.
 
 ### Changing the API and its consumers in one commit
 
@@ -182,10 +183,10 @@ consequences worth knowing before you touch either file:
 `api/` and `clients/ts/` report no test files, and that is deliberate.
 
 The retries, the breaker and the `Retry-After` handling are generated
-from one template per language in oapi-clientgen, and its own CI
-renders a client and runs the suite against it - 29 Go tests and 32
-TypeScript ones, covering the same edges in both. They used to ship
-here as `api/client_test.go`, which meant every consumer ran a
+from one template per language in oapi-gen, and its own CI renders a
+client and runs a Go and a TypeScript suite against it, covering the
+same edges in both. They used to ship here as `api/client_test.go`,
+which meant every consumer ran a
 byte-identical copy of tests for somebody else's template, and a
 failure landed in a file that correctly says "do not edit" in front of
 someone who could do nothing about it.
