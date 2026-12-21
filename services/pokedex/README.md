@@ -394,7 +394,8 @@ The path is all lowercase; spelled `ChristopherScot`, `go get` fails with
 
 ## Deploy
 
-Push to main. CI builds and pushes the image. argocd-image-updater sees
+CI builds and pushes the image on each push to `main` that matches the
+paths in `.github/workflows/pokedex.yaml`. argocd-image-updater sees
 the new `:latest` digest and pins it on the live Argo Application, in
 `spec.source.kustomize.images`, rather than committing it anywhere. Argo
 syncs `deploy/pokedex/` from this repo with that digest. No homelab
