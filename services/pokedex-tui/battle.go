@@ -60,6 +60,8 @@ type battleState struct {
 	battle *api.Battle
 	err    error
 
+	// misses counts consecutive failed polls. A refused turn is not
+	// one: the server answered it.
 	misses int
 
 	// shown lags battle for the drain animation.

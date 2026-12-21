@@ -174,6 +174,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.battle == nil || msg.id != m.battle.id {
 			return m, nil
 		}
+		if msg.err != nil && !msg.polled {
+			// A turn that did not go through: say why. Only polls
+			// decide whether the battle can still be reached, so this
+			// leaves the poll budget alone.
+			m.status = statusFor(msg.err)
+			return m, nil
+		}
 		if msg.err != nil {
 			m.battle.misses++
 			// Only fatal once the retry budget is spent. Setting err on
@@ -185,19 +192,22 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.battle.misses >= maxPollMisses {
 				m.battle.err = msg.err
 				m.screen = screenLobby
-				m.status = "that battle is over - the server restarted and battles do not survive it"
+				// The last poll's error is what happened; the battle may
+				// be gone, or the server may be unreachable.
+				m.status = fmt.Sprintf("lost contact with that battle after %d tries: %s",
+					maxPollMisses, statusFor(msg.err))
 				m.battle = nil
 				return m, fetchLobby(m.bc)
 			}
-			// Keep the last good battle on screen and keep trying, but
-			// only the poll chain re-arms itself.
-			if !msg.polled {
-				return m, nil
-			}
+			// Keep the last good battle on screen and keep trying.
 			return m, pollBattle(m.bc, m.battle.id)
 		}
 		m.battle.err = nil
 		m.battle.misses = 0
+		if !msg.polled {
+			// The turn went through, so an earlier refusal is out of date.
+			m.status = ""
+		}
 		start := msg.battle.Version > m.battle.seen
 		m.battle.applyBattle(msg.battle)
 
