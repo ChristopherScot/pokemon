@@ -75,7 +75,8 @@ test('the grid carries every pokemon the server returned', () => {
 
 // Shaped like the API's answer, with the verdicts set the way toAPI sets
 // them (services/pokedex/battle.go): only the side to move can act, only the
-// other side can be targeted, and a fainted pokemon can do neither.
+// other side can be targeted, and a fainted pokemon can do neither. A verdict
+// a caller passes in is kept.
 const battle = (over: Record<string, unknown> = {}) => {
   const b = ({
     id: 'b1', status: 'active', version: 1, turn: 'ash',
@@ -89,11 +90,9 @@ const battle = (over: Record<string, unknown> = {}) => {
   for (const s of b.sides) {
     const toMove = b.status === 'active' && s.trainer === b.turn
     for (const p of s.team) {
-      Object.assign(p, {
-        canAct: toMove && !p.fainted,
-        canBeTargeted: !toMove && !p.fainted,
-        usableMoves: p.moves.map(() => true),
-      })
+      p.canAct ??= toMove && !p.fainted
+      p.canBeTargeted ??= !toMove && !p.fainted
+      p.usableMoves ??= p.moves.map(() => true)
     }
   }
   return b
@@ -135,7 +134,7 @@ test('a finished battle stops polling by not rendering the trigger', () => {
 
 test('a move disabled this turn is omitted, and the reason stated', () => {
   const b = battle()
-  Object.assign(b.sides[0].team[0], { disabledMove: 0, usableMoves: [false, true] })
+  b.sides[0].team[0].usableMoves = [false, true]
   const html = board({ b, me: 'ash', sel: ZERO, rejected: '' })
   assert.match(html, /disabled this turn/)
   assert.doesNotMatch(html, /<input type="radio" name="move" value="0"/)
@@ -144,7 +143,7 @@ test('a move disabled this turn is omitted, and the reason stated', () => {
 
 test('a disabled move is never the one pre-selected', () => {
   const b = battle()
-  Object.assign(b.sides[0].team[0], { disabledMove: 0, usableMoves: [false, true] })
+  b.sides[0].team[0].usableMoves = [false, true]
   const html = board({ b, me: 'ash', sel: ZERO, rejected: '' })
   assert.deepEqual(checked(html, 'move'), [1])
 })
