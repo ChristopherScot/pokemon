@@ -30,14 +30,16 @@ const banner=async(p)=>(await p.locator('#banner').textContent()).trim()
 // Selection reaches the server on the next 1s poll, and a poll already in
 // flight when the click lands comes back with the old selection and morphs
 // it away. So: click, wait for the server's own markup to show the choice,
-// and click again if a stale poll undid it. Returns how many clicks were
-// undone, which each turn prints, so the race shows in the log rather than
-// hiding behind this loop.
-let undone=0
+// and click again if it does not within 3s. A stale poll is the usual reason;
+// a runner too slow to show it in time is another. Returns how many clicks
+// were repeated, which each turn prints, so the race shows in the log rather
+// than hiding behind this loop. Once a poll can no longer undo a click, a
+// repeated click is a failure, and this loop should become one.
+let repeated=0
 async function choose(p,what,click,shown,arg){
   for(let i=0;i<5;i++){
     await click()
-    if(await p.waitForFunction(shown,arg,{timeout:3000}).then(()=>true,notYet)){ undone+=i; return i }
+    if(await p.waitForFunction(shown,arg,{timeout:3000}).then(()=>true,notYet)){ repeated+=i; return i }
   }
   fail('the board never showed '+what+' as chosen')
 }
@@ -128,7 +130,7 @@ async function playTurn(p,who,n){
   if(hit?.slot!=='them-'+t)
     fail('the attack did not land on '+tName+': the newest hit is on '+(hit?.slot??'nobody'))
   console.log('  turn '+n+' ('+who+'): '+aName+' -> '+tName+' with '+mName
-    +(redo?' ('+redo+' click'+(redo>1?'s':'')+' undone by a stale poll)':''))
+    +(redo?' ('+redo+' click'+(redo>1?'s':'')+' repeated)':''))
   return { overPreset, won: /you win/.test(now), banner: now }
 }
 
@@ -235,7 +237,7 @@ const polls=[w,l].map((p)=>{ let c=0; p.on('request',(r)=>{ if(r.url().includes(
 await w.waitForTimeout(2500)
 ok(polls.every((c)=>c()===0), 'and neither keeps polling')
 
-console.log('\nclicks undone by a stale poll:', undone)
+console.log('\nclicks repeated:', repeated)
 console.log('ERRORS:', errs.length?errs:'none')
 await br.close(); process.exit(failed||errs.length?1:0)
 })().catch(e=>{console.log('FAILED at '+where+': '+e.message); console.log(errs); process.exit(1)})
