@@ -99,6 +99,9 @@ repack:
 # javac on PATH when JAVA_HOME is unset. The NDK is not checked here:
 # gogio looks for it in several places and reports a missing one before
 # it compiles anything.
+#
+# The platform check follows gogio's rule: it compiles against the
+# newest platforms/android-NN and skips any whose NN is not a number.
 .PHONY: apk-tools
 apk-tools:
 	@fail=0; \
@@ -106,6 +109,8 @@ apk-tools:
 		echo "ANDROID_HOME is unset - the Android SDK is needed to build an APK"; fail=1; }; \
 	[ -n "$(BUILD_TOOLS)" ] || { \
 		echo "no build-tools under $(ANDROID_HOME) - install them with sdkmanager"; fail=1; }; \
+	ls -d "$(ANDROID_HOME)"/platforms/android-* 2>/dev/null | grep -Eq '/android-[0-9]+$$' || { \
+		echo "no platforms/android-NN under $(ANDROID_HOME) - install a platform with sdkmanager"; fail=1; }; \
 	jv=$$(java -version 2>&1 | awk -F'"' '/ version "/ {print $$2; exit}'); \
 	jmajor=$${jv%%[!0-9]*}; [ "$$jmajor" = 1 ] && jmajor=$$(echo "$$jv" | cut -d. -f2); \
 	if [ -z "$$jv" ]; then \

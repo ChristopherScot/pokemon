@@ -35,9 +35,10 @@ make apk              # an installable Android APK
 make apk-check        # checks the tools make apk needs, except the NDK
 ```
 
-`make apk` needs the Android SDK in `ANDROID_HOME`, with build-tools and
-an NDK; a JDK 11 or newer, because build-tools' `d8` is Java 11 bytecode
-(CI uses 17); and `python3`. `make apk-check` runs the checks
+`make apk` needs the Android SDK in `ANDROID_HOME`, with build-tools, a
+platform (`platforms/android-NN`) and an NDK; a JDK 11 or newer, because
+build-tools' `d8` is Java 11 bytecode (CI uses 17); and `python3`.
+`make apk-check` runs the checks
 `make apk` runs first. They cover all of these except the NDK, which
 gogio reports itself before it compiles anything, and they check the
 `javac` gogio uses (`$JAVA_HOME/bin/javac` when `JAVA_HOME` is set), so
