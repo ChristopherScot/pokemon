@@ -57,8 +57,13 @@ async function myTurnArrives(p){
 }
 
 // One turn, played the way a person would: the first pokemon the board
-// offers as an attacker, the LAST it offers as a target (on a fresh board,
-// not the one it pre-selects), and the attacker's damaging moves in turn.
+// offers as an attacker, and the attacker's damaging moves in turn. The
+// target is the LAST one offered on turn 1, choosing over the one the board
+// pre-selects, and the FIRST one after that, so each side's lead falls early
+// and the game plays on with a fainted lead: the state in which a board that
+// sends a fainted target has every turn refused. Offered no target at all, a
+// player still presses attack, at whatever the button names: that is a FAIL,
+// and playing on shows what it costs.
 // Damaging moves always hit and deal at least 1 unless the target is
 // immune, and cycling means an immunity costs a turn rather than stalling
 // the game.
@@ -72,10 +77,8 @@ async function playTurn(p,who,n){
   const preset=await p.locator('input[name="target"][checked]').evaluateAll(
     (els)=>els.map((e)=>Number(e.value)))
   if(!attackers.length) fail('no attacker is offered')
-  if(!targets.length) fail('no target is offered')
-  const a=attackers[0], t=targets[targets.length-1]
+  const a=attackers[0]
   const aName=(await p.locator('#mon-me-'+a+' .name').textContent()).trim()
-  const tName=(await p.locator('#mon-them-'+t+' .name').textContent()).trim()
 
   say('choosing '+aName+' to attack')
   let redo=await choose(p,aName+' as the attacker',()=>p.click('#mon-me-'+a),
@@ -87,9 +90,20 @@ async function playTurn(p,who,n){
   const m=damaging[(used[who]=(used[who]??-1)+1)%damaging.length]
   const mName=(await p.locator('#move-'+m).textContent()).trim().split(/\s+/)[0]
 
-  say('choosing '+tName+' as the target'+(preset[0]!==t?', over the pre-selected one':''))
-  redo+=await choose(p,mName+' and '+tName+' as the target',
-    async()=>{ await p.click('#move-'+m); await p.click('#mon-them-'+t) },
+  let t
+  if(targets.length) t=n===1?targets[targets.length-1]:targets[0]
+  else {
+    ok(false,'turn '+n+' ('+who+'): the board offers a target')
+    const named=(await p.locator('#go').textContent()).trim().replace(/^attack /,'')
+    t=(await p.locator('[id^="mon-them-"] .name').allTextContents()).map((x)=>x.trim()).indexOf(named)
+    if(t<0) fail('the attack button names no pokemon on the board: '+JSON.stringify(named))
+  }
+  const tName=(await p.locator('#mon-them-'+t+' .name').textContent()).trim()
+  const overPreset=targets.length>0 && preset[0]!==t
+  const aim=targets.length?' and '+tName+' as the target':''
+  say('choosing '+mName+aim+(overPreset?', over the pre-selected target':''))
+  redo+=await choose(p,mName+aim,
+    async()=>{ await p.click('#move-'+m); if(targets.length) await p.click('#mon-them-'+t) },
     ([m,x,y])=>document.querySelector('#move-'+m)?.classList.contains('sel')
       && document.querySelector('#go')?.textContent==='attack '+x
       && document.querySelector('#pick-who')?.textContent===y, [m,tName,aName])
@@ -115,7 +129,7 @@ async function playTurn(p,who,n){
     fail('the attack did not land on '+tName+': the newest hit is on '+(hit?.slot??'nobody'))
   console.log('  turn '+n+' ('+who+'): '+aName+' -> '+tName+' with '+mName
     +(redo?' ('+redo+' click'+(redo>1?'s':'')+' undone by a stale poll)':''))
-  return { overPreset: preset[0]!==t, won: /you win/.test(now), banner: now }
+  return { overPreset, won: /you win/.test(now), banner: now }
 }
 
 ;(async()=>{
@@ -190,10 +204,12 @@ ok(await h.locator('.mon').count()===6, 'the board is intact')
 
 step('6. play on until someone wins')
 // A guard against a game that has stopped making progress, not a game
-// length. Damage varies only by its roll. For these six pokemon, the API's
-// damage formula and pokedex.json give 28 turns when every roll is the
-// lowest, and at most 144 in any order of attackers and targets. Those
-// figures move if either file changes; a cap left too low fails loudly below.
+// length. Damage varies only by its roll. Simulating these six pokemon and
+// this targeting with services/pokedex's damage() and pokedex.json as of this
+// commit gives 27 turns when every roll is the lowest (21 at the highest, and
+// none longer than 27 in 200,000 random games), and at most 144 in any order
+// of attackers and targets. Those figures move if either file changes; a cap
+// left too low fails loudly below.
 const CAP=150
 const players={host:[h,'guest'],guest:[g,'host']}
 let who='guest', n=2

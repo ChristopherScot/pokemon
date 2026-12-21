@@ -92,7 +92,9 @@ browser. The host picks a team and registers when asked; the guest
 registers in the lobby and joins from it. The host takes the first turn,
 choosing a target other than the one the board pre-selects, wanders back
 to the pokedex and returns to the battle, and then the two play on until
-one of them wins.
+one of them wins. After the first turn each side aims at the first target
+offered, so each lead falls early and most of the game is played with a
+fainted lead.
 
 Each turn is taken the way a player takes it: click an attacker, a move
 and a target, wait until the server's own markup shows them chosen, then
