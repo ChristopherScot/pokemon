@@ -29,6 +29,14 @@ endif
 
 # --wait returns once the healthcheck passes, so the first test does not
 # race the database's startup.
+#
+# Every checkout on this machine shares the one container: compose names
+# the project after the directory, `pokedex`, and the host port is fixed.
+# An `up` from a checkout whose compose.yaml differs recreates it under
+# any test run in progress, and the root Makefile's `make clean` removes
+# it. A different COMPOSE_PROJECT_NAME alone does not help, because the
+# port is taken; to run tests in parallel, point POKEDEX_TEST_DSN at a
+# postgres of your own.
 .PHONY: test-db
 test-db:
 	@command -v docker >/dev/null || { \

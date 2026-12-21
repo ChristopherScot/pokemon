@@ -1,6 +1,8 @@
-# The test database, and the only definition of it: `make test` uses it
-# here and in CI. How is in Makefile.local; why CI fails rather than
-# skips without it is in TestMain (migrate_test.go).
+# This service's postgres, for its tests and for local development, and
+# the only definition of it. `make test` starts it, here and in CI: how
+# is in Makefile.local, and why CI fails rather than skips without it is
+# in TestMain (migrate_test.go). The root Makefile's `make db`, `make
+# seed` and `make run` start it too.
 #
 # Postgres is not an optional extra for this service: battle state
 # round-trips through it as JSON, and a whole class of bug - a field the
@@ -9,8 +11,9 @@ services:
   postgres:
     image: postgres:16-alpine
     # The port, password and database name below are repeated in
-    # Makefile.local (COMPOSE_DSN) and the root Makefile (PGPORT,
-    # DATABASE_URL). Change one, change all three.
+    # Makefile.local (COMPOSE_DSN), the root Makefile (PGPORT,
+    # DATABASE_URL) and the commands in both READMEs. Change one, change
+    # them all: `git grep -n -e 15432 -e 'postgres:test@'` finds them.
     environment:
       POSTGRES_PASSWORD: test
       POSTGRES_DB: pokedex
