@@ -9,6 +9,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 	"github.com/christopherscot/pokemon/services/pokedex/battleclient"
@@ -126,12 +127,19 @@ func (m model) fetch() tea.Msg {
 	return loadedMsg(dex)
 }
 
+// Update handles msg, then fits the list to its screen. How many rows
+// the list gets depends on the lines its screen draws around it, which
+// differ between screens, so it is fitted after every message rather
+// than at each place the screen or the terminal size changes.
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.update(msg)
+	return next.(model).fitList(), cmd
+}
+
+func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		lh, lv := listStyle.GetFrameSize()
-		m.list.SetSize(listWidth-lh, msg.Height-lv)
 		return m, nil
 
 	case tea.BackgroundColorMsg:
@@ -302,15 +310,54 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 }
 
+// statusRows is the bottom row View keeps for the status line, whether
+// or not there is a status, so a screen does not change size when one
+// appears.
+const statusRows = 1
+
+// contentHeight is how many rows a screen may draw in. Zero means the
+// terminal has not reported its size yet, and a screen draws all of
+// itself.
+func (m model) contentHeight() int {
+	if m.height == 0 {
+		return 0
+	}
+	return max(m.height-statusRows, 1)
+}
+
+// fitList sizes the list to the rows its screen leaves it.
+func (m model) fitList() model {
+	room := m.contentHeight()
+	if room == 0 || !m.screenUsesList() {
+		return m
+	}
+	above, below := m.listChrome()
+	lh, lv := listStyle.GetFrameSize()
+	w, h := listWidth-lh, max(room-lineCount(above)-lineCount(below)-lv, 0)
+	if m.list.Width() != w || m.list.Height() != h {
+		m.list.SetSize(w, h)
+	}
+	return m
+}
+
+// lineCount is how many rows s takes on screen; an empty string takes
+// none.
+func lineCount(s string) int {
+	if s == "" {
+		return 0
+	}
+	return lipgloss.Height(s)
+}
+
 func (m model) View() tea.View {
 	var content string
 	switch m.screen {
 	case screenLobby:
-		content = m.lobbyView()
+		content = m.lobbyView(m.contentHeight())
 	case screenTeam:
 		content = m.teamView()
 	case screenBattle:
-		content = m.battle.view(m.width, m.height)
+		content = m.battle.view(m.width, m.contentHeight())
 	default:
 		content = m.browseView()
 	}
