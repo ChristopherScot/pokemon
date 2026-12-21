@@ -6,6 +6,7 @@ import { app } from './server.ts'
 import { board, battlePage } from './battle.ts'
 import { downloadsFooter, pickLinks } from './downloads.ts'
 import { lobbyPage, waitingList } from './lobby.ts'
+import { turnRadios } from './testing.ts'
 import { card, filters, grid, page, readyAction, teamSlots, url, type Ctx } from './pokedex.ts'
 
 const move = (name: string, type: string, power: number) => ({
@@ -89,11 +90,10 @@ const battle = (over: Record<string, unknown> = {}) => ({
 const leadsFainted = () => JSON.parse(readFileSync(
   new URL('./testdata/leads-fainted.json', import.meta.url), 'utf8')) as Parameters<typeof board>[0]['b']
 
-const radios = (html: string, name: string) =>
-  [...html.matchAll(new RegExp(`<input type="radio" name="${name}" value="(\\d+)"[^>]*>`, 'g'))]
-    .map((m) => ({ value: Number(m[1]), checked: /\schecked\b/.test(m[0]) }))
+const offered = (html: string, name: string) =>
+  turnRadios(html).filter((r) => r.name === name).map((r) => r.value)
 const checked = (html: string, name: string) =>
-  radios(html, name).filter((r) => r.checked).map((r) => r.value)
+  turnRadios(html).filter((r) => r.name === name && r.checked).map((r) => r.value)
 
 const ZERO = { attacker: 0, move: 0, target: 0 }
 
@@ -136,14 +136,15 @@ test('a disabled move is never the one pre-selected', () => {
 
 test('every pokemon the server says can be targeted is offered as a target', () => {
   const html = board({ b: leadsFainted(), me: 'ash', sel: ZERO, rejected: '' })
-  assert.deepEqual(radios(html, 'target').map((r) => r.value), [1, 2])
+  assert.deepEqual(offered(html, 'target'), [1, 2])
 })
 
 test('targets come from the server\'s verdict, not from fainted', () => {
   const b = battle()
   b.sides[1].team[0].canBeTargeted = false
   const html = board({ b, me: 'ash', sel: ZERO, rejected: '' })
-  assert.deepEqual(radios(html, 'target'), [])
+  assert.deepEqual(offered(html, 'attacker'), [0], 'the board offers choices at all')
+  assert.doesNotMatch(html, /name="target"/)
 })
 
 // The board offers only what the server's verdicts allow, so a battle with

@@ -9,6 +9,7 @@ import { createClient, noRetry, type Battle } from '@christopherscot/pokedex-cli
 import { app } from './server.ts'
 import { type Turn } from './battle.ts'
 import { readTeam, readTrainer, readTurn, register } from './routes.ts'
+import { turnRadios } from './testing.ts'
 
 after(() => app.close())
 
@@ -77,9 +78,7 @@ test('submitting the board as rendered sends a turn the API accepts', async () =
   const cookie = 'trainer=' + encodeURIComponent(JSON.stringify({ name: 'ash', token: 't' }))
   const page = await web.inject({ method: 'GET', url: `/battle/${b.id}/board`, headers: { cookie } })
   const form = new URLSearchParams()
-  for (const m of page.body.matchAll(/<input type="radio" name="(\w+)" value="(\d+)"[^>]*>/g)) {
-    if (/\schecked\b/.test(m[0])) form.append(m[1], m[2])
-  }
+  for (const r of turnRadios(page.body)) if (r.checked) form.append(r.name, String(r.value))
   await web.inject({
     method: 'POST', url: `/battle/${b.id}/turn`, payload: form.toString(),
     headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
