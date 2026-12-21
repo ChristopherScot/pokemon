@@ -1,13 +1,12 @@
 // Package battleclient holds trainer identity, typed API calls, and the
 // turn-legality check shared by every Go client (CLI, TUI, Gio app).
 //
-// The API calls turn each error response the spec declares into an
-// error a player can read: a 401 wraps ErrStaleIdentity, and every other
-// declared error carries the server's message. A request the generated
-// client refuses to send, a transport failure, or a status the spec
-// leaves to `default` comes back as the generated client's own error.
-// declared_errors_test.go checks every declared status against
-// openapi.yml; a method that wraps a new operation needs an entry there.
+// The API calls turn each error response the API spec (openapi.yml)
+// declares into an error a player can read: a 401 wraps
+// ErrStaleIdentity, and every other declared error carries the server's
+// message. A request the generated client refuses to send, a transport
+// failure, or a status the spec leaves to `default` comes back as the
+// generated client's own error.
 package battleclient
 
 import (
@@ -21,6 +20,10 @@ import (
 
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
+
+// declared_errors_test.go holds the calls below to the error contract in
+// the package comment, for every status openapi.yml declares. A method
+// that wraps a new operation needs an entry in its calls table.
 
 const DefaultAPI = "https://pokemon.home.chrisscotmartin.com/api"
 
