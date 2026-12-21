@@ -212,11 +212,12 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.battle.err = nil
 		m.battle.misses = 0
-		if !msg.polled {
-			// The turn went through, so an earlier refusal is out of date.
+		start := msg.battle.Version > m.battle.seen
+		if start {
+			// The battle has moved on, so a message about an earlier
+			// state of it, such as a refused turn, no longer applies.
 			m.status = ""
 		}
-		start := msg.battle.Version > m.battle.seen
 		m.battle.applyBattle(msg.battle)
 
 		// Re-arm only for a poll. An attack's reply is a battleMsg too,
