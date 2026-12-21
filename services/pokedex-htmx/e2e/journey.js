@@ -136,12 +136,14 @@ async function playTurn(p,who,n){
   }
   // The newest damage float marks whoever this turn's attack hit. Its id
   // comes from the log entry's target field, not the wording of the log line,
-  // and an immune target gets one too ("no effect").
-  const hit=[...body.matchAll(/id="f-(\d+)-(me|them)-(\d+)"/g)]
-    .map((x)=>({at:Number(x[1]),slot:x[2]+'-'+x[3]})).sort((x,y)=>y.at-x.at)[0]
+  // and an immune target gets one too ("no effect"). floatsFor places a float
+  // on every side with a pokemon of the target's name, so this relies on the
+  // two teams sharing no species.
+  const hit=[...body.matchAll(/id="f-(\d+)-(me|them)-(\d+)">([^<]*)</g)]
+    .map((x)=>({at:Number(x[1]),slot:x[2]+'-'+x[3],text:x[4]})).sort((x,y)=>y.at-x.at)[0]
   if(hit?.slot!=='them-'+t)
     fail('the attack did not land on '+tName+': the newest hit is on '+(hit?.slot??'nobody'))
-  console.log('  turn '+n+' ('+who+'): '+aName+' -> '+tName+' with '+mName
+  console.log('  turn '+n+' ('+who+'): '+aName+' -> '+tName+' with '+mName+': '+hit.text
     +(redo?' ('+redo+' click'+(redo>1?'s':'')+' repeated)':''))
   return { overPreset, won: /you win/.test(now), banner: now }
 }

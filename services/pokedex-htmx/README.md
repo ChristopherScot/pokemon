@@ -125,7 +125,7 @@ B=http://127.0.0.1:3001 node e2e/journey.js
 
 It prints PASS or FAIL for each check and carries on past a FAIL.
 During the game it prints one line per turn: who attacked whom with
-which move, and how many clicks it had to repeat because the board did not
+which move for how much damage, and how many clicks it had to repeat because the board did not
 show them within 3s (usually a stale poll undoing them).
 Anything that stops it early, such as a turn that cannot be played or a
 page that never reaches the state a step waits for, prints `FAILED at`
