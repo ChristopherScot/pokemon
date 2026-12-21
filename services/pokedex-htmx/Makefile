@@ -74,9 +74,15 @@ run: deps
 
 # What the image runs, from an empty directory - the image copies only
 # dist/server.js, so a file read at runtime resolves here and 500s.
+#
+# The directory is removed when the server exits or is stopped. bash
+# runs an EXIT trap when it exits, but not when a signal kills it, so
+# the second trap turns Ctrl-C, SIGTERM and a closed terminal into an
+# exit.
 .PHONY: run-dist
 run-dist: build
-	@tmp=$$(mktemp -d) && cp dist/server.js "$$tmp/" && cd "$$tmp" && PORT=$(PORT) node server.js
+	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && trap exit INT TERM HUP && \
+	cp dist/server.js "$$tmp/" && cd "$$tmp" && PORT=$(PORT) node server.js
 
 .PHONY: regen
 regen:
