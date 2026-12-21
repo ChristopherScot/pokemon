@@ -1,10 +1,11 @@
 # pokedex-cli
 #
-# Copied from homelabctl's go-cli template and kept by hand: homelabctl does
-# not manage this service (it has no config.yaml), so nothing regenerates
-# this file and a fix to the template does not reach it. The API client
-# it uses is generated in ../pokedex; regenerate it with `make regen`
-# from the repository root.
+# Copied from homelabctl's go-cli template and kept by hand since. A fix
+# to the template reaches it only if someone copies the fix across:
+# `homelabctl init --overwrite Makefile` would replace the whole file
+# with the template's and lose what differs here. The API client it
+# uses is generated in ../pokedex; regenerate it with `make regen` from
+# the repository root.
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help

@@ -180,9 +180,9 @@ build: $(addprefix build-,$(SERVICES))
 	@echo "built: $(SERVICES)"
 
 # Delegates. Each service has its own Makefile, so the commands live
-# with the service rather than being restated here per toolchain.
-# homelabctl generates the managed services' Makefiles; the CLI, TUI
-# and mobile client keep theirs by hand.
+# with the service rather than being restated here per toolchain. Each
+# began as a homelabctl template; nothing regenerates them, so a fix to
+# a template reaches a service only when someone carries it across.
 build-%:
 	@echo "==> build $*"
 	@$(MAKE) -C services/$* build
