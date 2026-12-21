@@ -187,8 +187,8 @@ jobs:
 
       # The IMAGE, not the working tree.
       #
-      # The bundle smoke test above runs `npm run start:dist` in the repo,
-      # where dist/assets exists because the build step just made it. The
+      # The bundle smoke test above runs `make run-dist`, which copies what
+      # the Makefile lists rather than what the Dockerfile COPYs. The
       # image only has what its Dockerfile COPYs, and a missing COPY is
       # invisible to a test that never starts a container: that is how
       # cd9a3d2 shipped an image which crashlooped 1805 times, and how a
