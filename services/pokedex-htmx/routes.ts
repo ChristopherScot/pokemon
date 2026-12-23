@@ -376,7 +376,8 @@ export function register(app: FastifyInstance, client: PokedexClient) {
       }
     } catch (err) {
       request.log.error({ err }, 'pokedex unreachable')
-      why = 'the server is unreachable'
+      // Refused, or no answer within the deadline: the attack may have gone.
+      why = 'your attack was not confirmed — the server is not answering'
     }
     return reply.type('text/html').send(
       await boardFor(request, request.params.id, me.name, sel, why, by))
@@ -402,7 +403,7 @@ export function register(app: FastifyInstance, client: PokedexClient) {
     } catch (err) {
       request.log.error({ err }, 'pokedex unreachable')
     }
-    return retryingBoard({ id, message: 'the server is not answering — retrying', sel })
+    return retryingBoard({ id, message: 'the server is not answering — retrying', sel, rejected })
   }
 }
 

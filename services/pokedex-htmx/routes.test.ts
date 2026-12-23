@@ -135,6 +135,15 @@ test('a board the API cannot be reached for keeps the trainer\'s choice', async 
   }
 })
 
+// The turn's own answer may be lost with the API, so the board that answers
+// it says the attack was not confirmed rather than only that it is retrying.
+test('a turn the API cannot be reached for is answered with why', async () => {
+  const rejection = /<div class="weak">/
+  assert.match(await servedWhile(unreachable, 'POST', '/battle/b1/turn'), rejection)
+  assert.doesNotMatch(await servedWhile(unreachable, 'GET', '/battle/b1/board'), rejection,
+    'a poll has no turn to explain')
+})
+
 test('a board the API answers with an error for keeps polling', async () => {
   for (const status of [500, 502, 503, 429]) {
     assert.match(await servedWhile(answering(status), 'GET', '/battle/b1/board'), /id="poll"/, `HTTP ${status}`)

@@ -302,7 +302,7 @@ test('every board has the same status line, so a screen reader is told of each c
   const boards = {
     "a player's": board({ b: battle(), me: 'ash', sel: ZERO, rejected: '' }),
     "an onlooker's": board({ b: battle(), me: '', sel: ZERO, rejected: '' }),
-    'a retrying': retryingBoard({ id: 'b1', message: 'retrying', sel: ZERO }),
+    'a retrying': retryingBoard({ id: 'b1', message: 'retrying', sel: ZERO, rejected: '' }),
     'a gone': goneBoard('gone'),
   }
   for (const [which, html] of Object.entries(boards)) {

@@ -173,13 +173,16 @@ function banner(b: Battle, me: string, myTurn: boolean): string {
   return statusLine(cls, text)
 }
 
+// Why the trainer's last turn did not go, at the foot of the log.
+const rejection = (rejected: string): string =>
+  rejected ? `<div class="weak">${esc(rejected)}</div>` : ''
+
 function log(b: Battle, rejected: string): string {
   const lines = b.log.slice(-8).map((e) => {
     const band = effectBand(e.effectiveness)
     return `<div${band === 'normal' ? '' : ` class="${band}"`}>${esc(e.text)}</div>`
   }).join('')
-  return `<div class="log" id="log">${lines}` +
-    `${rejected ? `<div class="weak">${esc(rejected)}</div>` : ''}</div>`
+  return `<div class="log" id="log">${lines}${rejection(rejected)}</div>`
 }
 
 // `choosing` is the turn field this side fills and which of its pokemon the
@@ -411,11 +414,13 @@ export function battlePage(
 // The board while the server cannot get the battle from the API. It keeps
 // polling, so it comes back by itself once the API answers again. It shows
 // no sides, so no radios hold the trainer's choice: it carries the choice
-// for the turn form instead, and the poll sends it back.
+// for the turn form instead, and the poll sends it back. Answering a turn,
+// it also says why the turn did not go.
 export const retryingBoard = (
-  { id, message, sel }: { id: string; message: string; sel: Turn },
+  { id, message, sel, rejected }: { id: string; message: string; sel: Turn; rejected: string },
 ): string =>
-  liveBoard(id, statusLine('theirs', message) + keptChoice(sel))
+  liveBoard(id, statusLine('theirs', message) + keptChoice(sel) +
+    (rejected ? `<div class="log" id="log">${rejection(rejected)}</div>` : ''))
 
 const keptChoice = (sel: Turn): string =>
   Object.entries(sel).map(([field, at]) =>
