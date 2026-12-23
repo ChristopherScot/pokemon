@@ -132,3 +132,17 @@ func TestBackUndoesASelectionFirst(t *testing.T) {
 		t.Error("back left the battle instead of undoing the selection")
 	}
 }
+
+// handleBack is safe to call on any screen, not only from claimBack: where
+// back is Android's it leaves the screen alone, so no caller can skip
+// registration by sending the register screen to the Pokedex.
+func TestHandleBackLeavesAScreenWhereBackIsAndroids(t *testing.T) {
+	for _, on := range []screen{screenBrowse, screenRegister} {
+		a := newUI(nil)
+		a.screen = on
+		a.handleBack()
+		if a.screen != on {
+			t.Errorf("handleBack on %v went to %v, want it left alone", on, a.screen)
+		}
+	}
+}
