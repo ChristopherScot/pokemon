@@ -253,7 +253,7 @@ test('an onlooker\'s board repeats no id, so morph can match every element', () 
   assert.deepEqual(ids.filter((x, i) => ids.indexOf(x) !== i), [])
 })
 
-test('an onlooker sees a hit only on the pokemon that took it', () => {
+test('an onlooker sees a hit on the side that took it, not in the same slot opposite', () => {
   const [ash, misty] = watched().split('<div class="side">').slice(1)
   assert.match(misty, /class="float/, 'the float is on staryu')
   assert.doesNotMatch(ash, /class="float/, 'and not on the pokemon opposite it')
