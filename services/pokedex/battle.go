@@ -229,6 +229,9 @@ type store interface {
 	registerTrainer(ctx context.Context, name string) (string, error)
 	openBattlesFor(ctx context.Context, token string) (int, error)
 
+	// Postgres may retry fn. Wait for update to succeed before causing
+	// external effects. Validate before mutating the battle because the
+	// in-memory store cannot roll back changes if fn returns an error.
 	update(ctx context.Context, id string, fn func(*battle) error) error
 }
 
