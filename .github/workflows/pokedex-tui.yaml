@@ -1,21 +1,10 @@
-# Cross-compiles and publishes release assets, named to match what the
-# generated `update` command looks for. Triggered by a VERSION change so a
-# release is deliberate - but tests run on every push and PR, or a CLI repo
-# would only ever be tested at release time.
 name: pokedex-tui
 
 on:
   push:
     branches: [main]
-    # The same list for push and pull_request: a change to a path that
-    # only push lists first runs after it merges. That includes this
-    # file, so an edit to the workflow runs on its own PR.
-    #
-    # services/pokedex is a sibling this builds against: go.mod replaces
-    # it with ../pokedex, so a change there can break this build, and no
-    # other workflow builds this service against it. Why the whole
-    # directory: services/pokedex/README.md, "The consumer's CI has to
-    # watch this directory".
+    # go.mod replaces the API module with ../pokedex, including packages
+    # outside api/.
     paths: ['services/pokedex-tui/**', 'services/pokedex/**',
             '.github/workflows/pokedex-tui.yaml']
   pull_request:
@@ -28,9 +17,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    # Everything below runs in the service directory: in a monorepo the
-    # CLI's go.mod is not at the repo root, and `go test ./...` from the
-    # root either finds nothing or tests a sibling service.
     defaults:
       run:
         working-directory: services/pokedex-tui
@@ -42,15 +28,10 @@ jobs:
           cache: true
           cache-dependency-path: services/pokedex-tui/go.sum
 
-      # make test, not the commands themselves: the Makefile says it
-      # runs "what CI runs", and that is only true if this IS it. Two
-      # copies of the same command drift, and the one that drifts is
-      # whichever nobody is looking at.
       - name: Test
         run: make test
 
   release:
-    # Only when VERSION changed, and only from main.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: test
     runs-on: ubuntu-latest
@@ -61,11 +42,7 @@ jobs:
         with:
           fetch-depth: 2
 
-      # grep -qx against the full path. A bare `VERSION` never matches
-      # in a monorepo, where the file is services/<name>/VERSION - so the
-      # gate stayed closed forever and no release could be cut, silently,
-      # because a gate that does not open looks the same as a commit that
-      # did not bump the version.
+      # git diff prints paths relative to the repository root.
       - name: Release only on a VERSION change
         id: gate
         run: |
@@ -87,10 +64,8 @@ jobs:
         id: v
         run: echo "version=$(head -n1 services/pokedex-tui/VERSION)" >> $GITHUB_OUTPUT
 
-      # Asset names must match what `pokedex-tui update` looks for:
-      # pokedex-tui_<goos>_<goarch>.tar.gz containing the bare binary.
-      # Version is injected here; without it a released binary reports
-      # "dev" and refuses to update itself.
+      # The updater expects the binary at the archive root. A build without
+      # main.Version skips updates.
       - name: Cross-compile
         if: steps.gate.outputs.go == 'true'
         working-directory: services/pokedex-tui
@@ -108,13 +83,8 @@ jobs:
       - uses: softprops/action-gh-release@v2
         if: steps.gate.outputs.go == 'true'
         with:
-          # Prefixed, because releases are per REPOSITORY and this
-          # monorepo's services each cut their own. Sharing one
-          # namespace made `latest` mean "whichever service released
-          # last" - so `update` offered a sibling's artifact - and two
-          # services reaching the same number attached their assets to
-          # ONE release, where the second checksums.txt overwrote the
-          # first. v0.1.0 already lost the TUI's that way.
+          # Keep the service prefix. Two releases with the same tag share one
+          # checksums.txt.
           tag_name: pokedex-tui/${{ steps.v.outputs.version }}
           files: |
             services/pokedex-tui/pokedex-tui_*.tar.gz

@@ -1,6 +1,3 @@
-# Builds and pushes the image. argocd-image-updater tracks the digest in
-# the cluster, so this workflow needs no homelab credential - GITHUB_TOKEN
-# is issued per job, with only the permissions each job below grants.
 name: build pokedex
 
 on:
@@ -11,8 +8,7 @@ on:
     paths: ['services/pokedex/**', '.github/workflows/pokedex.yaml']
   workflow_dispatch:
 
-# Two pushes in quick succession otherwise race to publish :latest, and
-# whichever loses is the digest image-updater may pick up.
+# Cancel older builds on the same ref so they don't race to push :latest.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -29,62 +25,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # go-version-file and cache-dependency-path are ACTION INPUTS, not
-      # shell commands, so defaults.run.working-directory does not apply
-      # to them - they resolve from the repository root. In a monorepo a
-      # bare `go.mod` is a path to nothing, and setup-go fails with "the
-      # specified go version file at: go.mod does not exist" before a
-      # single test has run.
       - uses: actions/setup-go@v5
         with:
           go-version-file: services/pokedex/go.mod
           cache: true
           cache-dependency-path: services/pokedex/go.sum
 
-      # make test, not the commands themselves: the Makefile says it
-      # runs "what CI runs", and that is only true if this IS it. Two
-      # copies of the same command drift, and the one that drifts is
-      # whichever nobody is looking at.
       - name: Test
         run: make test
 
-      # CGO_ENABLED=0: a cgo binary links against glibc and will not run on
-      # alpine, and that only shows up at container start.
-      #
-      # -X main.version stamps the commit into the binary, so every log
-      # line says which build produced it. Without it main.version stays
-      # "dev" and the field is worse than absent.
+      # The distroless static image has no C runtime.
       - name: Build
         run: |
           CGO_ENABLED=0 go build \
             -ldflags "-X main.version=$GITHUB_SHA" \
             -o bin/app .
 
-      # One binary for every step below that shells out to it - the
-      # regen, deploy and manifest checks, and the image ref. Downloaded
-      # rather than built so CI does not depend on this repo being able
-      # to compile it.
       - name: Install homelabctl
         run: curl -fsSL https://github.com/ChristopherScot/homelabctl/releases/latest/download/homelabctl_linux_amd64.tar.gz | tar -xz
 
-      # openapi.yml is the source of truth for the API, and migrations/
-      # and queries/ for the database layer, so everything derived from
-      # them - the server interface, both clients, the versions they
-      # report, internal/dbgen - must match what is committed. Otherwise
-      # a spec change merges with stale code and the API quietly diverges
-      # from its documentation, or a query change merges while the
-      # service still runs the old SQL.
-      #
-      # `homelabctl regen` rewrites the files homelabctl owns, then runs
-      # `go generate ./...`, which runs oapi-gen (generate_clients.go) and
-      # sqlc (generate.go). The explicit `go generate` after it repeats
-      # that, cheaply from the build cache. Each is what a developer runs,
-      # so CI cannot check a different thing than they regenerate.
-      #
-      # Both are deterministic - they generate from committed inputs and
-      # do not touch dependencies - so the whole tree can be diffed.
-      # Anything they change here is something an edit should have
-      # regenerated.
       - name: Check generated code is current
         run: |
           ./homelabctl regen
@@ -95,34 +54,16 @@ jobs:
       - name: Check deploy manifests
         run: ./homelabctl check deploy
 
-      # The manifests are derived from config.yaml, so a config change
-      # that nobody re-rendered leaves them describing the old service -
-      # and `check deploy` would not notice, because it validates what
-      # is there rather than comparing it to what the config says.
-      #
-      # render takes no image ref and preflight degrades to a notice
-      # without a cluster, so this is deterministic here: the same
-      # config always produces the same files.
+      # check deploy inspects files on disk. A fresh render catches config
+      # changes missing from those files.
       - name: Check manifests match config.yaml
         run: |
           ./homelabctl render
           git diff --exit-code -- deploy/ \
             || { echo "::error::manifests are stale - run 'homelabctl render' and commit"; exit 1; }
 
-      # buildx, because cache-from/cache-to type=gha below need it: the
-      # default docker driver cannot export a cache and fails the build
-      # with "Cache export is not supported for the docker driver".
       - uses: docker/setup-buildx-action@v3
 
-      # ghcr.io specifically: github.actor + GITHUB_TOKEN authenticate
-      # to GitHub's registry and nothing else. Pointing image.repository
-      # at ECR or Docker Hub means replacing this step with that
-      # registry's login action and a stored credential. The image NAME
-      # needs no edit here - it is read from config.yaml below - so this
-      # step is the only thing a registry change touches.
-      #
-      # Note `homelabctl init --overwrite` rewrites this file from the
-      # template, which would discard that edit.
       - uses: docker/login-action@v3
         if: github.event_name != 'pull_request'
         with:
@@ -130,23 +71,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Asked, not remembered.
-      #
-      # This used to be the literal image name, written once by `init`
-      # and never regenerated - while config.yaml, which names the same
-      # image, is regenerated on every `render`. Renaming the image
-      # therefore moved the manifests and left CI pushing the old name,
-      # and nothing reported it: the build was green because it pushed
-      # SOMETHING, render was clean because the manifests matched the
-      # config, and Argo said Synced because it applied what it was
-      # given. The only symptom was ImagePullBackOff - and on a first
-      # deploy there is no previous image to fall back to, so the
-      # service never started at all.
-      #
-      # Reading it here means config.yaml is the only place the image is
-      # named, so the two cannot disagree. `homelabctl image` exits
-      # non-zero if it is unset, which fails the job here rather than
-      # pushing an untagged image.
+      # Publish to the same image repository the renderer puts in the Deployment.
       - id: image
         run: echo "ref=$(./homelabctl image)" >> "$GITHUB_OUTPUT"
 
@@ -154,21 +79,11 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ steps.image.outputs.ref }}
-          # Full SHA: an abbreviated one is not a registry tag and gives
-          # ImagePullBackOff.
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha,format=long
 
-      # Built and loaded locally first, so Trivy can scan the exact image
-      # that will be pushed. Scanning after the push would mean a
-      # vulnerable image is already public by the time the gate fires,
-      # and a registry this service pulls from anonymously gives no way
-      # to unpublish a digest someone already has.
-      #
-      # load: needs a single platform, which is what this builds anyway.
-      # The layers come from the same gha cache as the push below, so
-      # building twice costs one build.
+      # Load the local image so Trivy can scan it before publication.
       - id: build
         uses: docker/build-push-action@v6
         with:
@@ -178,13 +93,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # This service is reachable from the internet, so a known-exploitable
-      # CVE in a base layer is not a backlog item.
-      #
-      # Fails on CRITICAL and HIGH only, and only when a fix exists:
-      # ignore-unfixed keeps the build from going permanently red on a
-      # CVE nobody can act on, which is how a scanner stops being read.
-      # Tighten by removing it once the base image is one we control.
+      # Don't hold releases for findings that have no upstream fix.
       - name: Scan image
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -193,20 +102,12 @@ jobs:
           exit-code: '1'
           severity: CRITICAL,HIGH
           ignore-unfixed: true
-          # Vulnerabilities only. Secret and misconfig scanning on a
-          # built image reports the same findings every run, from files
-          # the Dockerfile copies in, and drowns the CVEs.
           scanners: vuln
         env:
-          # The vulnerability database is pulled from ghcr.io, which
-          # rate-limits anonymous pulls hard enough that the scan fails
-          # intermittently on a shared runner IP. Authenticated, it does
-          # not.
+          # Shared runners can hit GHCR's anonymous pull limit.
           TRIVY_USERNAME: ${{ github.actor }}
           TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
 
-      # Only now, and only what the scan passed. Same context and cache,
-      # so this re-tags the layers just built rather than rebuilding.
       - uses: docker/build-push-action@v6
         with:
           context: services/pokedex
@@ -216,19 +117,11 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  # Tagging the repo IS releasing the client: api/ is committed and
-  # self-contained, so a consumer runs `go get <repo>@<tag>`. No registry
-  # and no publish step - the tag is the artifact.
-  #
-  # Keyed on the spec's info.version so one version covers the API and its
-  # clients, and so a release is deliberate rather than every push.
   tag:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
-      # No id-token: publishing is publish.yaml's, and this job only
-      # pushes a tag.
       contents: write
     steps:
       - uses: actions/checkout@v4
@@ -237,6 +130,7 @@ jobs:
 
       - name: Tag when the spec version changed
         run: |
+          # The pattern expects two spaces before version: and an unquoted value.
           spec=services/pokedex/openapi.yml
           version=$(grep -m1 '^  version:' "$spec" | awk '{print $2}')
           if [ -z "$version" ]; then
@@ -244,25 +138,8 @@ jobs:
             exit 1
           fi
 
-          # Tag whenever the CURRENT version has no tag, rather than when
-          # THIS push changed it.
-          #
-          # The diff-based form of this check skips a release permanently
-          # whenever a build fails. needs.build gates this job, so the
-          # commit that bumped the version never reaches here, and every
-          # later push reports "unchanged". A spec ran three versions
-          # ahead of its published client that way, with no failure to
-          # point at - consumers just kept resolving the old package.
-          #
-          # Asking "is the current version released" makes the job
-          # idempotent: a green build after a red one recovers the
-          # release on its own, and a push that changes nothing is a
-          # no-op because the tag is already there.
-          # Against the REMOTE, not the local clone. actions/checkout
-          # does not fetch tags, so `git rev-parse` here knows about
-          # none of them and happily re-tags a version that is already
-          # released - the push then fails with "already exists" and
-          # turns a clean no-op into a red build.
+          # Check remote tags so a later build can retry a release missed when
+          # the version bump failed CI.
           if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null 2>&1; then
             echo "v$version already tagged; nothing to do"
             exit 0
@@ -270,14 +147,9 @@ jobs:
 
           git tag "v$version"
           git push origin "v$version"
-          echo "tagged v$version - consumers can now: go get $GITHUB_REPOSITORY@v$version"
+          echo "tagged v$version"
           echo "publish=true" >> $GITHUB_OUTPUT
         id: spec
 
-      # Publishing the TypeScript client is publish.yaml's job.
-      #
-      # npm trusted publishing is configured per package and the workflow
-      # FILENAME is one of the fields fixed at setup. Publishing from
-      # here would mean a configuration naming a different workflow for
-      # every package; one publish.yaml at the repo root means the same
-      # three values every time. The tag pushed above is its trigger.
+      # The push uses GITHUB_TOKEN. Run publish.yaml manually on this
+      # tag to publish the npm client from the same commit.
