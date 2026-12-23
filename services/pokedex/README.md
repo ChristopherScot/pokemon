@@ -198,18 +198,15 @@ Nothing is published in that loop, and CI does not publish the clients
 either: releasing them is a step by hand — see
 [Releasing the clients](#releasing-the-clients).
 
-### One thing that makes the web side work
+### The consumer builds the client
 
-`file:` symlinks the client into `node_modules`, and that has a
-consequence worth knowing before you touch either file:
-
-- **The consumer builds the client.** It ships TypeScript and compiles
-  to `dist/`, which npm resolves `main` into - but npm does not run a
-  `file:` dependency's own lifecycle scripts, so nothing builds it
-  unless the consumer does. That is the `client` target in each
-  Makefile and the matching step in each Dockerfile. Without it `tsc`
-  reports the package as missing entirely, which sends you looking in
-  the wrong place.
+`file:` symlinks the client into `node_modules`. The client ships
+TypeScript and compiles to `dist/`, which npm resolves `main` into - but
+npm does not run a `file:` dependency's own lifecycle scripts, so
+nothing builds it unless the consumer does. That is the `client` target
+in each Makefile and the matching step in each Dockerfile. Without it
+`tsc` reports the package as missing entirely, which sends you looking
+in the wrong place.
 
 ### Where the transport tests live
 
