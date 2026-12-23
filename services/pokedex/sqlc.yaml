@@ -8,8 +8,9 @@ version: "2"
 sql:
   - engine: postgresql
     # The migrations ARE the schema. Pointing sqlc at them rather than a
-    # separate schema.sql means the types it generates cannot drift from
-    # what the database actually has.
+    # separate schema.sql means the types it generates match what the
+    # migrations build - and so what the database has, as long as no
+    # applied migration is edited (README, "The database layer").
     schema: migrations
     queries: queries
     gen:
