@@ -166,16 +166,12 @@ func TestARefusalGoesOnceTheBattleMovesOn(t *testing.T) {
 // the server's reply back to Update, the way the program would.
 func takeRefusedTurn(t *testing.T, m model) model {
 	t.Helper()
-	out, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if cmd == nil {
-		t.Fatalf("enter sent no turn; status %q", out.(model).status)
-	}
+	m, cmd := pressEnter(t, m)
 	reply := cmd()
 	if br, ok := reply.(battleMsg); !ok || br.err == nil {
 		t.Fatalf("the server was meant to refuse the turn, got %#v", reply)
 	}
-	out, _ = out.(model).Update(reply)
-	return out.(model)
+	return deliver(m, reply)
 }
 
 func TestARefusedTurnShowsTheServersReason(t *testing.T) {
