@@ -335,10 +335,11 @@ const poll = (url: string): string =>
 
 const boardUrl = (id: string): string => `/battle/${encodeURIComponent(id)}/board`
 
-// The opening of a board that is still being played or watched: it carries
-// every request that redraws it, the poll among them.
-const liveBoard = (id: string): string =>
-  `<div class="board" id="board" hx-disinherit="*"${redrawOnChoice(boardUrl(id))}>${poll(boardUrl(id))}`
+// A board that is still being played or watched: it carries every request
+// that redraws it, the poll among them.
+const liveBoard = (id: string, inside: string): string =>
+  `<div class="board" id="board" hx-disinherit="*"${redrawOnChoice(boardUrl(id))}>` +
+  `${poll(boardUrl(id))}${inside}</div>`
 
 export function board(
   { b, me, sel, rejected, now }:
@@ -353,25 +354,24 @@ export function board(
   const floats = floatsFor(b, viewer, now)
 
   const won = b.status === 'finished' && b.winner === me
-  const open = b.status !== 'finished'
-    ? liveBoard(b.id)
-    : `<div class="board${won ? ' won' : ''}" id="board">`
+  const around = (inside: string) => b.status !== 'finished'
+    ? liveBoard(b.id, inside)
+    : `<div class="board${won ? ' won' : ''}" id="board">${inside}</div>`
 
-  if (!sides) return open + spectating(b, floats, prefix) + `</div>`
+  if (!sides) return around(spectating(b, floats, prefix))
 
   const { mine, theirs } = sides
   const myTurn = b.status === 'active' && b.turn === me
   const turn = myTurn ? legalTurn(sel, mine, theirs) : sel
 
-  return open +
+  return around(
     banner(b, me, myTurn) +
     sideBlock(theirs.trainer, theirs.team, prefix(b.sides.indexOf(theirs)), floats,
       myTurn ? { as: 'target', at: turn.target } : undefined) +
     sideBlock('you', mine.team, prefix(viewer), floats,
       myTurn ? { as: 'attacker', at: turn.attacker } : undefined) +
     (myTurn ? pick(b, mine, theirs, turn) : '') +
-    log(b, rejected) +
-    `</div>`
+    log(b, rejected))
 }
 
 // The turn form lives in the page, not the polled board fragment. The radios
@@ -407,9 +407,8 @@ export function battlePage(
 // The board while the server cannot get the battle from the API. It keeps
 // polling, so it comes back by itself once the API answers again.
 export const retryingBoard = (id: string, message: string): string =>
-  liveBoard(id) +
-  `<div class="banner theirs" id="banner" role="status" aria-live="polite">${esc(message)}</div>` +
-  `</div>`
+  liveBoard(id,
+    `<div class="banner theirs" id="banner" role="status" aria-live="polite">${esc(message)}</div>`)
 
 // No hx-trigger, so polling stops via absence-of-control, not a client counter.
 export const goneBoard = (message: string): string =>
