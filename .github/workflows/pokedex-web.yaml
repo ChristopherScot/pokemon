@@ -1,14 +1,10 @@
-# Publish the image to GHCR outside pull requests. Argo CD Image
-# Updater tracks :latest and writes its digest to the live Application.
-# This workflow needs no credentials for the homelab repository.
 name: build pokedex-web
 
 on:
   push:
     branches: [main]
-    # Check this consumer whenever its linked TypeScript client or the
-    # OpenAPI spec changes. The API's own tests can't catch type errors
-    # in the front end.
+    # Both front ends compile against the local TypeScript client. An API
+    # build won't catch a broken import here.
     paths: ['services/pokedex-web/**', 'services/pokedex/clients/ts/**',
             'services/pokedex/openapi.yml', '.github/workflows/pokedex-web.yaml']
   pull_request:
@@ -33,8 +29,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # setup-node resolves its lockfile path from the repository root.
-      # defaults.run.working-directory applies to shell steps only.
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -44,20 +38,16 @@ jobs:
       - name: Install
         run: npm ci
 
-      # Use the local test target. It rebuilds the linked client, runs
-      # typecheck when defined and requires the test script.
       - name: Test
         run: make test
 
-      # `make run` starts server.ts directly. The image runs Vite's bundle,
-      # which can fail at startup if Vite drops a dynamic import.
+      # The container runs Vite's bundle. Running server.ts can hide missing
+      # dynamic imports.
       - name: Build the production bundle
         run: npm run build
 
-      # run-dist rebuilds and starts a copy in a temporary directory.
-      # Give the build time to finish, then check that stopping make
-      # also stops the server. This exercises the Makefile's copy list.
-      # The Dockerfile has its own COPY instructions.
+      # run-dist tests the Makefile's copy list in isolation. The Dockerfile
+      # has a separate COPY list.
       - name: Smoke-test the bundle
         run: |
           make run-dist PORT=8099 &
@@ -88,18 +78,14 @@ jobs:
           curl -fsSL https://github.com/ChristopherScot/homelabctl/releases/latest/download/homelabctl_linux_amd64.tar.gz | tar -xz
           ./homelabctl check deploy
 
-      # check deploy validates the files on disk. Render from config.yaml
-      # and compare the result to catch a config edit with stale manifests.
+      # check deploy inspects files on disk. A fresh render catches config
+      # changes missing from those files.
       - name: Check manifests match config.yaml
         run: |
           ./homelabctl render
           git diff --exit-code -- deploy/ \
             || { echo "::error::manifests are stale - run 'homelabctl render' and commit"; exit 1; }
 
-      # Use Buildx for the GitHub Actions layer cache.
-      # GITHUB_TOKEN authenticates this job to GHCR. If you switch
-      # registries, keep the new login and credentials when updating
-      # this workflow from the template.
       - uses: docker/setup-buildx-action@v3
 
       - uses: docker/login-action@v3
@@ -109,10 +95,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Read the same repository as the manifests from config.yaml.
-      # A hard-coded name once left CI publishing the old image after a
-      # rename. Argo CD synced the manifests but pods hit ImagePullBackOff.
-      # The earlier render step rejects a missing image.repository.
+      # Publish to the same image repository the renderer puts in the Deployment.
       - id: image
         run: echo "ref=$(./homelabctl image)" >> "$GITHUB_OUTPUT"
 
@@ -120,33 +103,25 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ steps.image.outputs.ref }}
-          # Publish the full commit hash in the SHA tag. An abbreviated hash
-          # names a different tag.
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha,format=long
 
       - uses: docker/build-push-action@v6
         with:
-          # The `file:` dependency on the API client lives in a sibling
-          # directory. Docker needs the repository root as its context.
+          # The linked API client sits outside the front end's directory.
           context: .
           file: services/pokedex-web/Dockerfile
-          # Set VERSION so the server logs the commit hash.
           build-args: |
             VERSION=${{ github.sha }}
           push: ${{ github.event_name != 'pull_request' }}
-          # Load the image locally for the smoke test, including on pull
-          # requests where this step skips the push.
           load: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # Start the container too. The bundle test missed a Dockerfile
-      # COPY that cd9a3d2 dropped, and the service restarted 1,805 times.
-      # A later template edit dropped the same line again.
+      # Only the container test catches a missing Dockerfile COPY.
       - name: Smoke-test the image
         run: |
           ref=$(echo "${{ steps.meta.outputs.tags }}" | head -n1)

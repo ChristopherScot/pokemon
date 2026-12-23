@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
-"""Check the APK's ZIP layout before installation.
+"""Check APK layout and look for a v1 RSA signature file.
 
-Android can map a native library directly from the APK when the entry
-is uncompressed and page-aligned. Require 16 KiB alignment for devices
-with 16 KiB pages. A failed install may only say "App not installed".
-
-Also look for the manifest, classes.dex and a v1 RSA signature file.
-Use apksigner verify to check the signature itself.
+Android maps native libraries from the APK. Keep them uncompressed
+and aligned to 16 KiB for devices with 16 KiB pages. Use apksigner
+verify to validate the signature.
 """
 import struct
 import sys
@@ -16,7 +13,7 @@ PAGE = 16 * 1024
 
 
 def data_offset(path, info):
-    """Return the byte offset of the entry's data after its local ZIP header."""
+    # The local header can have a different extra field than the central directory.
     with open(path, "rb") as f:
         f.seek(info.header_offset + 26)
         name_len, extra_len = struct.unpack("<HH", f.read(4))

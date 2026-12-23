@@ -1,7 +1,5 @@
 node_modules/
 
-# make regen can download homelabctl here.
 .bin/
 
-# Both front ends and the shared TypeScript client build into dist/.
 dist/

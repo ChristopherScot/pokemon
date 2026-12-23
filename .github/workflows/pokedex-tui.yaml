@@ -1,14 +1,10 @@
-# Test pokedex-tui on matching pushes and pull requests. A VERSION
-# change in the tip commit on main also publishes macOS and Linux
-# archives for the built-in update command.
 name: pokedex-tui
 
 on:
   push:
     branches: [main]
-    # Keep push and PR paths in sync so workflow edits run before merge.
-    # go.mod replaces the API module with ../pokedex. Changes anywhere
-    # in that module can break this client, including outside api/.
+    # go.mod replaces the API module with ../pokedex, including packages
+    # outside api/.
     paths: ['services/pokedex-tui/**', 'services/pokedex/**',
             '.github/workflows/pokedex-tui.yaml']
   pull_request:
@@ -21,8 +17,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    # Run shell commands in the Go module. setup-go resolves its file
-    # inputs from the repository root.
     defaults:
       run:
         working-directory: services/pokedex-tui
@@ -34,12 +28,10 @@ jobs:
           cache: true
           cache-dependency-path: services/pokedex-tui/go.sum
 
-      # Use the service's local test target so CI follows Makefile changes.
       - name: Test
         run: make test
 
   release:
-    # On a push to main, the next check compares VERSION with HEAD~1.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: test
     runs-on: ubuntu-latest
@@ -50,8 +42,7 @@ jobs:
         with:
           fetch-depth: 2
 
-      # git diff reports paths from the repository root. Matching just
-      # VERSION used to skip every release without reporting an error.
+      # git diff prints paths relative to the repository root.
       - name: Release only on a VERSION change
         id: gate
         run: |
@@ -73,9 +64,8 @@ jobs:
         id: v
         run: echo "version=$(head -n1 services/pokedex-tui/VERSION)" >> $GITHUB_OUTPUT
 
-      # `pokedex-tui update` looks for pokedex-tui_<goos>_<goarch>.tar.gz
-      # with the binary at the archive root. Set main.Version because a
-      # binary that reports "dev" refuses to update itself.
+      # The updater expects the binary at the archive root. A build without
+      # main.Version skips updates.
       - name: Cross-compile
         if: steps.gate.outputs.go == 'true'
         working-directory: services/pokedex-tui
@@ -93,10 +83,8 @@ jobs:
       - uses: softprops/action-gh-release@v2
         if: steps.gate.outputs.go == 'true'
         with:
-          # GitHub releases share a tag namespace. Prefix the tag so clients
-          # can find their own releases and two services at the same version
-          # can't overwrite each other's checksums.txt, as happened to the
-          # TUI at v0.1.0.
+          # Keep the service prefix. Two releases with the same tag share one
+          # checksums.txt.
           tag_name: pokedex-tui/${{ steps.v.outputs.version }}
           files: |
             services/pokedex-tui/pokedex-tui_*.tar.gz
