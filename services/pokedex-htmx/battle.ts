@@ -152,6 +152,12 @@ export function mon(
     `${name ? ` aria-label="${esc(name)}"` : ''}>${inner}</label>`
 }
 
+// Every board's one line of status. Stable id so morph mutates it in place:
+// a replaced live region announces nothing.
+const statusLine = (cls: string, text: string): string =>
+  `<div class="banner ${cls}" id="banner" role="status" aria-live="polite"` +
+  ` aria-atomic="true">${esc(text)}</div>`
+
 function banner(b: Battle, me: string, myTurn: boolean): string {
   let text: string, cls: string
   if (b.status === 'finished') {
@@ -164,9 +170,7 @@ function banner(b: Battle, me: string, myTurn: boolean): string {
     text = myTurn ? 'your turn' : `waiting on ${b.turn}…`
     cls = myTurn ? 'mine' : 'theirs'
   }
-  // Stable id so morph mutates in place: a replaced live region announces nothing.
-  return `<div class="banner ${cls}" id="banner" role="status" aria-live="polite"` +
-    ` aria-atomic="true">${esc(text)}</div>`
+  return statusLine(cls, text)
 }
 
 function log(b: Battle, rejected: string): string {
@@ -271,7 +275,7 @@ function spectating(b: Battle, floats: Float[], prefix: (si: number) => string):
     ? 'this battle is waiting for an opponent'
     : `watching ${b.sides.map((s) => s.trainer).join(' vs ')}`
 
-  return `<div class="banner theirs" id="banner" role="status" aria-live="polite">${esc(head)}</div>` +
+  return statusLine('theirs', head) +
     b.sides.map((side, si) =>
       sideBlock(side.trainer, side.team, prefix(si), floats)).join('') +
     log(b, '') +
@@ -407,11 +411,10 @@ export function battlePage(
 // The board while the server cannot get the battle from the API. It keeps
 // polling, so it comes back by itself once the API answers again.
 export const retryingBoard = (id: string, message: string): string =>
-  liveBoard(id,
-    `<div class="banner theirs" id="banner" role="status" aria-live="polite">${esc(message)}</div>`)
+  liveBoard(id, statusLine('theirs', message))
 
 // No hx-trigger, so polling stops via absence-of-control, not a client counter.
 export const goneBoard = (message: string): string =>
   `<div class="board" id="board">` +
-  `<div class="banner over" id="banner" role="status">${esc(message)}</div>` +
+  statusLine('over', message) +
   `<p class="sub"><a href="/battle">back to the lobby</a></p></div>`

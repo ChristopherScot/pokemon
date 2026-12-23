@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 import { app } from './server.ts'
-import { ANSWER_WITHIN_MS, board, battlePage } from './battle.ts'
+import { ANSWER_WITHIN_MS, board, battlePage, goneBoard, retryingBoard } from './battle.ts'
 import { downloadsFooter, pickLinks } from './downloads.ts'
 import { lobbyPage, waitingList } from './lobby.ts'
 import { turnRadios } from './testing.ts'
@@ -298,9 +298,18 @@ test('the selection the server rendered is the one that is checked', () => {
   assert.match(html, /value="1"[^>]*checked/)
 })
 
-test('the banner keeps one identity so a screen reader is told', () => {
-  const html = board({ b: battle(), me: 'ash', sel: ZERO, rejected: '' })
-  assert.match(html, /id="banner"[^>]*role="status"[^>]*aria-live="polite"/)
+test('every board has the same status line, so a screen reader is told of each change', () => {
+  const boards = {
+    "a player's": board({ b: battle(), me: 'ash', sel: ZERO, rejected: '' }),
+    "an onlooker's": board({ b: battle(), me: '', sel: ZERO, rejected: '' }),
+    'a retrying': retryingBoard('b1', 'retrying'),
+    'a gone': goneBoard('gone'),
+  }
+  for (const [which, html] of Object.entries(boards)) {
+    for (const attr of ['role="status"', 'aria-live="polite"', 'aria-atomic="true"']) {
+      assert.ok(tag(html, 'banner').includes(attr), `${which} board's status line has ${attr}`)
+    }
+  }
 })
 
 test('the turn form sits outside the polled region', () => {
