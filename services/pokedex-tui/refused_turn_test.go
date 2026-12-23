@@ -53,13 +53,13 @@ func inBattleAgainst(t *testing.T, srv *httptest.Server) model {
 
 // doublePressPokedex answers a double press of enter and then the
 // opponent's move, in the order the real pokedex does: the first turn
-// is accepted (version 2, gary's turn), every later turn is refused
-// with 409 "not your turn", and polls see gary's move (version 3, back
-// on ash's turn).
-func doublePressPokedex(t *testing.T) *httptest.Server {
+// is accepted (version 2, gary's turn) and every later turn is refused
+// with 409 "not your turn". Polls see version 2 until garyMoves is
+// called, and gary's move (version 3, back on ash's turn) after it.
+func doublePressPokedex(t *testing.T) (srv *httptest.Server, garyMoves func()) {
 	t.Helper()
 	var mu sync.Mutex
-	turns := 0
+	turns, moved := 0, false
 	writeBattle := func(w http.ResponseWriter, version int, turn string) {
 		b := battleAt(version)
 		b.Turn = api.NewOptString(turn)
@@ -69,7 +69,7 @@ func doublePressPokedex(t *testing.T) *httptest.Server {
 		}
 		w.Write(body)
 	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodPost && r.URL.Path == "/battles/abc/turn":
@@ -84,14 +84,25 @@ func doublePressPokedex(t *testing.T) *httptest.Server {
 			w.WriteHeader(http.StatusConflict)
 			io.WriteString(w, `{"message":"not your turn"}`)
 		case r.Method == http.MethodGet && r.URL.Path == "/battles/abc":
-			writeBattle(w, 3, "ash")
+			mu.Lock()
+			hasMoved := moved
+			mu.Unlock()
+			if hasMoved {
+				writeBattle(w, 3, "ash")
+				return
+			}
+			writeBattle(w, 2, "gary")
 		default:
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
 			w.WriteHeader(http.StatusTeapot)
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return srv
+	return srv, func() {
+		mu.Lock()
+		moved = true
+		mu.Unlock()
+	}
 }
 
 // pressEnter hands Update an enter and returns the turn it sends.
@@ -109,10 +120,22 @@ func deliver(m model, msg tea.Msg) model {
 	return out.(model)
 }
 
+// poll fetches the battle as pollBattle does, without its wait, and
+// hands the reply to Update.
+func poll(t *testing.T, m model) model {
+	t.Helper()
+	b, err := m.bc.Get(t.Context(), "abc")
+	if err != nil {
+		t.Fatalf("polling the battle: %v", err)
+	}
+	return deliver(m, battleMsg{polled: true, id: "abc", battle: b})
+}
+
 // A refusal describes the battle as it was when the turn went out, so
-// it must not outlast the battle moving on.
+// it stays while the battle is still there and goes once it moves on.
 func TestARefusalGoesOnceTheBattleMovesOn(t *testing.T) {
-	m := inBattleAgainst(t, doublePressPokedex(t))
+	srv, garyMoves := doublePressPokedex(t)
+	m := inBattleAgainst(t, srv)
 
 	// Both presses land before either reply, so both turns go out.
 	m, first := pressEnter(t, m)
@@ -123,12 +146,14 @@ func TestARefusalGoesOnceTheBattleMovesOn(t *testing.T) {
 		t.Fatalf("the refusal was not shown; status %q", m.status)
 	}
 
-	b, err := m.bc.Get(t.Context(), "abc") // gary has moved
-	if err != nil {
-		t.Fatalf("polling the battle: %v", err)
+	// Polls run every second while gary thinks, and bring nothing new.
+	m = poll(t, m)
+	if !strings.Contains(m.status, "not your turn") {
+		t.Fatalf("a poll with nothing new cleared the refusal while it is still gary's turn; status %q", m.status)
 	}
-	m = deliver(m, battleMsg{polled: true, id: "abc", battle: b})
 
+	garyMoves()
+	m = poll(t, m)
 	if !m.bc.MyTurn(m.battle.battle) {
 		t.Fatal("the poll should have put the battle back on ash's turn")
 	}
