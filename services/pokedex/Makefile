@@ -14,7 +14,7 @@ help:
 	@echo "  make build      compile"
 	@echo "  make test       vet and tests (what CI runs)"
 	@echo "  make run        run it on :$(PORT)"
-	@echo "  make regen      regenerate code derived from the spec"
+	@echo "  make regen      regenerate the API, clients and database package"
 	@echo "  make clean      remove build output"
 ifneq (,$(wildcard Makefile.local))
 	@$(MAKE) --no-print-directory help-local 2>/dev/null || true

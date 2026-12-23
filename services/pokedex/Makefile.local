@@ -30,5 +30,5 @@ test-db:
 .PHONY: help-local
 help-local:
 	@echo
-	@echo "  make test-db    start the test postgres (compose.yaml); make test"
-	@echo "                  does this itself unless POKEDEX_TEST_DSN is set"
+	@echo "  make test-db    start Postgres with Compose. The test target"
+	@echo "                  does this unless POKEDEX_TEST_DSN is set"
