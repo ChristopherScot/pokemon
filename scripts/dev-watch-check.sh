@@ -12,10 +12,11 @@
 # a new process start time: the watcher saw the client change and
 # restarted the server on it.
 #
-# Needs `make deps` in each front end first, and port 19101 free
-# (DEV_WATCH_PORT overrides). Each wait gives up after 60 seconds
-# (DEV_WATCH_TIMEOUT overrides). The servers are not given an API: the
-# check reads /metrics, which needs none.
+# Needs `make deps` in each front end first, and port 19101 free - it
+# fails if anything else answers there (DEV_WATCH_PORT overrides). Each
+# wait gives up after 60 seconds (DEV_WATCH_TIMEOUT overrides). The
+# servers are not given an API: the check reads /metrics, which needs
+# none.
 #
 # CI does not run it. Run it before merging a change to a front end's
 # vite config, or to its `dev` or `dev:fast` script.
@@ -85,6 +86,24 @@ settled_start_other_than() {
 	return 1
 }
 
+# True while anything accepts connections on $port.
+port_taken() {
+	(exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null
+}
+
+# Waits for $port to come free: a server stopped by the previous case
+# can take a moment to let go of it. Anything still on it after that -
+# such as a server left behind by a run that was killed before it could
+# clean up - would answer in place of the one about to start, and could
+# pass a config that does not work.
+wait_port_free() {
+	local deadline=$((SECONDS + 10))
+	while port_taken; do
+		[ "$SECONDS" -lt "$deadline" ] || return 1
+		sleep 1
+	done
+}
+
 # Waits for $2 to appear in log $1.
 logged() {
 	local deadline=$((SECONDS + timeout))
@@ -109,12 +128,18 @@ check() {
 	npm exec --no -- vite build >>"$log.setup" 2>&1 ||
 		fail "$svc: vite build (has \`make deps\` run here?)" "$log.setup"
 
+	wait_port_free ||
+		fail "something already answers on :$port (lsof -nP -iTCP:$port -sTCP:LISTEN shows it); stop it, or set DEV_WATCH_PORT"
+
 	# Its own process group, so stopping it stops the watcher and the
 	# server it runs.
 	set -m
 	PORT=$port npm run "$script" >"$log" 2>&1 </dev/null &
 	pid=$!
 	set +m
+	# A kill this script cannot trap (kill -9, a tool's hard timeout)
+	# leaves the group running and holding the port.
+	echo "      $svc: npm run $script is process group $pid (if left running: kill -- -$pid)"
 
 	# The watcher's first build replaces the bundle the server started
 	# on, and the server restarts on it. That restart is not the one
