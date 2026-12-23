@@ -88,17 +88,21 @@ const hpColour = (hp: number, max: number): string => {
   return f <= 0.2 ? 'var(--danger)' : f <= 0.5 ? 'var(--warn)' : 'var(--good)'
 }
 
-// The turn field each side fills, and the server's verdict on whether a
-// pokemon may fill it: your side supplies the attacker, theirs the target.
-// A missing verdict means no. Guessing one from `fainted` would be a second
-// copy of the rules, and would let a fixture without verdicts pass for a
-// battle the API could send.
-const ROLE = {
-  me: { field: 'attacker', allows: (p: BattlePokemon) => p.canAct === true },
-  them: { field: 'target', allows: (p: BattlePokemon) => p.canBeTargeted === true },
-} as const satisfies Record<string, { field: keyof Turn; allows: (p: BattlePokemon) => boolean }>
+// The turn fields a pokemon is chosen for, and the server's verdict on
+// whether it may fill each: your side supplies the attacker, theirs the
+// target. A missing verdict means no. Guessing one from `fainted` would be a
+// second copy of the rules, and would let a fixture without verdicts pass for
+// a battle the API could send.
+const MAY_FILL = {
+  attacker: (p: BattlePokemon) => p.canAct === true,
+  target: (p: BattlePokemon) => p.canBeTargeted === true,
+} as const satisfies Partial<Record<keyof Turn, (p: BattlePokemon) => boolean>>
 
-type SideKey = keyof typeof ROLE
+type Field = keyof typeof MAY_FILL
+
+// A pokemon the trainer may choose, for which field, and whether the board
+// has it chosen. Present only when it may be chosen.
+type Choice = { as: Field; selected: boolean }
 
 // The server's verdict on each move, read the same way: missing means no.
 const moveUsable = (p: BattlePokemon, i: number): boolean =>
@@ -108,8 +112,8 @@ const moveUsable = (p: BattlePokemon, i: number): boolean =>
 // matches it across a swap and mutates in place rather than replacing.
 export function mon(
   p: BattlePokemon, prefix: string, i: number,
-  { floats, selectable, selected, name, role }:
-  { floats: Float[]; selectable: boolean; selected: boolean; name?: string; role?: SideKey },
+  { floats, name, choice }:
+  { floats: Float[]; name?: string; choice?: Choice },
 ): string {
   const slot = `${prefix}-${i}`
   const pct = p.maxHp > 0 ? Math.max(0, (p.hp / p.maxHp) * 100) : 0
@@ -134,16 +138,16 @@ export function mon(
 
   const cls = 'mon' + (p.fainted ? ' fainted' : '') + (hard ? ' hit-hard' : hit ? ' hit' : '')
 
-  if (!selectable || !role) {
+  if (!choice) {
     return `<div class="${cls}" id="mon-${slot}" data-slot="${slot}">${inner}</div>`
   }
   // Server-rendered `checked`: idiomorph forces a live checked property to
   // match markup, so a client-only selection would be clobbered each poll.
   // form="turn" points at the form in battlePage(), outside the polled region.
-  const field = ROLE[role].field
+  const { as, selected } = choice
   return `<label class="${cls}" id="mon-${slot}" data-slot="${slot}"` +
     `${selected ? ' style="outline:2px solid #6d5ae0"' : ''}>` +
-    `<input type="radio" name="${field}" value="${i}" id="pick-${slot}" class="sr-only"` +
+    `<input type="radio" name="${as}" value="${i}" id="pick-${slot}" class="sr-only"` +
     ` form="turn"${selected ? ' checked' : ''}` +
     `${name ? ` aria-label="${esc(name)}"` : ''}>${inner}</label>`
 }
@@ -174,18 +178,19 @@ function log(b: Battle, rejected: string): string {
     `${rejected ? `<div class="weak">${esc(rejected)}</div>` : ''}</div>`
 }
 
-// `role` is the turn field the side fills, and only a trainer's board has one.
+// `choosing` is the turn field this side fills and which of its pokemon the
+// board has chosen for it; only a trainer whose turn it is has one.
 const sideBlock = (
-  title: string, team: BattlePokemon[], prefix: string, role: SideKey | null,
-  floats: Float[], selectable: boolean, selectedAt: number,
+  title: string, team: BattlePokemon[], prefix: string, floats: Float[],
+  choosing?: { as: Field; at: number },
 ): string =>
   `<div class="side"><h2>${esc(title)}</h2>` +
   team.map((p, i) => mon(p, prefix, i, {
     floats,
-    selectable: selectable && role !== null && ROLE[role].allows(p),
-    selected: selectedAt === i,
     name: p.name,
-    role: role ?? undefined,
+    choice: choosing && MAY_FILL[choosing.as](p)
+      ? { as: choosing.as, selected: choosing.at === i }
+      : undefined,
   })).join('') +
   `</div>`
 
@@ -193,7 +198,7 @@ const sideBlock = (
 // there is no client-side copy of the turn rules to drift from them.
 function pick(b: Battle, mine: Side, theirs: Side, sel: Turn): string {
   const attacker = mine.team[sel.attacker]
-  if (!attacker || !ROLE.me.allows(attacker)) return ''
+  if (!attacker || !MAY_FILL.attacker(attacker)) return ''
 
   const moves = attacker.moves.map((m, i) => {
     // A move the server disabled is omitted with the reason stated, not
@@ -214,7 +219,7 @@ function pick(b: Battle, mine: Side, theirs: Side, sel: Turn): string {
   // server allows every part of it; otherwise the board says what is missing.
   const target = theirs.team[sel.target]
   let commit: string
-  if (!target || !ROLE.them.allows(target)) {
+  if (!target || !MAY_FILL.target(target)) {
     commit = `<span class="move-off">nothing can be attacked</span>`
   } else if (!moveUsable(attacker, sel.move)) {
     commit = `<span class="move-off">no move can be used</span>`
@@ -244,11 +249,11 @@ function legalTurn(sel: Turn, mine: Side, theirs: Side): Turn {
     for (let i = 0; i < n; i++) if (ok(i)) return i
     return at
   }
-  const choice = (team: BattlePokemon[], side: SideKey, at: number) =>
-    keepOrFirst(at, team.length, (i) => team[i] !== undefined && ROLE[side].allows(team[i]))
+  const choice = (team: BattlePokemon[], field: Field, at: number) =>
+    keepOrFirst(at, team.length, (i) => team[i] !== undefined && MAY_FILL[field](team[i]))
 
-  const attacker = choice(mine.team, 'me', sel.attacker)
-  const target = choice(theirs.team, 'them', sel.target)
+  const attacker = choice(mine.team, 'attacker', sel.attacker)
+  const target = choice(theirs.team, 'target', sel.target)
   const a = mine.team[attacker]
   const move = a ? keepOrFirst(sel.move, a.moves.length, (i) => moveUsable(a, i)) : sel.move
   return { attacker, move, target }
@@ -268,7 +273,7 @@ function spectating(b: Battle, floats: Float[], prefix: (si: number) => string):
 
   return `<div class="banner theirs" id="banner" role="status" aria-live="polite">${esc(head)}</div>` +
     b.sides.map((side, si) =>
-      sideBlock(side.trainer, side.team, prefix(si), null, floats, false, -1)).join('') +
+      sideBlock(side.trainer, side.team, prefix(si), floats)).join('') +
     log(b, '') +
     (joinable
       ? `<div class="pick" id="pick"><a class="btn" href="/?join=${encodeURIComponent(b.id)}">` +
@@ -346,8 +351,10 @@ export function board(
 
   return open +
     banner(b, me, myTurn) +
-    sideBlock(theirs.trainer, theirs.team, prefix(b.sides.indexOf(theirs)), 'them', floats, myTurn, turn.target) +
-    sideBlock('you', mine.team, prefix(viewer), 'me', floats, myTurn, turn.attacker) +
+    sideBlock(theirs.trainer, theirs.team, prefix(b.sides.indexOf(theirs)), floats,
+      myTurn ? { as: 'target', at: turn.target } : undefined) +
+    sideBlock('you', mine.team, prefix(viewer), floats,
+      myTurn ? { as: 'attacker', at: turn.attacker } : undefined) +
     (myTurn ? pick(b, mine, theirs, turn) : '') +
     log(b, rejected) +
     `</div>`
