@@ -194,9 +194,19 @@ func (bs *battleState) view(width, height int) string {
 	}
 
 	sb.WriteString("\n" + bs.moveRow(mine) + "\n")
-	sb.WriteString("\n" + bs.logView(height) + "\n")
-	sb.WriteString(bs.help(b))
-	return sb.String()
+	top, help := sb.String(), bs.help(b)
+	withLog := func(logRows int) string {
+		return top + "\n" + bs.logView(logRows) + "\n" + help
+	}
+
+	// The log takes the rows the rest leaves it, up to maxLogLines, so
+	// the help line stays on screen in a short terminal. Each log line
+	// adds one row, so withLog(0) is exactly the rows the rest takes.
+	logRows := maxLogLines
+	if height > 0 {
+		logRows = min(maxLogLines, height-lineCount(withLog(0)))
+	}
+	return withLog(logRows)
 }
 
 func (bs *battleState) banner(b *api.Battle) string {
@@ -253,15 +263,16 @@ func powerText(p int) string {
 	return fmt.Sprintf("(%d)", p)
 }
 
-func (bs *battleState) logView(height int) string {
-	const lines = 5
+// maxLogLines is how much of the battle log the screen shows when the
+// terminal has room.
+const maxLogLines = 5
+
+// logView draws the last rows entries of the log, one line each.
+func (bs *battleState) logView(rows int) string {
 	log := bs.battle.Log
-	from := len(log) - lines
-	if from < 0 {
-		from = 0
-	}
+	n := min(max(rows, 0), len(log))
 	var sb strings.Builder
-	for _, ev := range log[from:] {
+	for _, ev := range log[len(log)-n:] {
 		text := ev.Text
 		// Use the same classification for the text and the icon.
 		switch battletext.Classify(ev) {

@@ -52,10 +52,17 @@ test: deps
 run: deps
 	npm start
 
-# Run the bundle alone, as in the image, to catch reads from the source tree.
+# Mirror the files the Dockerfile copies into the image (server.js alone).
+# Run in a temporary directory to catch reads from the source tree.
+# Bash handles signals during wait. Run Node in the background so the
+# trap can stop it before the EXIT trap removes the directory.
 .PHONY: run-dist
 run-dist: build
-	@tmp=$$(mktemp -d) && cp dist/server.js "$$tmp/" && cd "$$tmp" && PORT=$(PORT) node server.js
+	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
+	cp dist/server.js "$$tmp/" && cd "$$tmp" && \
+	{ PORT=$(PORT) node server.js & server=$$!; \
+	trap 'kill $$server 2>/dev/null; wait $$server' INT TERM HUP; \
+	wait $$server; }
 
 .PHONY: regen
 regen:

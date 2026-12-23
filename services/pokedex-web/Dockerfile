@@ -30,9 +30,9 @@ ENV VERSION=$VERSION
 WORKDIR /app
 COPY --from=build --chown=65532:65532 /repo/services/pokedex-web/dist/server.js ./
 
-# Keep this COPY when applying the Node service template. The server
-# reads assets/.vite/manifest.json at startup and exits without it.
-# The image smoke test checks that the server can start.
+# Keep this COPY when updating the Dockerfile from a template.
+# The server exits without assets/.vite/manifest.json, as it did in
+# cd9a3d2. Keep the files in make run-dist in sync with this image.
 COPY --from=build --chown=65532:65532 /repo/services/pokedex-web/dist/assets ./assets
 
 USER 65532:65532

@@ -322,14 +322,13 @@ const tapTarget = unit.Dp(48)
 
 func (a *ui) layout(gtx layout.Context, th *material.Theme) layout.Dimensions {
 	a.handleNav(gtx)
-	a.readKeys(gtx)
 	// Keep polling across tabs so a join brings the host back to battle.
 	if b := a.battle; b != nil && b.Status == api.BattleStatusWaiting {
 		a.keepWatching(b)
 	}
 	paint.Fill(gtx.Ops, m3.surface)
 
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		rigid(func(gtx layout.Context) layout.Dimensions {
 			return a.header(gtx, th)
 		}),
@@ -361,6 +360,9 @@ func (a *ui) layout(gtx layout.Context, th *material.Theme) layout.Dimensions {
 			return a.navBar(gtx, th)
 		}),
 	)
+	// A tap can change screens during layout. Register Back for the final screen.
+	a.claimBack(gtx)
+	return dims
 }
 
 func (a *ui) header(gtx layout.Context, th *material.Theme) layout.Dimensions {

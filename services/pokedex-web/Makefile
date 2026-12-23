@@ -52,11 +52,17 @@ test: deps
 run: deps
 	npm start
 
-# This copies only server.js. The web server also needs dist/assets/.
-# Use npm run start:dist from here to run the full build.
+# Mirror the files the Dockerfile copies into the image (server.js and assets/).
+# Run in a temporary directory to catch reads from the source tree.
+# Bash handles signals during wait. Run Node in the background so the
+# trap can stop it before the EXIT trap removes the directory.
 .PHONY: run-dist
 run-dist: build
-	@tmp=$$(mktemp -d) && cp dist/server.js "$$tmp/" && cd "$$tmp" && PORT=$(PORT) node server.js
+	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
+	cp dist/server.js "$$tmp/" && cp -R dist/assets "$$tmp/assets" && \
+	cd "$$tmp" && { PORT=$(PORT) node server.js & server=$$!; \
+	trap 'kill $$server 2>/dev/null; wait $$server' INT TERM HUP; \
+	wait $$server; }
 
 .PHONY: regen
 regen:

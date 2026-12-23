@@ -388,38 +388,58 @@ func (a *ui) handleNav(gtx layout.Context) {
 	}
 }
 
-func (a *ui) handleBack(gtx layout.Context) bool {
+// backLeavesApp identifies the two screens where Android handles Back.
+func (a *ui) backLeavesApp() bool {
+	return a.screen == screenBrowse || a.screen == screenRegister
+}
+
+// handleBack undoes a pick or moves back one screen inside the app.
+func (a *ui) handleBack() {
+	if a.backLeavesApp() {
+		return
+	}
 	if a.screen == screenBattle && a.sel.canGoBack() {
 		a.sel.back()
-		return true
+		return
 	}
 	switch a.screen {
-	case screenBrowse, screenRegister:
-		return false // Back has no parent screen here.
 	case screenBattle:
 		// Confirm before leaving an active battle. A waiting battle
 		// stays on the Battle tab, so it needs no confirmation.
 		if a.battle != nil && a.battle.Status == api.BattleStatusActive && !a.confirmLeave {
 			a.confirmLeave = true
 			a.status = "Press back again to leave the battle"
-			return true
+			return
 		}
 		a.leaveBattle()
-		return true
 	default:
 		a.screen = screenBrowse
-		return true
 	}
 }
 
-func (a *ui) readKeys(gtx layout.Context) {
+// claimBack handles Back inside the app. Call it after layout so Gio
+// registers the key filter for the screen where the frame ends.
+func (a *ui) claimBack(gtx layout.Context) {
+	// Gio tells Android whether it handled Back using the previous frame's
+	// key filters. Leave the key unclaimed on the two start screens. A
+	// press during a transition to either screen can still be lost if
+	// Gio claimed it for the previous screen and we return before reading it.
+	//
+	// This depends on GioActivity.onBackPressed. On Android 16 and later,
+	// apps targeting SDK 36 or higher skip that callback by default.
+	// https://developer.android.com/about/versions/16/behavior-changes-16
+	if a.backLeavesApp() {
+		return
+	}
 	for {
 		ev, ok := gtx.Event(key.Filter{Name: key.NameBack})
 		if !ok {
 			return
 		}
 		if ke, isKey := ev.(key.Event); isKey && ke.State == key.Press {
-			a.handleBack(gtx)
+			a.handleBack()
+			// Draw the destination and refresh its Back filter.
+			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
 }

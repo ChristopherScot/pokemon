@@ -1,4 +1,13 @@
-v0.1.1
+v0.1.2
+
+v0.1.2 A turn the server refuses now says why on the status line, and
+       refused turns no longer end the battle with a false "the server
+       restarted" message; losing contact names the error the last
+       poll got. Every screen fits the terminal, so the hint and the
+       status line stay on screen.
+
+       The first release since v0.1.1, so it is also the first to
+       carry battles, the lobby and everything else merged since then.
 
 v0.1.1 Fix self-update, which asked GitHub for a repository named after
        the service rather than the one holding its releases, and so 404'd

@@ -125,7 +125,7 @@ func TestGoingBackToTheLobbyKeepsAWaitingBattle(t *testing.T) {
 		{"back_key", func(h *harness) {
 			// Allow for a confirmation prompt.
 			for i := 0; i < 2 && h.ui.screen == screenBattle; i++ {
-				h.ui.handleBack(h.gtx())
+				h.pressBack()
 			}
 		}},
 	} {
