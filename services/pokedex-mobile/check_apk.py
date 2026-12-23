@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Refuse to publish an APK a modern phone will not install.
+"""Check the APK layout before release.
 
-Android needs native libraries STORED (mmap) and, since Android 15, on a
-16 KB page boundary. gogio writes them deflated and 4-byte aligned, and
-the installer says only "app not installed" with the reason in logcat.
+Require uncompressed .so files aligned to 16 KB, the manifest, classes.dex
+and a v1 RSA signature file. The Makefile runs apksigner to verify the signature.
 """
 import struct
 import sys

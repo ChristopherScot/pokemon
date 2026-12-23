@@ -7,8 +7,7 @@ export default defineConfig({
     environment: 'node',
     env: {
       POKEDEX_NO_RETRY: '1',
-      // Empty whatever the shell exports, so server.test.ts sees the
-      // app as production runs it.
+      // Test Secure cookies even if a developer enabled HTTP locally.
       INSECURE_COOKIES: '',
     },
     testTimeout: 30_000,

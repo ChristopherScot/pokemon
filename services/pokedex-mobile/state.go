@@ -34,10 +34,10 @@ func (s screen) String() string {
 	}
 }
 
-// teamSize is the server's team count; this constant only drives when Start lights up.
+// Require a full team before enabling Start or Join.
 const teamSize = 3
 
-// toggleTeam adds or removes a name; the server reads team as an ordered list, so pick order is preserved.
+// toggleTeam preserves pick order because the API addresses Pokémon by position.
 func toggleTeam(team []string, name string) []string {
 	for i, n := range team {
 		if n == name {
@@ -73,7 +73,7 @@ func summarise(p api.BattlePokemon) string {
 	return strings.Join(parts, "  ")
 }
 
-// hpFraction is the health bar's fill, clamped to [0,1] so a server reporting hp>maxHp cannot draw past the track.
+// hpFraction keeps the health bar within its track even if Hp exceeds MaxHp.
 func hpFraction(p api.BattlePokemon) float32 {
 	if p.MaxHp <= 0 {
 		return 0
@@ -88,7 +88,7 @@ func hpFraction(p api.BattlePokemon) float32 {
 	return f
 }
 
-// moveLabel formats a move button; power 0 renders as a dash so a status move does not look like a bug.
+// moveLabel shows a dash for moves with zero power.
 func moveLabel(m api.Move) string {
 	if m.Power == 0 {
 		return title(m.Name) + "  ·  —"
@@ -96,7 +96,7 @@ func moveLabel(m api.Move) string {
 	return title(m.Name) + "  ·  " + strconv.Itoa(m.Power)
 }
 
-// canAttack reports whether a move button should be tappable; uses battleclient's CanAct/CanBeTargeted, not !Fainted — the server owns the rule and a derived copy will drift.
+// canAttack checks whose turn it is, whether the Pokémon can act and whether the move is usable.
 func canAttack(b *api.Battle, bc *battleclient.Client, mon api.BattlePokemon, moveIdx int) bool {
 	if b == nil || bc == nil {
 		return false
@@ -129,7 +129,7 @@ func turnBanner(b *api.Battle, bc *battleclient.Client) string {
 	return "waiting on " + b.Turn.Value
 }
 
-// recentLog returns the last n battle events, newest last, so the log cannot push the controls off screen.
+// recentLog keeps up to n events in chronological order.
 func recentLog(b *api.Battle, n int) []api.BattleEvent {
 	if b == nil || len(b.Log) == 0 {
 		return nil
@@ -140,7 +140,7 @@ func recentLog(b *api.Battle, n int) []api.BattleEvent {
 	return b.Log[len(b.Log)-n:]
 }
 
-// eventLine renders one log entry; kind comes from shared battletext, glyph is chosen here since a phone is not a terminal.
+// eventLine chooses a mobile icon for the event kind from battletext.
 func eventLine(ev api.BattleEvent) string {
 	if icon := eventGlyph(battletext.Classify(ev)); icon != "" {
 		return icon + "  " + ev.Text
@@ -166,7 +166,7 @@ func eventGlyph(k battletext.EventKind) string {
 	return ""
 }
 
-// pick is a turn-in-progress: (attacker, move, target) with flags tracking how far the three taps have got.
+// pick tracks the attacker, move and target for one turn.
 type pick struct {
 	attacker int
 	move     int
@@ -176,7 +176,7 @@ type pick struct {
 	haveMove     bool
 }
 
-// reset clears the selection; called after every server update since old indices may not point at a living Pokemon.
+// reset clears picks that a battle update may have made invalid.
 func (p *pick) reset() { *p = pick{} }
 
 func (p *pick) back() {
@@ -203,7 +203,7 @@ func (p pick) stage() string {
 
 func (p pick) ready() bool { return p.haveAttacker && p.haveMove }
 
-// aliveIndexes returns team positions (not renumbered) that can still act; uses battleclient.CanAct so we track the server's rule, not our own copy of it.
+// aliveIndexes returns the original team positions of Pokémon that can be targeted.
 func aliveIndexes(side api.Side) []int {
 	var out []int
 	for i, m := range side.Team {
@@ -240,7 +240,7 @@ func (a *ui) filteredDex() []api.Pokemon {
 	return out
 }
 
-// badTrainerName rejects names the server would accept but the player cannot rename; empty return means ok.
+// badTrainerName returns a validation message, or an empty string for a valid name.
 func badTrainerName(s string) string {
 	switch {
 	case s == "":

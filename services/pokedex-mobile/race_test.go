@@ -1,6 +1,6 @@
 package main
 
-// Guards the invariant that a background closure captures a.bc before spawning; useIdentity may reassign it mid-flight.
+// The race detector should catch any request that reads a.bc while useIdentity replaces it.
 
 import (
 	"sync"
@@ -15,7 +15,7 @@ func TestBackgroundCallsTouchNothingTheUIOwns(t *testing.T) {
 		Name: "ash", Token: "t", API: "https://example.invalid/api",
 	}, "pokedex-mobile")
 
-	// Simulate registration reassigning the client mid-flight, interleaved as tightly as possible.
+	// Replace the client while lobby requests are in flight.
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
@@ -29,6 +29,6 @@ func TestBackgroundCallsTouchNothingTheUIOwns(t *testing.T) {
 	}()
 	wg.Wait()
 
-	// Closes the goroutines' select and lets them finish — this is the test signal, not cleanup.
+	// No frame loop drains results here. Release any blocked senders.
 	close(a.done)
 }

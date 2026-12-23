@@ -1,13 +1,6 @@
-# Scale-to-zero for pokedex-htmx via the KEDA HTTP add-on in the homelab
-# cluster (pattern home: homelab arr-stack/_shared/keda-http-interceptor.yaml).
-# The Ingress routes to the interceptor alias below; the InterceptorRoute
-# wakes the Deployment on the first request, serving the waking page
-# (503 + Refresh) until it's ready, and the ScaledObject scales it back
-# to 0 after the idle cooldown (value on the ScaledObject below).
-#
-# The pokedex API deliberately does NOT sleep — see the comment in
-# pokedex-web's scale-to-zero.yaml; the hardcoded service-direct call
-# applies here identically.
+# Ingress routes requests through the KEDA HTTP interceptor. While the
+# pod starts, the placeholder asks the browser to refresh in five seconds.
+# The API stays running because the app calls its service directly.
 apiVersion: v1
 kind: Service
 metadata:
@@ -23,8 +16,7 @@ metadata:
   name: pokedex-htmx-waking-page
   namespace: pokedex-htmx
   labels:
-    # Without this label the interceptor refuses to serve the ConfigMap
-    # as a response body.
+    # The interceptor requires this label to serve the ConfigMap as a response.
     http.keda.sh/response-body: "true"
 data:
   index.html: |
@@ -70,16 +62,14 @@ data:
     </body>
     </html>
 ---
-# Routing + cold-start page. The host is coupled to ingress.yaml: a
-# renamed host with a stale entry here never wakes.
+# Keep the host in sync with ingress.yaml so requests can wake the app.
 apiVersion: http.keda.sh/v1beta1
 kind: InterceptorRoute
 metadata:
   name: pokedex-htmx
   namespace: pokedex-htmx
   annotations:
-    # Don't block the whole app's sync on a fresh bootstrap, before the
-    # keda app has installed its CRDs.
+    # Argo CD may sync this app before KEDA installs its CRDs.
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   target:

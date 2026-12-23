@@ -1,6 +1,6 @@
 package main
 
-// Headless harness that renders the real UI to an offscreen buffer and injects taps; playthroughs run on CI without a device.
+// Render the UI offscreen so tests can tap real widgets without a phone.
 
 import (
 	"image"
@@ -22,7 +22,7 @@ import (
 	"gioui.org/widget/material"
 )
 
-// A mid-range Android in density-independent pixels.
+// The harness uses one pixel per dp.
 const phoneW, phoneH = 411, 891
 
 type harness struct {
@@ -49,10 +49,10 @@ func newHarness(t *testing.T) *harness {
 
 	th := material.NewTheme()
 	th.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
-	// Without applyScheme the screenshots render in Gio's stock purple and lie about what ships.
+	// Use the app's colours in screenshots.
 	applyScheme(th)
 
-	// newUI, not &ui{}: the constructor allocates the widget slices; skipping it renders a battle with no buttons.
+	// newUI allocates the slices of battle buttons.
 	return &harness{
 		t: t, th: th, win: w,
 		ui:  newUI(nil),
@@ -82,10 +82,8 @@ func (h *harness) frame() *image.RGBA {
 	return h.img
 }
 
-// onCI reports whether these tests run under CI. Only an unset CI, or one
-// that parses as false, is a local run: any other value counts as CI, even
-// one that is not a boolean, so no runner's spelling can turn the CI
-// failure into a skip.
+// onCI treats an empty CI or a value that parses as false as a local run.
+// An unfamiliar value still makes a missing GPU fail the test.
 func onCI() bool {
 	v := os.Getenv("CI")
 	if v == "" {
@@ -95,7 +93,7 @@ func onCI() bool {
 	return err != nil || ci
 }
 
-// frameUntil draws frames until done reports true or d passes, so results from background calls are applied as the app would apply them.
+// frameUntil applies background replies on each frame until done or timeout.
 func (h *harness) frameUntil(d time.Duration, done func() bool) bool {
 	h.t.Helper()
 	deadline := time.Now().Add(d)
@@ -111,7 +109,7 @@ func (h *harness) frameUntil(d time.Duration, done func() bool) bool {
 	}
 }
 
-// framesFor draws frames for d, so results already on their way are applied before a test looks at what they did.
+// framesFor keeps drawing for d to let pending replies reach the UI.
 func (h *harness) framesFor(d time.Duration) {
 	h.t.Helper()
 	h.frameUntil(d, func() bool { return false })
@@ -131,7 +129,8 @@ func (h *harness) tap(x, y int) {
 	h.frame()
 }
 
-// drag scrolls by press/move/release; the router derives Drag from Move-while-pressed and panics on a queued Drag.
+// drag sends moves while the pointer is down. Gio derives Drag events
+// itself and panics if we queue one directly.
 func (h *harness) drag(x, y0, y1 int) {
 	h.t.Helper()
 	base := time.Since(time.Time{})
@@ -157,7 +156,7 @@ func (h *harness) drag(x, y0, y1 int) {
 	}
 }
 
-// scroll delivers a wheel-style scroll, which is what material.List consumes directly.
+// scroll sends a mouse wheel event.
 func (h *harness) scroll(x, y, dy int) {
 	h.t.Helper()
 	h.rtr.Queue(pointer.Event{
@@ -170,7 +169,7 @@ func (h *harness) scroll(x, y, dy int) {
 	h.frame()
 }
 
-// gtx builds a context for calling layout logic directly, when a test drives a handler rather than a tap.
+// gtx supplies a layout context for tests that call handlers directly.
 func (h *harness) gtx() layout.Context {
 	return layout.Context{
 		Ops:         &h.ops,
@@ -181,12 +180,12 @@ func (h *harness) gtx() layout.Context {
 	}
 }
 
-// find returns the on-screen bounds of the widget whose a11y description matches, so tests name what to tap rather than pick coordinates.
+// find returns a point on a widget with the given description or label.
 func (h *harness) find(desc string) (image.Point, bool) {
 	h.t.Helper()
-	// SemanticNode carries no public bounds, so probe a 4px grid via the router and return the first hit.
-	// A control's description names it; prefer that over a label with the
-	// same text, such as the "Join battle" heading above the Join battle button.
+	// Probe a 4px grid because SemanticNode hides the widget bounds.
+	// Prefer a description over a matching label so a tap on "Join battle"
+	// hits the button even when the heading has the same text.
 	described, labelled := map[input.SemanticID]bool{}, map[input.SemanticID]bool{}
 	var walk func([]input.SemanticNode)
 	walk = func(ns []input.SemanticNode) {
@@ -227,7 +226,7 @@ func (h *harness) tapOn(desc string) {
 	h.tap(p.X, p.Y)
 }
 
-// visible lists what a test could have tapped, so a failure names the alternatives.
+// visible lists widget descriptions for failed taps.
 func (h *harness) visible() []string {
 	var out []string
 	var walk func([]input.SemanticNode)
@@ -259,7 +258,7 @@ func (h *harness) shot(name string) {
 	}
 }
 
-// notBlank reports whether anything was drawn; a test that tapped into a void must fail rather than pass silently.
+// notBlank samples the frame for a second colour.
 func notBlank(img *image.RGBA) bool {
 	first := img.RGBAAt(0, 0)
 	for y := 0; y < img.Bounds().Dy(); y += 7 {
@@ -272,9 +271,6 @@ func notBlank(img *image.RGBA) bool {
 	return false
 }
 
-// Only an unset CI, or one that says false, is a local run. Any other value
-// is a CI run, so a runner that spells it its own way cannot have the
-// screen tests skip there.
 func TestOnlyAnUnsetOrFalseCIIsALocalRun(t *testing.T) {
 	for v, want := range map[string]bool{
 		"": false, "false": false, "0": false,

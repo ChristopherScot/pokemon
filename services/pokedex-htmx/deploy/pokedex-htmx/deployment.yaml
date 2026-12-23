@@ -7,9 +7,8 @@ metadata:
     app: pokedex-htmx
     team: me-myself-and-i
 spec:
-  # No replicas: field — KEDA scales this between 0 and 1 (see
-  # scale-to-zero.yaml), and a value here would make Argo selfHeal
-  # fight it back on every sync.
+  # Omit replicas so Argo CD leaves the replica count to KEDA.
+  # See scale-to-zero.yaml for the limits.
   # At one replica the default rolling update takes the only pod down
   # first; surging instead keeps the service up across a deploy.
   strategy:

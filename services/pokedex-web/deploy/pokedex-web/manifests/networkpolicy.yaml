@@ -1,14 +1,5 @@
-# What pokedex-web may talk to, and who may talk to it.
-#
-# This is the internet-facing half once pokemon.chrisscotmartin.com is
-# live, so it is the process an attacker reaches first. It holds no
-# secrets and runs distroless with no shell; this stops a compromised
-# one from using the cluster network as a map.
-#
-# Egress is the pokedex API and DNS, which is genuinely all it does:
-# pokedex.ts calls http://pokedex.pokedex.svc.cluster.local and nothing
-# else. The sprite images come from raw.githubusercontent.com fetched
-# by the BROWSER, not by this pod.
+# The browser fetches sprite images and the GitHub release list.
+# The pod only needs DNS and access to the pokedex API.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -20,20 +11,15 @@ spec:
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
-        # The nginx admits are retained as the rollback path: repointing
-        # an Ingress back at the app's own Service must not also require
-        # remembering this policy.
+        # Keep both nginx controllers as a fallback if the Ingresses
+        # point directly to the service again.
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: ingress-nginx
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: ingress-nginx-public
-        # The KEDA HTTP interceptor: with the Ingresses pointing at it
-        # (scale-to-zero.yaml), the traffic that reaches this pod comes
-        # from the keda namespace, not from nginx. Missing from this
-        # list it fails exactly like the incident the pokedex policy
-        # records: ECONNREFUSED that reads as the app being down.
+        # The interceptor forwards requests from the keda namespace.
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: keda

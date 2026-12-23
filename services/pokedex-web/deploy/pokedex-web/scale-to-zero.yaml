@@ -1,19 +1,7 @@
-# Scale-to-zero for pokedex-web via the KEDA HTTP add-on in the homelab
-# cluster (pattern home: homelab arr-stack/_shared/keda-http-interceptor.yaml).
-# The Ingresses route to the interceptor alias below; the InterceptorRoute
-# wakes the Deployment on the first request, serving the waking page
-# (503 + Refresh) until it's ready, and the ScaledObject scales it back
-# to 0 after the idle cooldown (value on the ScaledObject below).
-#
-# The pokedex API deliberately does NOT sleep: both frontends call
-# http://pokedex.pokedex.svc.cluster.local from code (hardcoded, see
-# manifests/networkpolicy.yaml), and a service-direct call to a sleeping
-# app gets ECONNREFUSED — nothing ever wakes it. Only workloads reached
-# through the interceptor can sleep.
-#
-# /api traffic on pokemon.home never reaches the interceptor: the
-# pokedex ingress's regex path is more specific than this app's `/` and
-# nginx routes it straight to the API service.
+# Ingress routes requests through the KEDA HTTP interceptor. While the
+# pod starts, the placeholder asks the browser to refresh in five seconds.
+# The API stays running because the app calls its service directly.
+# The LAN host's /api route also goes directly to the API.
 apiVersion: v1
 kind: Service
 metadata:
@@ -29,8 +17,7 @@ metadata:
   name: pokedex-web-waking-page
   namespace: pokedex-web
   labels:
-    # Without this label the interceptor refuses to serve the ConfigMap
-    # as a response body.
+    # The interceptor requires this label to serve the ConfigMap as a response.
     http.keda.sh/response-body: "true"
 data:
   index.html: |
@@ -76,18 +63,14 @@ data:
     </body>
     </html>
 ---
-# Routing + cold-start page. Hosts and paths are coupled to ingress.yaml:
-# every host/path an Ingress sends to the interceptor must match a rule
-# here, or those requests never wake the app. Both the LAN and public
-# hosts are listed; a missed one would sleep forever on that name.
+# Keep both hosts in sync with ingress.yaml so requests can wake the app.
 apiVersion: http.keda.sh/v1beta1
 kind: InterceptorRoute
 metadata:
   name: pokedex-web
   namespace: pokedex-web
   annotations:
-    # Don't block the whole app's sync on a fresh bootstrap, before the
-    # keda app has installed its CRDs.
+    # Argo CD may sync this app before KEDA installs its CRDs.
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   target:
@@ -99,8 +82,7 @@ spec:
         - pokemon.chrisscotmartin.com
       paths:
         - value: /
-  # requestRate 100 is the add-on's conventional default, made explicit
-  # as the API requires. Mostly moot at min 0 / max 1.
+  # The ScaledObject caps the deployment at one replica regardless of demand.
   scalingMetric:
     requestRate:
       targetValue: 100

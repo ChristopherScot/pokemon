@@ -18,9 +18,8 @@ spec:
             pathType: Prefix
             backend:
               service:
-                # KEDA HTTP interceptor (scale-to-zero), not the app's
-                # own Service — see scale-to-zero.yaml. 8080 is the
-                # interceptor's port; the app still serves 80 behind it.
+                # The interceptor listens on 8080 and forwards to the app's
+                # service on port 80. See scale-to-zero.yaml.
                 name: keda-http-interceptor
                 port:
                   number: 8080
@@ -46,10 +45,8 @@ spec:
             pathType: Prefix
             backend:
               service:
-                # Through the interceptor too — the public host must be
-                # able to wake the app, and both hosts are listed on the
-                # InterceptorRoute. nginx's limit-rps above still fronts
-                # the now-internet-reachable interceptor for this host.
+                # The public host also needs to wake the app. Keep it in
+                # the InterceptorRoute behind nginx's rate limit.
                 name: keda-http-interceptor
                 port:
                   number: 8080

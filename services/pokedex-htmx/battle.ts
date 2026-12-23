@@ -5,8 +5,8 @@ import { BATTLE_CSS } from './css.ts'
 import { colour, esc } from './types.ts'
 
 
-// Must match `animation:floatUp 2.4s` in the CSS: morph preserves a float
-// with a stable id, so the animation runs uninterrupted across polls.
+// Match the 2.4s floatUp animation in css.ts. A stable ID keeps each
+// damage number moving across polls.
 export const LIFE_MS = 2400
 
 export const effectBand = (e: number | null | undefined): string => {
@@ -19,9 +19,8 @@ export const effectBand = (e: number | null | undefined): string => {
 
 export type Float = { id: string; slot: string; text: string; band: string }
 
-// Log entries carry no timestamp, so birth time is derived from the earliest
-// poll that saw the log at length i+1. Observing is write-once and idempotent:
-// two viewers polling must not cut each other's floats short.
+// Log entries have no timestamp. Record when this process first sees
+// each log length so viewers share the same animation timing.
 type Seen = { at: number; logLength: number }
 
 const seen = new Map<string, Seen[]>()
@@ -29,16 +28,15 @@ const seen = new Map<string, Seen[]>()
 export function observe(b: Battle, now = Date.now()): void {
   let history = seen.get(b.id) ?? []
 
-  // A shrunk log means the battle id was reused; keeping old timestamps
-  // would make every entry read as older than LIFE_MS.
+  // A shorter log may belong to a new battle with the same ID.
   if (history.length && history[history.length - 1].logLength > b.log.length) {
     history = []
   }
 
   if (!history.some((h) => h.logLength >= b.log.length)) {
     history.push({ at: now, logLength: b.log.length })
-    // Bounded by time, not count: dropping a still-needed entry pushes its
-    // birth time forward and leaves the float on screen past its animation.
+    // Keep timestamps for the full animation. Discarding one early
+    // can make an older damage number look new.
     while (history.length > 1 && now - history[0].at > LIFE_MS) history.shift()
     seen.set(b.id, history)
   }
@@ -81,11 +79,8 @@ const hpColour = (hp: number, max: number): string => {
   return f <= 0.2 ? 'var(--danger)' : f <= 0.5 ? 'var(--warn)' : 'var(--good)'
 }
 
-// The turn field each side fills, and the server's verdict on whether a
-// pokemon may fill it: your side supplies the attacker, theirs the target.
-// A missing verdict means no. Guessing one from `fainted` would be a second
-// copy of the rules, and would let a fixture without verdicts pass for a
-// battle the API could send.
+// Use the API's flags for each role. Omit the choice if the flag
+// is missing. A Pokémon that hasn't fainted can still be ineligible.
 const ROLE = {
   me: { field: 'attacker', allows: (p: BattlePokemon) => p.canAct === true },
   them: { field: 'target', allows: (p: BattlePokemon) => p.canBeTargeted === true },
@@ -93,12 +88,11 @@ const ROLE = {
 
 type SideKey = keyof typeof ROLE
 
-// The server's verdict on each move, read the same way: missing means no.
+// A missing usableMoves entry also rules out that move.
 const moveUsable = (p: BattlePokemon, i: number): boolean =>
   i < p.moves.length && p.usableMoves?.[i] === true
 
-// Every element that animates or holds state carries a stable id, so idiomorph
-// matches it across a swap and mutates in place rather than replacing.
+// Stable IDs let idiomorph reuse the HP bar and damage numbers across polls.
 export function mon(
   p: BattlePokemon, side: SideKey, i: number,
   { floats, selectable, selected, name }:
@@ -108,8 +102,8 @@ export function mon(
   const pct = p.maxHp > 0 ? Math.max(0, (p.hp / p.maxHp) * 100) : 0
   const mine = floats.filter((f) => f.slot === slot)
 
-  // Morph only touches `class` when the value changes, so the shake fires
-  // once on arrival and does not re-trigger while the float persists.
+  // Keep the hit class unchanged during the animation so a poll
+  // doesn't restart the shake.
   const hit = mine.some((f) => f.band !== 'immune')
   const hard = mine.some((f) => f.band === 'super')
 
@@ -130,9 +124,8 @@ export function mon(
   if (!selectable) {
     return `<div class="${cls}" id="mon-${slot}" data-slot="${slot}">${inner}</div>`
   }
-  // Server-rendered `checked`: idiomorph forces a live checked property to
-  // match markup, so a client-only selection would be clobbered each poll.
-  // form="turn" points at the form in battlePage(), outside the polled region.
+  // Idiomorph can reset the live radio selection to match the markup.
+  // Render checked on each poll and link the radio to the outer turn form.
   const field = ROLE[side].field
   return `<label class="${cls}" id="mon-${slot}" data-slot="${slot}"` +
     `${selected ? ' style="outline:2px solid #6d5ae0"' : ''}>` +
@@ -153,7 +146,7 @@ function banner(b: Battle, me: string, myTurn: boolean): string {
     text = myTurn ? 'your turn' : `waiting on ${b.turn}…`
     cls = myTurn ? 'mine' : 'theirs'
   }
-  // Stable id so morph mutates in place: a replaced live region announces nothing.
+  // Preserve the live region when the turn changes.
   return `<div class="banner ${cls}" id="banner" role="status" aria-live="polite"` +
     ` aria-atomic="true">${esc(text)}</div>`
 }
@@ -180,16 +173,14 @@ const sideBlock = (
   })).join('') +
   `</div>`
 
-// HATEOAS: the server does not render a control the trainer may not use, so
-// there is no client-side copy of the turn rules to drift from them.
+// Render move controls for the selected attacker on the player's turn.
 function pick(b: Battle, mine: Side, theirs: Side, sel: Turn): string {
   const attacker = mine.team[sel.attacker]
   if (!attacker || !ROLE.me.allows(attacker)) return ''
 
   const moves = attacker.moves.map((m, i) => {
-    // A move the server disabled is omitted with the reason stated, not
-    // greyed: "disabled this turn" is information a tooltip would hide. A move
-    // it gave no verdict on is not offered, and no reason is invented for it.
+    // Show "disabled this turn" only when the API says false.
+    // Omit moves with no usableMoves entry.
     if (!moveUsable(attacker, i)) {
       return attacker.usableMoves?.[i] === false
         ? `<span class="move-off">${esc(m.name)} <small>disabled this turn</small></span>`
@@ -201,8 +192,7 @@ function pick(b: Battle, mine: Side, theirs: Side, sel: Turn): string {
       `${esc(m.name)} <span style="opacity:.6">${m.power || '—'}</span></label>`
   }).join('')
 
-  // The button sends the turn as selected, so it is rendered only when the
-  // server allows every part of it; otherwise the board says what is missing.
+  // Offer the attack button only when the move and target are valid.
   const target = theirs.team[sel.target]
   let commit: string
   if (!target || !ROLE.them.allows(target)) {
@@ -213,8 +203,8 @@ function pick(b: Battle, mine: Side, theirs: Side, sel: Turn): string {
     commit = `<button id="go" type="submit" form="turn">attack ${esc(target.name)}</button>`
   }
 
-  // Every wrapper needs an id or morph rebuilds the subtree and detaches the
-  // attack button; a click landing mid-poll would then be lost.
+  // Keep IDs on the wrappers so a poll can reuse the attack button
+  // and preserve a click in progress.
   return `<div class="pick" id="pick">` +
     `<strong id="pick-who">${esc(attacker.name)}</strong> uses…` +
     `<div class="moves" id="moves">${moves}</div>` +
@@ -224,12 +214,11 @@ function pick(b: Battle, mine: Side, theirs: Side, sel: Turn): string {
 
 export type Turn = { attacker: number; move: number; target: number }
 
-// The board pre-selects only a turn the server would accept. A choice the
-// server no longer allows (fainted, disabled, or the 0 a fresh page starts
-// from) gives way to the first it does, so attacking without choosing works.
+// Keep valid choices across polls. Replace each invalid choice with
+// the first option the API allows, even if the lead has fainted.
 function legalTurn(sel: Turn, mine: Side, theirs: Side): Turn {
-  // `at` if it is allowed, else the first index that is. If none is, `at`
-  // stands, and pick() renders nothing for an attacker that may not act.
+  // Leave the index alone when nothing qualifies. pick hides the
+  // attack button if any choice is unavailable.
   const keepOrFirst = (at: number, n: number, ok: (i: number) => boolean) => {
     if (ok(at)) return at
     for (let i = 0; i < n; i++) if (ok(i)) return i
@@ -266,13 +255,9 @@ function spectating(b: Battle, floats: Float[]): string {
       : '')
 }
 
-// Polling control lives inside the fragment it swaps, so a board that should
-// stop polling simply comes back without it. hx-include sends the turn form
-// each poll so the selection round-trips: morph forces `checked` to match
-// server markup, so client-only state would be reset. hx-sync=this:replace
-// drops an in-flight poll when the next tick fires, so slow responses do not
-// pile up. ignoreActiveValue keeps morph from clobbering the value the user
-// is typing into a focused input.
+// The board carries its own trigger. Finished boards omit it.
+// Include the turn form so polls preserve the selected radio buttons.
+// A new poll replaces any unfinished one to keep requests from piling up.
 const POLL =
   ` hx-get="{url}" hx-trigger="every 1s [!document.hidden]"` +
   ` hx-sync="this:replace" hx-swap="morph:{ignoreActiveValue:true}"` +
@@ -309,8 +294,8 @@ export function board(
     `</div>`
 }
 
-// The turn form lives in the page, not the polled board fragment. The radios
-// inside the board reference it by `form="turn"` (HTML allows cross-document).
+// Keep the form outside the polled board. Its radio buttons and submit
+// button link to it with form="turn".
 export function battlePage(
   { id, trainer, first }: { id: string; trainer: string; first: string },
 ): string {
@@ -334,7 +319,7 @@ export function battlePage(
 </body></html>`
 }
 
-// No hx-trigger, so polling stops via absence-of-control, not a client counter.
+// Omit the trigger to stop polling after an error.
 export const goneBoard = (message: string): string =>
   `<div class="board" id="board">` +
   `<div class="banner over" id="banner" role="status">${esc(message)}</div>` +

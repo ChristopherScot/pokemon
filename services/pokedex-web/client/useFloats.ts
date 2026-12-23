@@ -37,7 +37,7 @@ export function useFloats(battle: Battle | null, mineIdx: number): Float[] {
         fresh.push({
           id: nextId++,
           slot: `${si === mineIdx ? 'me' : 'them'}-${i}`,
-          // An immune hit deals 0, so "-0" says nothing. Name it.
+          // Show immunity as "no effect" to avoid displaying "-0".
           text: band === 'immune' ? 'no effect' : `-${e.damage}${band === 'super' ? ' !!' : ''}`,
           band,
         })

@@ -6,7 +6,6 @@ import (
 	"gioui.org/io/key"
 )
 
-// Back must go somewhere from every non-root screen or Android closes the app mid-battle.
 func TestBackNavigatesRatherThanExiting(t *testing.T) {
 	h := newHarness(t)
 	h.ui.id.Name = "ash"
@@ -20,7 +19,7 @@ func TestBackNavigatesRatherThanExiting(t *testing.T) {
 		t.Errorf("back from the lobby went to %v, want browse", h.ui.screen)
 	}
 
-	// Root must NOT consume back, so Android can close the app.
+	// handleBack returns false at the root of the navigation stack.
 	h.ui.screen = screenBrowse
 	if consumed := h.ui.handleBack(h.gtx()); consumed {
 		t.Error("back from the Pokedex was consumed; the app can never be closed")
@@ -47,7 +46,7 @@ func TestBackConfirmsBeforeLeavingABattle(t *testing.T) {
 	}
 }
 
-// Mid-turn, back undoes the selection so the gesture agrees with the on-screen Back button.
+// Undo the last pick before asking the player to leave.
 func TestBackUndoesASelectionFirst(t *testing.T) {
 	h := newHarness(t)
 	h.ui.id.Name = "ash"

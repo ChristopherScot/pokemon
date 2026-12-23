@@ -1,7 +1,6 @@
 # yaml-language-server: $schema=config.schema.json
-# The single source of truth for this service. `homelabctl render`
-# regenerates every manifest from it, so change things here rather than
-# editing deploy/ by hand.
+# Review the diff after homelabctl render. The manifests in deploy/ also
+# include KEDA routing and network rules that this config doesn't specify.
 name: pokedex-htmx
 team: me-myself-and-i
 runtime: node-service
@@ -16,10 +15,7 @@ resources:
 hardened: true
 metrics: true
 
-# LAN only. There is deliberately no `public: true` host here: this is a
-# port of pokedex-web kept for comparison, not a second front door. The
-# name resolves to 192.168.50.225, which only the internal controller
-# serves.
+# The HTMX site uses only the LAN ingress controller.
 ingress:
     hosts:
         - pokedex-htmx.home.chrisscotmartin.com

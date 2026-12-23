@@ -2,73 +2,80 @@
 
 Owned by me-myself-and-i.
 
-## Usage
+## Play on Android
 
-The pokédex and a full battle, as an Android app. Go and
-[Gio](https://gioui.org/) — one codebase, no Java or Kotlin.
+Download `pokedex-mobile.apk` from a
+[pokedex-mobile release](https://github.com/ChristopherScot/pokemon/releases)
+and open it on your phone. Allow Android to install apps from that
+source if prompted. The phone needs access to
+`https://pokemon.home.chrisscotmartin.com/api`.
 
-Five screens: register, browse, lobby, team picker, battle.
+Each CI release uses a new debug key. Android refuses to upgrade an
+app signed with a different key. Uninstalling the old app first also
+removes its saved trainer.
 
-The Android build talks to the deployed API (`api_android.go`), so a
-phone needs nothing running alongside it. The desktop build is for
-development and talks to a local API at `http://127.0.0.1:3000`
-(`api_desktop.go`): start one from the repository root with `make run`,
-or `make run-api` for the API alone. `POKEDEX_URL` overrides either
-default; from the repository root, `make run-mobile` points it at
-`PORT_API` unless you have set it.
+Register a trainer if the app asks for a name. On the **Pokedex** tab,
+search by name or type and tap three Pokémon in team order. Tap a
+pick again to remove it.
 
-On first launch it looks for a saved trainer. On a desktop that is the
-same identity file the CLI writes, so a terminal and a window share a
-trainer; on Android each app has its own storage, so it asks for a name
-instead — which is what the register screen is for. Browsing uses the
-API above, while the lobby and battles use the server the trainer
-registered with.
+Open **Lobby** and choose a battle.
 
-`make run` opens it in a window on your desktop, which is the fast way
-to work on it. `make apk` builds something a phone can install.
+- To host, tap **Open a new battle**, then **Start battle**. You can
+  browse other tabs while you wait. The app brings you back to the
+  battle when someone joins, and you move first.
+- To join, tap a waiting trainer and confirm with **Join battle**.
 
-## Build
+On your turn, tap a Pokémon, a move and a target. If there's only one
+target, tapping the move sends the turn.
 
-```sh
-make run              # on your desktop, in a window
-make apk              # an installable Android APK
-make apk-check        # checks the tools make apk needs, except the NDK
-```
+## Run on desktop
 
-`make apk` needs the Android SDK in `ANDROID_HOME`, with build-tools, a
-platform (`platforms/android-NN`) and an NDK; a JDK 11 or newer, because
-build-tools' `d8` is Java 11 bytecode (`sdkmanager`, which installs the
-SDK, needs 17, and CI uses 17); and `python3`.
-`make apk-check` runs the checks
-`make apk` runs first. They cover all of these except the NDK, which
-gogio reports itself before it compiles anything, and they check the
-`javac` gogio uses (`$JAVA_HOME/bin/javac` when `JAVA_HOME` is set), so
-a Java runtime without a compiler fails them. gogio is installed on
-first use.
+The [Gio](https://gioui.org/) desktop build uses
+`http://127.0.0.1:3000`. To try it with an in-memory API, run
+`DATABASE_URL= PORT=3000 go run .` in `services/pokedex`. In a second
+terminal, run `make run` in `services/pokedex-mobile`.
 
-The APK is signed with a debug key, which is enough for a phone to
-install after allowing unknown sources. Locally that is the Android
-debug key in `~/.android/debug.keystore`, which `make apk` creates if it
-is missing and then reuses, so your own builds upgrade one another. CI
-makes a new key on every run. Android identifies an app by (app id,
-signing key) and refuses an upgrade signed with a different key, so a
-release cannot replace an earlier release or a local build, nor a local
-build a release: uninstall first. A local build is also versionCode 1
-(`VERSION_CODE`) and CI uses its run number, so a local build over a
-release is refused as a downgrade too.
+For PostgreSQL, follow the [repository setup](../../README.md), then
+run `make run-api` and `make run-mobile` in separate terminals at the
+repository root. Use the same `PORT_API` for both commands.
 
-## Testing
+`POKEDEX_URL` overrides the default for browsing and registration.
+The lobby and battles use the API address saved with your trainer.
+On desktop the app shares `pokedex/trainer.json` in your user config
+directory with the CLI and TUI.
+
+## Build and test
+
+Run these commands in `services/pokedex-mobile`. The stale-token test
+can delete your saved trainer, so give it a temporary config directory.
 
 ```sh
-make test             # go vet and go test -race. CI runs this and make build.
+make build             # desktop binary
+tmp=$(mktemp -d) && HOME="$tmp" XDG_CONFIG_HOME="$tmp" make test
 ```
 
-The API client this uses is generated in `../pokedex`. Regenerate it with
-`make regen` from the repository root; this directory has no spec of its
-own.
+`make test` runs `go vet` and `go test -race`. To regenerate the shared
+API client in `../pokedex`, run `make regen` from the repository root.
 
-## Deploy
+## Build an APK
 
-CI builds a signed APK and attaches it to a GitHub Release when the
-version in `VERSION` changes. There is no store listing; people install
-the APK directly.
+Set `ANDROID_HOME` to an Android SDK with build-tools, a numbered
+platform such as `platforms/android-35` and the NDK. Install Python 3
+and a JDK. The build checks for Java 11 or newer. Use JDK 17 for
+`sdkmanager` and to match CI. Add the directory where `go install`
+writes binaries to your `PATH`.
+
+```sh
+make apk-check         # check the SDK layout, Java compiler and runtime, and Python
+make apk               # install gogio if needed and build pokedex-mobile.apk
+```
+
+The check looks for `javac` in `$JAVA_HOME/bin` if set, or on `PATH`
+otherwise. It reports whether `gogio` is installed. During the build,
+`gogio` checks for the NDK.
+
+Local builds create `~/.android/debug.keystore` if missing and reuse it
+for later builds. Android rejects a downgrade even with the same key.
+`VERSION_CODE` defaults to 1 locally. CI uses the workflow run number.
+After tests pass on `main`, a change to this directory's `VERSION`
+triggers a GitHub release with the APK and its checksum.

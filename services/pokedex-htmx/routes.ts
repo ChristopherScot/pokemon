@@ -21,8 +21,8 @@ import { filters, grid, page, teamSlots, url, type Ctx } from './pokedex.ts'
 import { esc, TEAM_SIZE } from './types.ts'
 
 
-// Shape-check: JSON.parse returns truthy junk (5, "hi") that would sail past
-// `if (!me)` and send `X-Trainer-Token: undefined` to the API.
+// Require both fields before forwarding the token. Valid JSON alone
+// could still be a number, a string or an incomplete trainer.
 export const readTrainer = (request: FastifyRequest): Trainer | null => {
   const m = /(?:^|;\s*)trainer=([^;]+)/.exec(request.headers.cookie || '')
   if (!m) return null
@@ -37,8 +37,7 @@ export const readTrainer = (request: FastifyRequest): Trainer | null => {
   }
 }
 
-// decodeURIComponent throws on a bad escape; a cookie ships every request, so
-// an unguarded decode would be a permanent 500 until the user clears cookies.
+// Ignore malformed escapes so a bad cookie can't break every page load.
 const readResume = (request: FastifyRequest): string => {
   const m = /(?:^|;\s*)battle=([^;]+)/.exec(request.headers.cookie || '')
   if (!m) return ''
@@ -49,16 +48,14 @@ const readResume = (request: FastifyRequest): string => {
   }
 }
 
-// Repeated `team` fields, deduped before the cap so a,a,b,c keeps c. The API
-// accepts three-of-a-kind, and float placement matches on the first slot with
-// that name, so dedupe is enforced here.
+// Keep the first three distinct names. The API allows duplicates,
+// but damage numbers only match the first slot with a given name per team.
 export const readTeam = (v: unknown): string[] => {
   const all = v === undefined ? [] : Array.isArray(v) ? v : [v]
   return [...new Set(all.map(String).filter(Boolean))].slice(0, TEAM_SIZE)
 }
 
-// Every page, not the first: the dex outgrew one page, and a single
-// listPokemon would silently render part of it.
+// Collect every page for the selected type so name search covers the full list.
 const allPokemon = async (client: PokedexClient, type: string): Promise<Pokemon[]> => {
   const out: Pokemon[] = []
   for await (const mon of listPokemonIter({ client, query: type ? { type } : {} })) {
@@ -69,13 +66,11 @@ const allPokemon = async (client: PokedexClient, type: string): Promise<Pokemon[
 
 const one = (v: unknown): string => (typeof v === 'string' ? v : '')
 
-// HttpOnly because the trainer cookie holds an API token; both cookies are
-// server-read only. Secure is dropped for local HTTP via INSECURE_COOKIES.
+// Both cookies stay HttpOnly. Use INSECURE_COOKIES only for local HTTP.
 const COOKIE_FLAGS = 'Path=/; HttpOnly; SameSite=Lax'
   + (process.env.INSECURE_COOKIES ? '' : '; Secure')
 
-// Unfiltered lookup: a pick made before filtering has no entry in ctx.pokemon
-// to read a sprite from.
+// Look up team sprites separately because a type filter can hide a pick.
 async function spritesFor(client: PokedexClient, names: string[]): Promise<Record<string, string>> {
   if (names.length === 0) return {}
   const out: Record<string, string> = {}
@@ -88,8 +83,7 @@ async function spritesFor(client: PokedexClient, names: string[]): Promise<Recor
 }
 
 export function register(app: FastifyInstance, client: PokedexClient) {
-  // Asset URLs one per line, so CI can fetch each and prove browser scripts
-  // are bundled in rather than read from a disk the image does not have.
+  // List one URL per line so callers can fetch each bundled asset.
   app.get('/assets', async (_request, reply) =>
     reply.type('text/plain').send([...byURL.keys()].join('\n') + '\n'))
 
@@ -102,8 +96,8 @@ export function register(app: FastifyInstance, client: PokedexClient) {
       .send(hit.body)
   })
 
-  // Everything the page needs is in the URL, so a link and a reload restore
-  // the same state.
+  // The URL carries the type filter, team and pending battle ID.
+  // The resume link comes from a cookie.
   app.get('/', async (request, reply) => {
     const q = request.query as Record<string, unknown>
     const active = one(q.type)
@@ -122,9 +116,7 @@ export function register(app: FastifyInstance, client: PokedexClient) {
         listTypes({ client }),
       ])
     } catch (err) {
-      // Not only unreachable: allPokemon throws for a server that
-      // answered an error too, where the single call used to report
-      // that through list.error.
+      // The iterator throws on API errors as well as network failures.
       request.log.error({ err }, 'pokedex request failed')
       return reply.code(502).type('text/plain').send('pokedex API unavailable\n')
     }
@@ -141,8 +133,7 @@ export function register(app: FastifyInstance, client: PokedexClient) {
     }, one(q.error)))
   })
 
-  // Stateless: the current team comes in on the form, the new team goes back
-  // out as hidden inputs. A team only becomes server state at open/join.
+  // Each request supplies the current team and gets updated hidden inputs.
   app.post('/team', async (request, reply) => {
     const q = request.query as Record<string, unknown>
     const body = (request.body ?? {}) as Record<string, unknown>
@@ -162,8 +153,7 @@ export function register(app: FastifyInstance, client: PokedexClient) {
     const active = one(body.active)
     const join = one(body.join)
 
-    // Types are fetched too because the filter nav is re-rendered, and its
-    // links carry the team.
+    // Rebuild type links with the new team.
     let pokemon, typeList
     try {
       ;[pokemon, typeList] = await Promise.all([
@@ -171,9 +161,6 @@ export function register(app: FastifyInstance, client: PokedexClient) {
         listTypes({ client }),
       ])
     } catch (err) {
-      // Not only unreachable: allPokemon throws for a server that
-      // answered an error too, where the single call used to report
-      // that through list.error.
       request.log.error({ err }, 'pokedex request failed')
       return reply.code(502).send('pokedex API unavailable')
     }
@@ -185,10 +172,8 @@ export function register(app: FastifyInstance, client: PokedexClient) {
       resume: readResume(request),
     }
 
-    // Three fragments (slots, grid, filters) because a pick changes all three:
-    // a third pick disables every non-picked card, and every filter link
-    // carries the team. Client/page.js re-applies its search filter on the
-    // new grid via htmx:afterSettle. hx-push-url keeps the team in the URL.
+    // Update the grid and filters alongside the slots. A full team disables
+    // unpicked cards, and the links and browser URL need the new picks.
     return reply
       .type('text/html')
       .header('HX-Push-Url', url({ active, join, team: next }))
@@ -220,14 +205,12 @@ export function register(app: FastifyInstance, client: PokedexClient) {
   app.get('/battle/rename', async (_request, reply) =>
     reply.type('text/html').send(registerRow()))
 
-  // Registers and, if the pending team/join rode along, commits in one shot.
-  // A rejected name comes back 200 with the form and reason; htmx discards
-  // 4xx bodies, so a 409 would leave the page silent.
+  // Register and finish any pending open or join. Return form errors
+  // with HTTP 200 so htmx displays them.
   app.post('/battle/register', async (request, reply) => {
     const body = (request.body ?? {}) as Record<string, unknown>
     const name = one(body.name).trim()
-    // Same POST serves two forms (lobby row, pokedex dialog); each has to get
-    // its own shape back or the swap would replace the wrong element.
+    // Return the form that submitted the name, either the lobby row or the dialog.
     const fromDialog = one(body.commit) !== '' || one(body.join) !== '' ||
       readTeam(body.team).length > 0
     const again = (why: string) =>
@@ -287,7 +270,7 @@ export function register(app: FastifyInstance, client: PokedexClient) {
     }
   }
 
-  // Battle id in a cookie so the pokedex can offer a way back to it.
+  // Save the ID for the return link on the Pokédex page.
   const toBattle = (reply: FastifyReply, id: string) =>
     reply
       .header('set-cookie', `battle=${encodeURIComponent(id)}; ${COOKIE_FLAGS}; Max-Age=86400`)
@@ -295,8 +278,7 @@ export function register(app: FastifyInstance, client: PokedexClient) {
       .code(204)
       .send()
 
-  // 401 means no trainer yet: return the name dialog carrying the pending
-  // team, join and active filter so registering finishes the original intent.
+  // After a rejected token, carry the picks and battle ID through registration.
   const rejected = (
     reply: FastifyReply, status: number, team: string[], join: string, active: string,
   ) => {
@@ -329,8 +311,7 @@ export function register(app: FastifyInstance, client: PokedexClient) {
     return reply.type('text/html').send(await downloadsFooter(one(q.os), one(q.arch)))
   })
 
-  // First board is rendered into the page so it does not flash empty before
-  // the first poll.
+  // Include the board in the page so it appears before the first poll.
   app.get<{ Params: { id: string } }>('/battle/:id', async (request, reply) => {
     const me = readTrainer(request)
     if (!me) return reply.redirect('/battle')
@@ -343,8 +324,7 @@ export function register(app: FastifyInstance, client: PokedexClient) {
       .send(battlePage({ id: request.params.id, trainer: me.name, first }))
   })
 
-  // No cookie means spectator, not an error: an empty name never matches a
-  // side, so board() renders the watching view.
+  // A board request without a trainer gets the spectator view.
   app.get<{ Params: { id: string } }>('/battle/:id/board', async (request, reply) => {
     const me = readTrainer(request)
     const q = request.query as Record<string, unknown>
@@ -395,10 +375,8 @@ export function register(app: FastifyInstance, client: PokedexClient) {
 
 const ZERO: Turn = { attacker: 0, move: 0, target: 0 }
 
-// Garbage clamps to 0, an index every team and move list has. That makes it
-// a placeholder, not a legal turn: slot 0 may have fainted. Legality is the
-// server's call. board() moves a choice it does not allow to one it does,
-// and the API refuses a submitted turn it does not allow.
+// Use zero for malformed indices. Slot zero can still be unavailable.
+// The board adjusts the defaults and the API validates submitted turns.
 export const readTurn = (v: Record<string, unknown>): Turn => {
   const n = (x: unknown, fallback = 0) => {
     const i = Number(x)
@@ -407,7 +385,7 @@ export const readTurn = (v: Record<string, unknown>): Turn => {
   return { attacker: n(v.attacker), move: n(v.move), target: n(v.target) }
 }
 
-// Carries the pending team and join so registering completes the original intent.
+// Keep the pending picks and battle ID across registration attempts.
 function nameDialog(team: string[], join: string, active = '', why = ''): string {
   const carried = team.map((t) => `<input type="hidden" name="team" value="${esc(t)}">`).join('')
   return `<div class="modal-backdrop" id="name-dialog" role="dialog" aria-modal="true"

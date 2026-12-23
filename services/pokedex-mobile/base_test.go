@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Default is chosen at compile time: phone must reach the public API, desktop must default to a local server.
+// Android needs an HTTPS endpoint off the device. Desktop builds use loopback.
 func TestTheDefaultSuitsThePlatform(t *testing.T) {
 	t.Setenv("POKEDEX_URL", "")
 	got := apiBase()
@@ -23,7 +23,6 @@ func TestTheDefaultSuitsThePlatform(t *testing.T) {
 	}
 }
 
-// Whitespace overrides must fall back to the default rather than pointing the app at nothing.
 func TestBlankOverrideFallsBackRatherThanBreaking(t *testing.T) {
 	for _, v := range []string{"", " ", "\t", "\n"} {
 		t.Setenv("POKEDEX_URL", v)

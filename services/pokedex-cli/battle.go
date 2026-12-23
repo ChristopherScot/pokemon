@@ -125,7 +125,7 @@ func joinCmd() *cobra.Command {
 			return nil
 		},
 	}
-	// fixed=1: argument one is the battle id, so the team starts at two.
+	// Skip the battle ID when completing team members.
 	cmd.ValidArgsFunction = makeTeamCompleter(pokemonNames, 1, teamSize)
 	return cmd
 }

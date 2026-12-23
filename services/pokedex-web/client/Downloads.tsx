@@ -74,7 +74,7 @@ export function Downloads() {
         const links = pickLinks(releases as Release[], plat)
         if (links.length) setState({ plat, links })
       } catch {
-        // Offline, rate limited, or blocked. Stay hidden.
+        // Leave the footer hidden if the release lookup fails.
       }
     })()
     return () => { live = false }
@@ -85,9 +85,7 @@ export function Downloads() {
   return (
     <footer id="downloads">
       <h2>Play from a terminal</h2>
-      {/* Each tool carries its OWN version, because they are not
-          released together - one line naming a single version would be
-          wrong for whichever tool is not on it. */}
+      {/* Show each tool's own version because the CLI and TUI release separately. */}
       <p className="sub">for {state.plat.label}</p>
       <div className="dl-row" id="dl-row">
         {state.links.map(({ tool, url, tag }) => (
@@ -100,9 +98,7 @@ export function Downloads() {
           </a>
         ))}
       </div>
-      {/* The escape hatch. This footer only appears for a platform we
-          build for, so anyone else - Windows, or a machine we guessed
-          wrong about - needs a way to the full list. */}
+      {/* Offer a manual download if platform detection guessed wrong. */}
       <p className="dl-other">
         <a href="https://github.com/ChristopherScot/pokemon/releases/latest"
            target="_blank" rel="noopener">All downloads &amp; other platforms</a>

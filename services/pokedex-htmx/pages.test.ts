@@ -73,10 +73,8 @@ test('the grid carries every pokemon the server returned', () => {
   assert.equal(grid(ctx()).match(/class="card/g)?.length, 4)
 })
 
-// Shaped like the API's answer, with the verdicts set the way toAPI sets
-// them (services/pokedex/battle.go): only the side to move can act, only the
-// other side can be targeted, and a fainted pokemon can do neither. A verdict
-// a caller passes in is kept.
+// Use the turn and fainted state to fill in missing role flags.
+// Tests can supply their own flags and usable moves.
 const battle = (over: Record<string, unknown> = {}) => {
   const b = ({
     id: 'b1', status: 'active', version: 1, turn: 'ash',
@@ -98,9 +96,8 @@ const battle = (over: Record<string, unknown> = {}) => {
   return b
 }
 
-// Captured from GET /battles/{id} on the real API: ash's turn, after both
-// leads (ash's rattata, misty's weedle) have fainted.
-// testdata/capture-leads-fainted.mjs captures it again.
+// Ash moves next after Rattata and Weedle faint. To capture a fresh
+// GET /battles/{id} response, run testdata/capture-leads-fainted.mjs.
 const leadsFainted = () => JSON.parse(readFileSync(
   new URL('./testdata/leads-fainted.json', import.meta.url), 'utf8')) as Parameters<typeof board>[0]['b']
 
@@ -162,9 +159,8 @@ test('targets come from the server\'s verdict, not from fainted', () => {
   assert.doesNotMatch(html, /id="go"/)
 })
 
-// The board offers only what the server's verdicts allow, so a battle with
-// a verdict missing offers nothing that verdict would decide. This fails if a
-// fallback (fainted, disabledMove) ever stands in for one again.
+// Omit choices with missing API flags, even if fainted or disabledMove
+// would suggest the player can use them.
 test('without the server\'s verdict, nothing is offered', () => {
   const noRoles = battle()
   for (const s of noRoles.sides) for (const p of s.team) { delete p.canAct; delete p.canBeTargeted }
@@ -196,8 +192,7 @@ test('a chosen target the server allows stays chosen', () => {
   assert.match(html, />attack caterpie<\/button>/)
 })
 
-// Unequal indices, so a board that put the attacker's index on the target
-// side, or the target's on the attacker side, fails here.
+// Use different indices to catch switched attacker and target fields.
 test('the attacker and the target are each read from their own field', () => {
   const html = board({ b: leadsFainted(), me: 'ash', sel: { attacker: 1, move: 0, target: 2 }, rejected: '' })
   assert.deepEqual(checked(html, 'attacker'), [1])
@@ -299,8 +294,8 @@ test('a download url that is not https never reaches an href', () => {
   assert.equal(pickLinks(good, 'darwin', 'arm64').length, 1)
 })
 
-// Asserts a deadline is ASKED FOR (an AbortSignal reaches fetch), not that a
-// real 3s timer fires — waiting the real timeout hangs node --test.
+// Check that fetch receives an AbortSignal. The fake rejects immediately
+// to avoid waiting for the three-second timeout.
 test('a github fetch that never answers gives up rather than hanging', async () => {
   let deadlineRequested = false
   const slow = ((_u: string, opts: { signal?: AbortSignal }) => {
@@ -353,8 +348,7 @@ test('the move picker keeps ids so a poll cannot detach the attack button', () =
   }
 })
 
-// htmx discards a 4xx body, so a rejected name must come back 200 or the page
-// does not move at all.
+// htmx skips 4xx responses by default. Send the error form with HTTP 200.
 test('a rejected name comes back as something htmx will actually swap', async () => {
   const res = await app.inject({
     method: 'POST', url: '/battle/register',
@@ -393,8 +387,7 @@ test('picking cards in a hurry cannot lose a pick', () => {
   assert.match(html, /class="remove"[^>]*hx-sync="#team-form:queue all"|hx-sync="#team-form:queue all"[^>]*class="remove"/s)
 })
 
-// A plain oob swap REPLACES its target and destroys queued clicks against
-// the elements it removed; morph mutates in place instead.
+// Replacing the grid would drop queued clicks on the old cards.
 test('an out-of-band grid swap does not destroy the cards it swaps', () => {
   const html = grid(ctx({ team: ['pikachu'] }), true)
   assert.match(html, /hx-swap-oob="morph"/)
@@ -403,12 +396,9 @@ test('an out-of-band grid swap does not destroy the cards it swaps', () => {
   assert.match(filters(ctx(), true), /hx-swap-oob="morph"/)
 })
 
-// hx-swap-oob does not share hx-swap's grammar: htmx splits on the first
-// colon and reads the REMAINDER as a CSS selector naming the target. So
-// "morph:outerHTML" asks it to morph into an element called outerHTML,
-// which matches nothing - htmx fires oobErrorNoTarget and drops the
-// fragment. Checking the shape rather than the spelling, because the
-// spelling is what the broken version got right.
+// In hx-swap-oob the text after a colon is a CSS selector.
+// "morph:outerHTML" targets a nonexistent outerHTML element and drops
+// the update. Use "morph" so htmx matches the fragment by ID.
 test('no out-of-band swap carries a colon', () => {
   for (const [what, html] of [
     ['grid', grid(ctx({ team: ['pikachu'] }), true)],

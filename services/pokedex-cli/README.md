@@ -4,72 +4,79 @@ Owned by me-myself-and-i.
 
 ## Usage
 
-Look things up in the pokédex, and play a battle, without leaving the
-shell. Everything comes from the `pokedex` API.
+Look up Pokémon and play battles from the shell. The CLI uses the
+deployed `pokedex` API by default. For a local API, run
+`export POKEDEX_URL=http://127.0.0.1:3000` in each shell you use,
+including the one where you register.
 
 ```sh
-pokedex-cli show pikachu             # one pokemon in detail
-pokedex-cli pokemon --type water     # the list, filtered
+pokedex-cli show pikachu
+pokedex-cli pokemon --type water
 pokedex-cli pokemon --limit 10
-pokedex-cli types                    # every type and how many have it
+pokedex-cli types                    # count Pokémon by type
 ```
 
-Battling is the same steps the web UI walks you through. Teams are
-positional and optional — the server fills in whatever you leave out,
-so naming none is the fastest way into a fight:
+### Open or join a battle
+
+Pick an unused trainer name. The CLI saves your trainer and token in
+`pokedex/trainer.json` under your user config directory. Registering
+again replaces that file.
 
 ```sh
 pokedex-cli register ash
-pokedex-cli open pikachu onix gengar   # or just: pokedex-cli open
-pokedex-cli lobby                      # who is waiting
-pokedex-cli join <battle-id> charizard blastoise venusaur
-pokedex-cli watch <battle-id>          # blocks until it is your turn
-pokedex-cli battle <battle-id>         # the current state
+pokedex-cli open pikachu onix gengar
 ```
 
-Attacking is by POSITION, 1-based, exactly as `battle` prints them —
-`attack abc123 1 2 3` is your first pokemon using its second move on
-their third:
+Share the battle ID that `open` prints. A second trainer can find it
+in the lobby and join from their own account. Replace `abc123` with
+the battle ID in these examples.
 
 ```sh
-pokedex-cli attack <battle-id> <my-pokemon> <move> <their-pokemon>
+pokedex-cli lobby
+pokedex-cli join abc123 charizard blastoise venusaur
 ```
 
-A move shown as `(disabled)` cannot be used this turn.
+Both `open` and `join` accept up to three Pokémon. Leave out any or
+all of the names and the server fills the empty slots at random.
 
-`pokedex-cli update` replaces the binary with the newest release.
-
-It talks to the deployed API by default. Point it at a local one with
-`POKEDEX_URL`:
+### Take a turn
 
 ```sh
-POKEDEX_URL=http://127.0.0.1:3000 pokedex-cli types
+pokedex-cli watch abc123
+pokedex-cli battle abc123
+pokedex-cli attack abc123 1 2 3
 ```
 
-Run it without installing: `make run ARGS='show pikachu'`.
+`watch` prints events until your turn or the end of the battle, with
+a 30-minute timeout. `battle` shows the current state. Use the numbers
+it prints, starting at 1. The example attack uses your first Pokémon's
+second move on the opponent's third Pokémon. A move marked
+`(disabled)` is unavailable this turn.
 
-## Build
+## Build and test
+
+Run these commands in `services/pokedex-cli`.
 
 ```sh
-make build            # compile
-make run ARGS='...'   # run without installing
+make build
+make run ARGS='show pikachu'   # run without installing
 ```
 
-Releases are built by CI and published to GitHub Releases;
-`pokedex-cli update` pulls the newest one.
-
-## Testing
+The stale-token tests can delete your saved trainer. Run `go vet` and
+`go test -race` with a temporary config directory.
 
 ```sh
-make test             # go vet and go test -race. What CI runs.
+tmp=$(mktemp -d) && HOME="$tmp" XDG_CONFIG_HOME="$tmp" make test
 ```
 
-The API client this uses is generated in `../pokedex`. Regenerate it with
-`make regen` from the repository root; this directory has no spec of its
-own.
+Use `Makefile.local` for local targets. To regenerate the shared API
+client in `../pokedex`, run `make regen` from the repository root.
 
-## Deploy
+## Releases
 
-Not deployed — this is a binary people install, not a service. CI
-attaches one per platform to a GitHub Release when the version in
-`VERSION` changes.
+A change to this directory's `VERSION` on `main` triggers a release
+after tests pass. CI publishes archives for macOS and Linux on
+[GitHub Releases](https://github.com/ChristopherScot/pokemon/releases).
+
+Use `pokedex-cli update --check` to check for an update and
+`pokedex-cli update` to install it. Local `dev` builds skip updates.

@@ -19,7 +19,6 @@ func mon(name string, hp, maxHP int, fainted bool) api.BattlePokemon {
 	}
 }
 
-// Version is stamped by CI's -ldflags; a released build reporting "dev" means the flag was dropped.
 func TestVersionHasADefault(t *testing.T) {
 	if version == "" {
 		t.Error("version is empty; the ldflags default was removed")
@@ -51,7 +50,7 @@ func TestToggleTeamStopsAtThree(t *testing.T) {
 	if got := toggleTeam(team, "d"); len(got) != 3 {
 		t.Errorf("a fourth pick was accepted: %v", got)
 	}
-	// Deselecting must still work at full, or the UI would be stuck.
+	// A full team still needs a way to swap a pick.
 	if got := toggleTeam(team, "b"); len(got) != 2 {
 		t.Errorf("could not deselect from a full team: %v", got)
 	}
@@ -67,7 +66,6 @@ func TestTeamPositionIsOneBased(t *testing.T) {
 	}
 }
 
-// A server reporting hp>maxHp must not draw a bar past its track.
 func TestHPFractionIsClamped(t *testing.T) {
 	for _, tc := range []struct {
 		hp, max int
@@ -95,7 +93,6 @@ func TestMoveLabelShowsADashForStatusMoves(t *testing.T) {
 	}
 }
 
-// Asserts battletext reaches the UI without duplicating battletext's own tests.
 func TestSummariseUsesTheSharedWording(t *testing.T) {
 	p := mon("pikachu", 20, 20, false)
 	plain := summarise(p)
@@ -108,7 +105,7 @@ func TestSummariseUsesTheSharedWording(t *testing.T) {
 	}
 }
 
-// The server addresses Pokemon by position; a fainted one must not renumber the others.
+// The server uses the original team positions even after a Pokémon faints.
 func TestAliveIndexesArePositions(t *testing.T) {
 	side := api.Side{Team: []api.BattlePokemon{
 		mon("a", 0, 20, true),
@@ -134,7 +131,6 @@ func TestDefaultTargetSkipsTheFainted(t *testing.T) {
 	}
 }
 
-// The banner is the only always-visible place to say whose turn it is; it must never be empty mid-battle.
 func TestTurnBannerAlwaysSaysSomething(t *testing.T) {
 	b := &api.Battle{Status: "active", Turn: api.NewOptString("misty")}
 	if got := turnBanner(b, nil); !strings.Contains(got, "misty") {
@@ -151,7 +147,6 @@ func TestTurnBannerAlwaysSaysSomething(t *testing.T) {
 	}
 }
 
-// The log must trim rather than push controls off screen.
 func TestRecentLogTrimsToTheNewest(t *testing.T) {
 	b := &api.Battle{}
 	for i := 0; i < 10; i++ {
@@ -188,7 +183,7 @@ func TestPickStageNamesTheNextTap(t *testing.T) {
 	}
 }
 
-// The server accepts almost any name and there is no rename, so a stray thumb sticks permanently.
+// The app has no rename screen, so check the name before registration.
 func TestBadTrainerNamesAreRefusedBeforeTheyStick(t *testing.T) {
 	for name, wantBad := range map[string]bool{
 		"":              true,

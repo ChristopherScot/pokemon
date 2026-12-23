@@ -1,149 +1,110 @@
 # pokedex-htmx
 
-Owned by me-myself-and-i.
+Browse the Pokédex and battle another trainer on the LAN at
+[pokedex-htmx.home.chrisscotmartin.com](https://pokedex-htmx.home.chrisscotmartin.com).
+Pick up to three Pokémon and click **Ready to battle**. The API fills
+empty slots at random. To join someone else's battle, open **Battle
+lobby**, click **join** beside a trainer's name and pick your team.
 
-New here? Start at the [repo README](../../README.md) and get the API
-running first; nothing below works without it.
+## Run locally
 
-## Usage
-
-The same application as [`pokedex-web`](../pokedex-web) — browse the
-pokédex, pick a team of three, open or join a battle, play it out —
-with the same screens and the same behaviour. A pixel diff of the
-battle board between the two is zero.
-
-The difference is how: the server sends HTML, htmx swaps it in, and
-there is no client-side model of the game. It is LAN only, at
-`pokedex-htmx.home.chrisscotmartin.com`, because it exists to be read
-next to the React version rather than to be a second front door.
-
-### What is worth looking at
-
-**The battle board is zero lines of JavaScript.** It repaints every
-second and still animates HP bars, damage numbers and hit-shakes,
-because `hx-swap="morph:..."` mutates the existing nodes instead of
-replacing them. That only works if everything that animates carries a
-stable `id` — see `battle.ts`.
-
-**The server does not render controls you may not use.** A move that is
-disabled this turn is absent, not greyed out. A finished battle comes
-back with no `hx-trigger`, so polling stops because the control is gone
-rather than because a script counted failures. A spectator gets a
-different board, not the same one with the buttons switched off. That
-deleted an 18-line copy of the server's turn rules that the React
-version still has to keep.
-
-**The team is a form, not a session.** Your picks are hidden inputs
-posted with the form that submits them, and pushed into the URL — so
-they survive a reload, and the link is shareable, which the React
-version's `sessionStorage` cannot do.
-
-The JavaScript that remains is deliberate, and `client/page.js` says
-why: a search filter over cards already on the page, a `ResizeObserver`
-for the sticky header, and a WebGL probe that detects Apple Silicon
-because the server cannot. The browser never receives JSON.
-
-## Build
+Use Node 24 or later. Start an in-memory API from the repository root
+in a separate terminal.
 
 ```sh
-make deps
+cd services/pokedex
+DATABASE_URL= PORT=3000 go run .
+```
+
+Restarting this API clears trainers and battles. For PostgreSQL, see
+the [repository setup](../../README.md).
+
+Start the front end from `services/pokedex-htmx`.
+
+```sh
 POKEDEX_URL=http://127.0.0.1:3000 PORT=3002 INSECURE_COOKIES=1 make run
 ```
 
-<http://localhost:3002>.
+Open <http://localhost:3002>. `make run` builds the shared TypeScript
+client and runs `npm start` with Node's `--preserve-symlinks` flag.
 
-`INSECURE_COOKIES=1` is for local work only. The trainer cookie carries
-an API token, so it is `Secure` by default — and a `Secure` cookie is
-dropped over plain HTTP, which means without this you can register and
-nothing happens.
+Use `INSECURE_COOKIES` only for local HTTP. Any nonempty value removes
+`Secure` from the trainer and battle cookies. Both stay `HttpOnly`.
+The trainer cookie contains the API token.
 
-`make run` uses `npm start`, which passes flags the server needs;
-running `node server.ts` directly fails in ways that look like a code
-problem. `make run-dist` runs the built bundle from an empty directory,
-which is how the image lays it out.
+## How the pages update
 
-### Layout
+[Fastify routes](routes.ts) call the Pokédex API and return HTML.
+htmx swaps the updated parts of each page. Compare the
+[React client](../pokedex-web) to see the same screens built in the browser.
 
-| | |
-|---|---|
-| `routes.ts` | every endpoint |
-| `pokedex.ts` | the grid, the team form, the page shell |
-| `battle.ts` | the board fragment and its stable ids |
-| `lobby.ts` | the lobby and the 3s waiting list |
-| `css.ts` | the stylesheets, lifted verbatim from pokedex-web |
-| `client/page.js` | the three scripts that remain |
-| `vendor/` | htmx and idiomorph, vendored, no build step |
+- [The Pokédex](pokedex.ts) keeps picks in hidden inputs. Each change
+  updates the URL so you can reload or share a team. The form queues
+  quick clicks, and idiomorph updates the cards in place so the grid
+  keeps those clicks.
+- [The lobby](lobby.ts) refreshes the waiting list every three seconds
+  while the tab is visible. If registration fails, the server returns
+  the form and error with HTTP 200 so htmx displays them.
+- [The board](battle.ts) polls every second while visible. Each poll
+  includes the selected attacker, move and target. The server keeps
+  choices the API allows and picks the first available replacement for
+  any that have become invalid. Finished boards omit the poll trigger.
 
-## Testing
+A disabled move appears as text. If the API omits the move's
+`usableMoves` entry, the board leaves it out. Stable element IDs let
+idiomorph update HP bars and damage numbers without restarting each
+animation on every poll.
 
-```sh
-make test         # typecheck, then node --test
-```
+[The page script](client/page.js) filters cards by name, measures the
+sticky header and detects the platform for the downloads footer. It
+also tracks pending htmx requests for the browser test.
 
-### The browser journey
+## Build and test
 
-The `journey` job in `.github/workflows/pokedex-htmx.yaml` runs this,
-against a stack it starts itself. `make test` does not: it needs a
-browser, and Playwright is installed in that job rather than in this
-service's dependencies, so a browser is not downloaded on every `npm ci`.
-
-`e2e/journey.js` drives two players through a whole game in a real
-browser. The host picks a team and registers when asked; the guest
-registers in the lobby and joins from it. The host takes the first turn,
-choosing a target other than the one the board pre-selects, wanders back
-to the pokedex and returns to the battle, and then the two play on until
-one of them wins. After the first turn each side aims at the first target
-offered, so each lead falls early and most of the game is played with a
-fainted lead.
-
-Each turn is taken the way a player takes it: click an attacker, a move
-and a target, wait until the server's own markup shows them chosen, then
-attack, and check that the attack landed on the chosen target. It uses
-only damaging moves and cycles through them, so a target immune to one
-move costs a turn rather than stalling the game. At
-the end both boards must name the winner and stop polling. A run takes
-under a minute locally.
-
-It exists because the bugs that reached production got past the unit
-tests AND a zero-pixel diff against the React version. A name that was
-already taken did nothing at all — htmx discards the body of a 4xx, so
-the page never moved — and clicking three cards quickly left ONE
-pokemon picked, because the out-of-band grid swap replaced the cards
-mid-click and took the queued clicks with them. Neither reproduces with
-a wait between clicks, which is why the scripted tests all passed.
-
-The whole stack, no database needed — the API keeps state in memory
-when `DATABASE_URL` is unset:
+Run these commands in `services/pokedex-htmx`.
 
 ```sh
-(cd ../pokedex && PORT=3000 go run .) &
-POKEDEX_URL=http://127.0.0.1:3000 PORT=3001 INSECURE_COOKIES=1 npm start &
-
-# from a directory that has playwright installed
-B=http://127.0.0.1:3001 node e2e/journey.js
+make test             # type-check, check the embedded page script and run node --test
+make build            # bundle the server and scripts in dist/server.js
 ```
 
-It prints PASS or FAIL for each check and carries on past a FAIL.
-During the game it prints one line per turn: who attacked whom with
-which move for how much damage, and how many clicks it had to repeat because the board did not
-show them within 3s (usually a stale poll undoing them).
-Anything that stops it early, such as a turn that cannot be played or a
-page that never reaches the state a step waits for, prints `FAILED at`
-with the step, and the turn number during the game. It exits non-zero if
-any check failed, it stopped early, or a page threw, got a 5xx or dropped
-an out-of-band swap.
+After changing `client/page.js` or either library in `vendor/`, run
+`npm run vendor` to regenerate `vendor/sources.ts`. Both development
+and production serve those embedded copies. `make run-dist` starts
+the server from a temporary directory with just the bundle. Use the
+same environment variables as for `make run`.
 
-If you bump htmx or idiomorph in `vendor/`, run `npm run vendor` to
-regenerate `vendor/sources.ts`. They are compiled into the bundle as
-strings on purpose: the image ships `dist/server.js` and nothing else,
-so a file read from disk at runtime works locally and 500s in
-production.
+### Play a full game in Chromium
 
-## Deploy
+With the local API and front end running, open another terminal in
+`services/pokedex-htmx`. The [journey job](../../.github/workflows/pokedex-htmx.yaml)
+installs Playwright separately. These commands do the same locally.
 
-CI builds and pushes an image on every push to `main`;
-argocd-image-updater rolls it out. Manifests are generated from
-`config.yaml` by `homelabctl render` — change the config, not `deploy/`.
+```sh
+npm install --no-save playwright
+npx playwright install chromium-headless-shell
+B=http://127.0.0.1:3002 node e2e/journey.js
+```
 
-There is deliberately no `public: true` host: this service is reachable
-on the LAN only.
+[The test](e2e/journey.js) checks rapid team picks, registration and
+joining from the lobby. The host changes the first target, attacks,
+then leaves the board and returns through the Pokédex. Each turn checks
+where the hit landed. Both boards must show the winner and stop polling.
+
+A stale poll can undo a click. The test retries if the board hasn't
+shown the choice within three seconds and logs the repeats. It exits
+with a nonzero status for failed checks, page errors, HTTP 5xx replies
+or missing out-of-band swap targets. If it stops early, look for
+`FAILED at` and the last few battle events.
+
+## Deployment
+
+The [workflow](../../.github/workflows/pokedex-htmx.yaml) builds an image
+when the service, shared client or API spec changes. Matching pushes
+to `main` publish to GHCR. Pull requests build without pushing.
+
+Run `homelabctl check deploy` here to validate the manifests. Review the
+diff after `homelabctl render`. The [checked-in manifests](deploy/pokedex-htmx)
+route traffic through the KEDA HTTP interceptor and allow it to reach
+the pod. The source `networkpolicy.yaml` omits the `keda` namespace.
+A fresh render can remove those changes.

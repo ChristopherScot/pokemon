@@ -8,7 +8,6 @@ import { BattleBoard } from './Battle.tsx'
 
 type Mon = BattlePokemon
 
-// Real values from pokedex.json so fixtures don't lie about what the components render.
 const move = (over: Partial<Move>): Move => ({
   name: 'tackle', type: 'normal', power: 40,
   description:
@@ -77,7 +76,6 @@ test('a fainted pokemon cannot be chosen, and is still a button', () => {
   expect(alive).toBeTruthy()
   expect(alive).not.toBeDisabled()
 
-  // queryByRole skips disabled buttons for some roles; use hidden: true.
   const fainted = screen.getByRole('button', { name: /geodude/, hidden: true })
   expect(fainted).toBeDisabled()
 })

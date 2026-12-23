@@ -1,12 +1,9 @@
 # pokedex-mobile
 #
-# Copied from homelabctl's go-mobile template and kept by hand since.
-# Nothing regenerates it, so a template fix arrives only when someone
-# carries it across: by hand, or by running `homelabctl init
-# --overwrite Makefile` and reviewing the diff, since that replaces the
-# whole file and drops what differs here. The API client it uses is
-# generated in ../pokedex; regenerate it with `make regen` from the
-# repository root.
+# We maintain this copy of homelabctl's go-mobile template by hand.
+# Review the diff if you use `homelabctl init` with `--overwrite Makefile`.
+# Here `make regen` runs go mod tidy. Run it at the repository root to
+# regenerate the shared API client in ../pokedex.
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -28,18 +25,16 @@ endif
 
 TARGET ?= desktop
 
-# Changing APPID makes it a DIFFERENT app to Android, so an install sits
-# beside the old one rather than upgrading it.
+# Changing APPID installs a second copy alongside the old app.
 APPID   ?= com.github.christopherscot.pokemon.services.pokedex_mobile
 APPNAME ?= Pokedex Mobile
 MINSDK  ?= 31
 
-# Android's integer versionCode must increase on every release or a phone
-# refuses the upgrade as a downgrade.
+# Android rejects downgrades. CI uses the workflow run number as versionCode.
 VERSION_CODE ?= 1
 VERSION      ?= $(shell head -n1 VERSION 2>/dev/null || echo v0.0.1)
 
-# Newest build-tools installed; pinning here would break on a runner bump.
+# Use the newest installed build-tools unless BUILD_TOOLS is set.
 BUILD_TOOLS ?= $(shell ls -d "$(ANDROID_HOME)"/build-tools/* 2>/dev/null | sort -V | tail -1)
 APKSIGNER   ?= $(BUILD_TOOLS)/apksigner
 KEYSTORE    ?= $(HOME)/.android/debug.keystore
@@ -47,14 +42,11 @@ KEYSTORE    ?= $(HOME)/.android/debug.keystore
 .PHONY: build
 build: build-$(TARGET)
 
-# `go build ./...` compiles every package and throws the binary away, so
-# -o and the package are load-bearing.
 .PHONY: build-desktop
 build-desktop:
 	go build -o pokedex-mobile .
 
-# gogio wants major.minor.patch.versioncode - FOUR components. Three is
-# rejected with an error that does not say which one is missing.
+# gogio expects major.minor.patch.versionCode.
 .PHONY: build-apk
 build-apk: apk-tools
 	@command -v gogio >/dev/null || go install gioui.org/cmd/gogio@latest
@@ -64,10 +56,8 @@ build-apk: apk-tools
 		-o pokedex-mobile.raw.apk .
 	@$(MAKE) --no-print-directory repack
 
-# Rewrite native libraries as STORED and 16 KB aligned, then re-sign.
-# gogio deflates them and Android mmaps a .so straight out of the APK, so
-# a compressed one cannot be installed. `zipalign -p 16` alone does NOT
-# fix it: it leaves compressed entries alone.
+# Store each .so uncompressed on a 16 KB boundary so Android can map it
+# from the APK. zipalign alone skips compressed entries.
 .PHONY: repack
 repack:
 	@python3 repack_apk.py pokedex-mobile.raw.apk pokedex-mobile.aligned.apk
@@ -89,21 +79,11 @@ repack:
 	@python3 check_apk.py pokedex-mobile.apk
 	@echo "built pokedex-mobile.apk ($(VERSION))"
 
-# Report missing tools up front, or the build reaches apksigner and fails
-# with "command not found" that says nothing about the Android SDK.
-#
-# build-tools' d8 is Java 11 bytecode, so the java it runs must be 11 or
-# newer. `java -version` reports Java 8 and older as 1.x, so for those
-# the major version is the second number.
-#
-# Each Java tool is checked where the build finds it: d8 and apksigner
-# run the java on PATH; gogio compiles with $JAVA_HOME/bin/javac, or the
-# javac on PATH when JAVA_HOME is unset. The NDK is not checked here:
-# gogio looks for it in several places and reports a missing one before
-# it compiles anything.
-#
-# The platform check follows gogio's rule: it compiles against the
-# newest platforms/android-NN and skips any whose NN is not a number.
+# Check prerequisites before starting the APK build. Like gogio, count
+# only platforms with a numeric API level. gogio checks for an NDK.
+# d8 and apksigner use java on PATH. d8 needs Java 11 or newer.
+# Older releases print 1.x, so read the second number for those.
+# gogio uses $JAVA_HOME/bin/javac if set, or javac on PATH otherwise.
 .PHONY: apk-tools
 apk-tools:
 	@fail=0; \
@@ -126,7 +106,6 @@ apk-tools:
 	command -v python3 >/dev/null || { echo "no python3 - needed to repack the APK"; fail=1; }; \
 	[ $$fail = 0 ] || exit 1
 
-# -race matches CI.
 .PHONY: test
 test:
 	go vet ./...
@@ -140,8 +119,7 @@ run:
 apk:
 	@$(MAKE) --no-print-directory build TARGET=apk
 
-# The checks make apk runs first, which leave the NDK to gogio. gogio
-# itself is not required: make apk installs it.
+# A missing gogio is fine here. The APK build installs it.
 .PHONY: apk-check
 apk-check: apk-tools
 	@command -v gogio >/dev/null && echo "gogio present" || echo "gogio missing (make apk installs it)"
@@ -156,6 +134,5 @@ clean:
 	go clean
 	rm -f pokedex-mobile pokedex-mobile*.apk
 
-# Optional: a Makefile.local beside this file adds targets of your own;
-# define help-local there to list them in `make help`.
+# Put local targets in Makefile.local. Define help-local to list them in make help.
 -include Makefile.local

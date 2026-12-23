@@ -25,7 +25,7 @@ export function useWaiting(initial: Waiting[]): Waiting[] {
             setWaiting(body.waiting ?? [])
           }
         } catch {
-          // A dropped poll is not worth showing; the next one retries.
+          // Retry on the next poll.
         }
       }
       if (live) timer = setTimeout(tick, POLL_MS)

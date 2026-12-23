@@ -1,7 +1,5 @@
 package main
 
-// Every tappable thing is at least tapTarget high (Android's 48dp accessibility floor); on the battle screen a missed tap costs a turn.
-
 import (
 	"image"
 	"image/color"
@@ -30,7 +28,7 @@ func tonalBtn(gtx layout.Context, th *material.Theme, c *widget.Clickable, label
 	return m3Button(gtx, th, c, label, btnTonal, true)
 }
 
-// rigid wraps a flex child so it sizes to its content; without clearing Min.Y a nested Flex claims the whole column.
+// rigid clears Min.Y so a nested Flex only takes the height it needs.
 func rigid(w layout.Widget) layout.FlexChild {
 	return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.Y = 0
@@ -42,7 +40,6 @@ func spacer(h int) layout.FlexChild {
 	return layout.Rigid(layout.Spacer{Height: unit.Dp(h)}.Layout)
 }
 
-// registerScreen creates a trainer; a phone has no `pokedex-cli register`.
 func (a *ui) registerScreen(gtx layout.Context, th *material.Theme) layout.Dimensions {
 	submit := func() {
 		name := strings.TrimSpace(a.nameInput.Text())
@@ -55,7 +52,7 @@ func (a *ui) registerScreen(gtx layout.Context, th *material.Theme) layout.Dimen
 	if a.regBtn.Clicked(gtx) {
 		submit()
 	}
-	// Enter submits: a phone keyboard's Go key is pressed rather than dismissed to reach a button.
+	// Send any editor submission through the same checks as a button tap.
 	for {
 		ev, ok := a.nameInput.Update(gtx)
 		if !ok {
@@ -171,21 +168,8 @@ func (a *ui) dexRow(gtx layout.Context, th *material.Theme, p api.Pokemon, i int
 	})
 }
 
-// title capitalises a name for display; the API returns lowercase ids.
-
-// initial is the monogram letter for a name, which the server may send
-// empty and may send starting with a multi-byte rune.
-//
-// Three call sites did strings.ToUpper(name[:1]) directly, next to a
-// title() that guards the empty case - so an empty name was a panic
-// inside layout, on the UI goroutine, taking the app down mid-battle.
-// In the lobby that name comes from ANOTHER player, so one empty
-// registration could stop everyone opening the Lobby tab.
-//
-// DecodeRuneInString rather than [:1] because the slice takes a BYTE:
-// a name starting with a non-Latin letter rendered as a replacement
-// box. The spec puts no pattern on a trainer name, and the CLI can
-// register any UTF-8.
+// initial reads a full rune so a multibyte name keeps its first letter.
+// Use ? for missing or invalid initials.
 func initial(s string) string {
 	r, size := utf8.DecodeRuneInString(s)
 	if size == 0 || r == utf8.RuneError {
@@ -201,7 +185,7 @@ func title(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-// teamScreen confirms the picked team and starts or joins; separate from browse so Start is never off a long list.
+// teamScreen keeps the start and join buttons separate from the scrolling Pokédex.
 func (a *ui) teamScreen(gtx layout.Context, th *material.Theme) layout.Dimensions {
 	if a.startBtn.Clicked(gtx) && teamReady(a.team) {
 		if a.joining != "" {
@@ -325,7 +309,7 @@ type waitingItem struct {
 	Team        []string
 }
 
-// navBar is the bottom tab bar; Battle is only offered when one exists so the tab never leads to an empty screen.
+// navBar disables the Battle tab until the app has a battle.
 func (a *ui) navBar(gtx layout.Context, th *material.Theme) layout.Dimensions {
 	tabs := []struct {
 		label string
@@ -391,7 +375,7 @@ func (a *ui) navItem(gtx layout.Context, th *material.Theme, c *widget.Clickable
 	})
 }
 
-// handleNav switches screens and refreshes the lobby on arrival so it is never showing a stale list.
+// handleNav requests a fresh list when the player opens the lobby.
 func (a *ui) handleNav(gtx layout.Context) {
 	dest := []screen{screenBrowse, screenTeam, screenLobby, screenBattle}
 	for i := range a.navBtns {
@@ -411,10 +395,10 @@ func (a *ui) handleBack(gtx layout.Context) bool {
 	}
 	switch a.screen {
 	case screenBrowse, screenRegister:
-		return false // root: let Android close the app
+		return false // Back has no parent screen here.
 	case screenBattle:
-		// A live battle needs one back to arm and a second to leave. A
-		// waiting one is kept when you leave it, so there is nothing to confirm.
+		// Confirm before leaving an active battle. A waiting battle
+		// stays on the Battle tab, so it needs no confirmation.
 		if a.battle != nil && a.battle.Status == api.BattleStatusActive && !a.confirmLeave {
 			a.confirmLeave = true
 			a.status = "Press back again to leave the battle"

@@ -14,11 +14,7 @@ import (
 )
 
 func index1(s, what string) (int, error) {
-	// Atoi, not Sscanf: Sscanf stops at the first byte that does not
-	// match and reports success for the prefix it consumed, so "2x",
-	// "1.9" and "2 3" all parsed as numbers and the rest was dropped
-	// in silence - `attack abc 1 2.9 3` used move 2 without a word.
-	// Atoi rejects the whole string unless it is exactly an integer.
+	// Atoi checks the whole argument. Sscanf accepted "2.9" as move 2.
 	n, err := strconv.Atoi(strings.TrimSpace(s))
 	if err != nil {
 		return 0, fmt.Errorf("%s: %q is not a number", what, s)
@@ -82,15 +78,10 @@ func printBattle(c *battleclient.Client, b *api.Battle) {
 		}
 	case c.MyTurn(b):
 		fmt.Println("\nyour moves")
-		// The first pokemon that can actually act, which is what the
-		// usage hint below has to describe. It used to read
-		// mine.Team[0] unconditionally - on the same line that
-		// guarded len(mine.Team) - so an empty team panicked, and a
-		// team whose slot 0 had a different move count printed the
-		// wrong range.
+		// The first slot may have fainted. Use the first available attacker's
+		// move count for the hint and skip it if no one can act.
 		firstUsable := -1
 		for i, p := range mine.Team {
-			// CanAct gates what we offer (server rule); the "(fainted)" label below is presentation.
 			if !battleclient.CanAct(p) {
 				continue
 			}
@@ -110,8 +101,6 @@ func printBattle(c *battleclient.Client, b *api.Battle) {
 				fmt.Printf("      %d %-16s %-9s %s%s\n", j+1, mv.Name, mv.Type, power, note)
 			}
 		}
-		// Only when there IS something to offer: with no usable
-		// pokemon the hint would describe a move nobody can make.
 		if firstUsable >= 0 {
 			fmt.Printf("\nyour move: pokedex-cli attack %s <your 1-%d> <move 1-%d> <their 1-%d>\n",
 				b.ID, len(mine.Team), len(mine.Team[firstUsable].Moves), len(theirs.Team))
@@ -182,28 +171,12 @@ func teamLine(s api.Side) string {
 	return strings.Join(names, ", ")
 }
 
-// identityHint prints what to do about an identity error, and clears
-// a token the server has forgotten.
-//
-// The wording comes from battleclient.IdentityAdvice so the CLI, the
-// TUI and the phone say the same thing. This used to be a second copy
-// of the same errors.Is ladder with its own text, and the two had
-// already drifted - the copy here still told players "trainers live
-// in its memory", which stopped being true when trainers moved to
-// postgres and a restart stopped losing them.
-//
-// The one thing that is genuinely the CLI's: clearing the stored
-// token. That is recovery rather than wording, and it belongs where
-// the file is.
-//
-// No return value: it only ever handed back its own argument, and
-// main.go printed the error separately anyway.
+// identityHint prints the shared registration advice. If the server
+// rejects the saved token, try to remove it before the next command.
 func identityHint(err error) {
 	identityHintTo(os.Stderr, err)
 }
 
-// identityHintTo is the half that does not need to be stderr, so a
-// test can read what a player would see.
 func identityHintTo(w io.Writer, err error) {
 	advice := battleclient.IdentityAdvice(err)
 	if advice == "" {
@@ -216,7 +189,6 @@ func identityHintTo(w io.Writer, err error) {
 			fmt.Fprintf(w, "  (could not remove the stored token: %v)\n", clearErr)
 		}
 	}
-	// Printed for every advice this returns, which is sound only while
-	// registering is the answer to all of them.
+	// Both missing and stale identities require registration.
 	fmt.Fprintln(w, "  pokedex-cli register <your-name>")
 }

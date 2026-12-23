@@ -15,13 +15,6 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/battleclient"
 )
 
-// battleclient.DefaultAPI, not a fourth copy of the hostname.
-//
-// The literal lived here, in battleclient, in the TUI and in the
-// mobile app - four files across three modules, and moving the
-// deployment meant finding all four with nothing failing if you
-// missed one. The CLI already imports battleclient, so it can simply
-// ask.
 func baseURL() string {
 	if u := strings.TrimSpace(os.Getenv("POKEDEX_URL")); u != "" {
 		return u
@@ -30,8 +23,7 @@ func baseURL() string {
 }
 
 func client() (*api.Client, error) {
-	// api.New, not api.NewClient: ogen's own constructor installs no
-	// timeout and no retries.
+	// api.New configures timeouts and retries for the generated client.
 	return api.New(baseURL(), "pokedex-cli")
 }
 
@@ -60,16 +52,8 @@ func pokemonCmd() *cobra.Command {
 				params.Type = api.NewOptString(typ)
 			}
 
-			// --limit is a total, not a page size, and is not sent to
-			// the server: the spec rejects a limit above its maximum
-			// rather than clamping, so --limit 60 would 400 where it
-			// should print 60 across two pages.
-			//
-			// Sending it when it IS under that maximum would spare
-			// serializing a full page to print five rows, but the
-			// maximum is not reachable from the generated client
-			// (oapi-clientgen#38) and a copy of it here would 400 every
-			// request the day the spec moved.
+			// --limit caps the total across pages. The API would reject
+			// --limit 60 as a page size, so use its default and count here.
 			var shown []api.Pokemon
 			for mon, err := range c.ListPokemonIter(ctx, params) {
 				if err != nil {
@@ -182,7 +166,7 @@ func printCard(p api.Pokemon) {
 	for _, m := range p.Moves {
 		power := fmt.Sprintf("%d", m.Power)
 		if m.Power == 0 {
-			// A status move deals no damage; printing 0 reads as a bug.
+			// Status moves have no attack power.
 			power = "-"
 		}
 		fmt.Fprintf(w, "  \t%s\t%s\t%s\n", m.Name, m.Type, power)

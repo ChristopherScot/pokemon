@@ -25,9 +25,7 @@ func (a *ui) battleScreen(gtx layout.Context, th *material.Theme) layout.Dimensi
 		return layout.Dimensions{}
 	}
 
-	// A battle nobody has joined has one side, so SideFor has no opponent
-	// to pair it with. layout keeps it watched, here and on every other
-	// screen; the join is what moves it on.
+	// A waiting battle has one side. SideFor needs two.
 	if b.Status == api.BattleStatusWaiting {
 		return a.waitingForOpponent(gtx, th, b)
 	}
@@ -40,7 +38,7 @@ func (a *ui) battleScreen(gtx layout.Context, th *material.Theme) layout.Dimensi
 	a.handleBattleTaps(gtx, b, mine, theirs)
 	a.keepWatching(b)
 
-	// Controls must be laid out before the log in flex order: a Flexed log with Rigid controls after renders the buttons at zero height.
+	// Gio measures rigid children first. Give the log the remaining height.
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		rigid(func(gtx layout.Context) layout.Dimensions {
 			return a.banner(gtx, th, b)
@@ -67,7 +65,7 @@ func (a *ui) battleScreen(gtx layout.Context, th *material.Theme) layout.Dimensi
 	)
 }
 
-// waitingForOpponent shows the battle you opened, your team, and a way out, until someone joins.
+// waitingForOpponent shows the host's team and a way back to the lobby.
 func (a *ui) waitingForOpponent(gtx layout.Context, th *material.Theme, b *api.Battle) layout.Dimensions {
 	children := []layout.FlexChild{
 		rigid(func(gtx layout.Context) layout.Dimensions {
@@ -91,11 +89,8 @@ func (a *ui) waitingForOpponent(gtx layout.Context, th *material.Theme, b *api.B
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
-// leaveBattle goes back to the lobby. A battle still waiting for an
-// opponent is kept: the server holds it open whatever the app does, allows
-// one per trainer and cannot withdraw it, so the Battle tab has to lead
-// back to it, and layout keeps watching it so the join brings the opener
-// back by itself. Any other battle is let go.
+// leaveBattle keeps a waiting battle available on the Battle tab.
+// The server allows one per trainer and has no way to cancel it.
 func (a *ui) leaveBattle() {
 	if a.battle == nil || a.battle.Status != api.BattleStatusWaiting {
 		a.battle = nil
@@ -198,7 +193,7 @@ func (a *ui) monLine(gtx layout.Context, th *material.Theme, p api.BattlePokemon
 	})
 }
 
-// hpBar draws the health bar; colour duplicates the length so it survives a colourblind eye.
+// hpBar shows remaining HP by length as well as colour.
 func hpBar(gtx layout.Context, frac float32) layout.Dimensions {
 	h := gtx.Dp(unit.Dp(8))
 	w := gtx.Constraints.Max.X
@@ -221,7 +216,7 @@ func hpBar(gtx layout.Context, frac float32) layout.Dimensions {
 func (a *ui) logPane(gtx layout.Context, th *material.Theme, b *api.Battle) layout.Dimensions {
 	evs := recentLog(b, 30)
 	return material.List(th, &a.logList).Layout(gtx, len(evs), func(gtx layout.Context, i int) layout.Dimensions {
-		// Min.X needed as well as Max.X: without it the list packs rows side by side.
+		// Reserve the full row even for a short message.
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		return layout.Inset{Bottom: gapXS}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			l := material.Label(th, unit.Sp(14), eventLine(evs[i]))
@@ -231,12 +226,12 @@ func (a *ui) logPane(gtx layout.Context, th *material.Theme, b *api.Battle) layo
 	})
 }
 
-// controls is the bottom third: one stage's options at a time, so buttons stay big enough to hit.
+// controls shows one choice at a time to leave room for large buttons.
 func (a *ui) controls(gtx layout.Context, th *material.Theme, b *api.Battle, mine, theirs api.Side) layout.Dimensions {
 	if b.Status == "finished" {
 		return tapBtn(gtx, th, &a.leaveBtn, "Back to lobby")
 	}
-	// While a turn is in flight the controls stay visible but dead, so a laggy tap cannot fire twice.
+	// Replace the buttons with a progress message during a request.
 	if a.busy {
 		l := material.Label(th, unit.Sp(14), "Sending…")
 		l.Color = m3.onSurfaceVariant
@@ -254,7 +249,6 @@ func (a *ui) controls(gtx layout.Context, th *material.Theme, b *api.Battle, min
 		)
 	}
 
-	// Undo above the options, so a mis-tap costs one tap rather than a whole unwanted turn.
 	withBack := func(w layout.Widget) layout.Dimensions {
 		if !a.sel.canGoBack() {
 			return w(gtx)
@@ -292,7 +286,8 @@ func (a *ui) controls(gtx layout.Context, th *material.Theme, b *api.Battle, min
 	}
 }
 
-// pickRow lays out one stage's options; the "choose X" a11y prefix distinguishes buttons from the same names in the team cards above.
+// pickRow prefixes accessible names with "choose" to distinguish buttons
+// from the same names on the team cards.
 func (a *ui) pickRow(gtx layout.Context, th *material.Theme, n int, btns []widget.Clickable, at func(int) (string, bool)) layout.Dimensions {
 	var children []layout.FlexChild
 	for i := 0; i < n && i < len(btns); i++ {
@@ -307,7 +302,7 @@ func (a *ui) pickRow(gtx layout.Context, th *material.Theme, n int, btns []widge
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
-// handleBattleTaps advances the three-stage selection and sends the turn once it is complete.
+// handleBattleTaps sends the move as soon as the target is known.
 func (a *ui) handleBattleTaps(gtx layout.Context, b *api.Battle, mine, theirs api.Side) {
 	if !a.bc.MyTurn(b) || b.Status == "finished" || a.busy {
 		return
@@ -319,7 +314,7 @@ func (a *ui) handleBattleTaps(gtx layout.Context, b *api.Battle, mine, theirs ap
 	switch {
 	case !a.sel.haveAttacker:
 		for i := range mine.Team {
-			// Re-check CanAct on the tap so a stale frame cannot slip one through.
+			// A Pokémon can faint between drawing the button and handling the tap.
 			if i < len(a.monBtns) && a.monBtns[i].Clicked(gtx) && battleclient.CanAct(mine.Team[i]) {
 				a.sel.attacker = i
 				a.sel.haveAttacker = true
@@ -347,13 +342,12 @@ func (a *ui) handleBattleTaps(gtx layout.Context, b *api.Battle, mine, theirs ap
 }
 
 func (a *ui) send(b *api.Battle) {
-	// Recorded before reset so a test can assert which turn went out.
 	a.lastSent = a.sel
 	a.attack(b.ID, a.sel.attacker, a.sel.move, a.sel.target)
 	a.sel.reset()
 }
 
-// keepWatching long-polls while it is not our turn, so the opponent joining or moving appears without a manual refresh.
+// keepWatching avoids starting a second watch for the same battle.
 func (a *ui) keepWatching(b *api.Battle) {
 	if a.watchingID == b.ID || b.Status == "finished" || a.bc.MyTurn(b) {
 		return

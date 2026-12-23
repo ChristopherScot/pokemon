@@ -1,84 +1,78 @@
 # pokedex-web
 
-The React front end, and the only service on the public internet
-(`pokemon.chrisscotmartin.com`). Everything it shows comes from the
-`pokedex` API — it has no database of its own.
+Browse the Pokédex and battle another trainer at
+[pokemon.chrisscotmartin.com](https://pokemon.chrisscotmartin.com).
+Select up to three Pokémon and click **Ready to battle**. The API fills
+any empty slots at random. To join a waiting trainer, follow **Battle
+lobby**, click **join**, then pick your team.
 
-New here? Start at the [repo README](../../README.md) and get the API
-running first; nothing below works without it.
+## Run locally
 
-## Usage
-
-The React front end, and the one the public internet reaches at
-`pokemon.chrisscotmartin.com`. Browse the pokédex, pick a team of three,
-open or join a battle, and play it out against another trainer.
-
-Everything it shows comes from the `pokedex` API; it has no database.
-
-[`../pokedex-htmx`](../pokedex-htmx) is the same application, feature
-for feature, written as server-rendered HTML with almost no JavaScript.
-The two render near identically on purpose — a pixel diff of the battle
-board between them is zero. Reading them side by side is the point of
-having both.
-
-## Build
+Use Node 24 or later. To try the app without PostgreSQL, start an
+in-memory API from the repository root in a separate terminal.
 
 ```sh
-make deps
+cd services/pokedex
+DATABASE_URL= PORT=3000 go run .
+```
+
+The API forgets trainers and battles when it stops. For a persistent
+database, see the [repository setup](../../README.md).
+
+From `services/pokedex-web`, run
+
+```sh
 POKEDEX_URL=http://127.0.0.1:3000 PORT=3001 INSECURE_COOKIES=1 make run
 ```
 
-<http://localhost:3001>. `PORT` matters: this service and the API both
-default to 3000.
+Open <http://localhost:3001>. Both services default to port 3000, so
+the front end needs its own port. `make run` builds the shared
+TypeScript client, installs dependencies and runs `npm start`.
 
-`INSECURE_COOKIES=1` is for local work over plain HTTP only. The trainer
-cookie carries an API token, so it is always `HttpOnly`, and `Secure`
-unless this is set to any non-empty value (`0` included). Safari
-refuses a `Secure` cookie over plain HTTP, even from localhost: without
-the flag, registering succeeds but the page still asks for a name.
-Chrome accepts it from localhost, so a missing flag can go unnoticed
-there.
+Use `INSECURE_COOKIES` only for local HTTP. The trainer cookie carries
+the API token and stays `HttpOnly`. Any nonempty value, including `0`,
+removes `Secure` so browsers can accept the cookie over HTTP.
 
-Use `npm start`, not `node server.ts` — the script passes
-`--preserve-symlinks`, without which Node cannot resolve the generated
-API client and the server dies on the first import.
+## How a page loads
 
-While editing, `npm run dev:fast` restarts on save.
+Fastify serves the HTML shell and initial data in a JSON script with
+`id="boot"`. React reads that data and renders into `#root`.
 
-### How it is put together
+- [The Pokédex route](pokedex.ts) collects every page for the selected
+  type. React filters by name and keeps team picks in `sessionStorage`.
+- [The lobby route](battle.ts) includes the waiting list. The browser
+  [refreshes it](client/useWaiting.ts) every three seconds while visible.
+- The battle page starts with the ID and trainer name. It
+  [polls for state](client/useBattle.ts) at one-second intervals while
+  visible. [The board](client/Battle.tsx) checks a turn before posting it.
 
-The server renders the page shell and ships the first payload in a
-`<script type="application/json" id="boot">` island; React mounts over
-it in the browser. That is why the grid is not in the HTML source but
-appears instantly — the data is already on the page, so there is no
-second round trip and no empty first paint.
+The browser sends game requests to Fastify, which calls the Pokédex API.
+The browser fetches sprites and GitHub releases directly. Compare the
+[htmx client](../pokedex-htmx) for server-rendered pages.
 
-| | |
-|---|---|
-| `server.ts` | Fastify: routes, logging, metrics |
-| `pokedex.ts` | the pokédex page and its CSS |
-| `battle.ts` | battle and lobby pages, the battle CSS |
-| `client/` | the React components and hooks that run in the browser |
-| `client/shared.ts` | the few rules the client needs to know |
-
-The browser talks to *this* server, which talks to the API. It never
-calls the pokédex API directly.
-
-## Testing
+## Build and test
 
 ```sh
-make test         # typecheck, then vitest + Testing Library in jsdom
+make test              # type-check and run Vitest
+make build             # build dist/server.js and dist/assets/
 ```
 
-It builds the client bundle first, because some tests render against it.
+`npm run dev:fast` builds the browser assets once and watches the Node
+server. After changing React code, restart it to rebuild the assets.
 
-## Deploy
+To run a production build locally, use the same environment as above
+and replace `make run` with `npm run start:dist`. The server reads
+`assets/.vite/manifest.json` on startup. `make run-dist` copies only the
+server bundle, so it can't start this app on its own.
 
-CI builds and pushes an image on every push to `main`;
-argocd-image-updater rolls it out. Manifests are generated from
-`config.yaml` by `homelabctl render` — change the config, not `deploy/`.
+## Deployment
 
-```sh
-homelabctl check deploy   # manifests and config
-homelabctl status         # what Argo made of it
-```
+The [workflow](../../.github/workflows/pokedex-web.yaml) builds an image
+when the service, shared client or API spec changes. It publishes to
+GHCR on matching pushes to `main`. Pull requests build without pushing.
+
+Run `homelabctl check deploy` here to check the manifests. Review the
+diff after `homelabctl render`. [The checked-in manifests](deploy/pokedex-web)
+route traffic through the KEDA HTTP interceptor and let it reach the
+pod. The source `networkpolicy.yaml` omits the `keda` namespace.
+A fresh render can remove those changes.

@@ -11,7 +11,7 @@ function read(): Pick[] {
     const raw = sessionStorage.getItem(KEY)
     return raw ? (JSON.parse(raw) as Pick[]).slice(0, TEAM_SIZE) : []
   } catch {
-    // Private mode, or something else wrote nonsense here.
+    // Storage may be unavailable or contain invalid JSON.
     return []
   }
 }
@@ -20,7 +20,7 @@ export function useTeam() {
   const [team, setTeam] = useState<Pick[]>(read)
 
   useEffect(() => {
-    try { sessionStorage.setItem(KEY, JSON.stringify(team)) } catch { /* private mode */ }
+    try { sessionStorage.setItem(KEY, JSON.stringify(team)) } catch { /* Storage is optional. */ }
   }, [team])
 
   const toggle = useCallback((pick: Pick) => {
@@ -38,7 +38,7 @@ export function useTeam() {
 
   const clear = useCallback(() => {
     setTeam([])
-    try { sessionStorage.removeItem(KEY) } catch { /* private mode */ }
+    try { sessionStorage.removeItem(KEY) } catch { /* Storage is optional. */ }
   }, [])
 
   return { team, toggle, removeAt, clear }

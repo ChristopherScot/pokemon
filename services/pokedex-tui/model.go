@@ -50,8 +50,7 @@ type model struct {
 
 	screen screen
 
-	// animating is true while a frame chain is running, so a version
-	// bump during an animation does not start a second one.
+	// animating keeps a new battle version from scheduling a second frame loop.
 	animating bool
 
 	bc      *battleclient.Client
@@ -62,15 +61,15 @@ type model struct {
 
 	battle *battleState
 
-	// team is the three names picked for the next battle, in order.
+	// team holds up to three picks in selection order.
 	team []string
 
-	// joining is the battle id being joined, empty when opening a new one.
+	// joining holds the battle ID, or an empty string for a new battle.
 	joining string
 
 	lastBattle string
 
-	// status is a transient line: an error from an action, or a hint.
+	// status shows a hint or the last action's error.
 	status string
 }
 
@@ -86,10 +85,8 @@ func newModel(c *api.Client, apiBase string) model {
 	l.SetShowStatusBar(true)
 	l.SetStatusBarItemName("pokemon", "pokemon")
 
-	// Update decides which keys quit: q and ctrl+c, on every screen.
-	// Keys a screen does not handle are passed on to the list, so the
-	// list's own quit bindings would add whatever keys the pinned
-	// bubbles release chose.
+	// Update handles quitting on all screens. The list also sees
+	// unhandled keys, so disable its own shortcuts for quitting.
 	l.DisableQuitKeybindings()
 	l.AdditionalShortHelpKeys = func() []key.Binding {
 		return []key.Binding{
@@ -165,23 +162,15 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case battleMsg:
-		// Belongs to the battle we are actually in, or it is the reply
-		// to a poll for one we have left. A tea.Cmd cannot be
-		// cancelled, so that reply still arrives - and joining a new
-		// battle inside the poll interval used to apply the OLD
-		// battle's state to the new one. Dropping it here also ends
-		// the orphaned chain, because nothing re-arms it.
+		// Leaving a battle doesn't cancel a pending request. Discard late
+		// replies before they overwrite the new battle or schedule another poll.
 		if m.battle == nil || msg.id != m.battle.id {
 			return m, nil
 		}
 		if msg.err != nil {
 			m.battle.misses++
-			// Only fatal once the retry budget is spent. Setting err on
-			// the FIRST miss replaced the whole battle - HP, teams, log -
-			// with "battle error, press esc", so misses 2 through 5 were
-			// invisible to a player who had already been told it was
-			// broken. The counter exists precisely because one miss is
-			// expected to be survivable.
+			// Keep the last battle on screen until maxPollMisses consecutive
+			// errors. A successful reply resets the count.
 			if m.battle.misses >= maxPollMisses {
 				m.battle.err = msg.err
 				m.screen = screenLobby
@@ -189,8 +178,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.battle = nil
 				return m, fetchLobby(m.bc)
 			}
-			// Keep the last good battle on screen and keep trying, but
-			// only the poll chain re-arms itself.
 			if !msg.polled {
 				return m, nil
 			}
@@ -201,18 +188,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		start := msg.battle.Version > m.battle.seen
 		m.battle.applyBattle(msg.battle)
 
-		// Re-arm only for a poll. An attack's reply is a battleMsg too,
-		// and re-arming on it started a second chain that never stopped:
-		// one more GET per second for every turn taken.
+		// Only a poll can schedule the next one. Scheduling another after
+		// an attack would start a second polling loop.
 		var cmds []tea.Cmd
 		if msg.polled {
 			cmds = append(cmds, pollBattle(m.bc, m.battle.id))
 		}
-		// One frame chain at a time. frameMsg re-arms itself while
-		// advance() reports movement, so a version bump landing during
-		// an existing drain used to start a SECOND chain - both calling
-		// advance(), so HP drained and floats expired at double speed,
-		// getting faster the more turns were played.
+		// Each frame schedules the next while the animation runs. A second
+		// loop would drain the HP bars twice as fast.
 		if start && !m.animating {
 			m.animating = true
 			cmds = append(cmds, tick())
@@ -251,16 +234,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, again
 
 	case tea.KeyPressMsg:
-		// DisableQuitKeybindings in newModel also turns off the list's
-		// ctrl+c, so ctrl+c is checked here, before the filter check,
-		// and quits even while a filter is being typed.
+		// Ctrl+C quits even while the player is typing a filter.
 		if msg.String() == "ctrl+c" {
 			return m, tea.Quit
 		}
 		if m.screenUsesList() && m.list.FilterState() == list.Filtering {
 			break
 		}
-		// After the filter check, so q can be typed into a filter.
+		// Let the filter consume a typed q before handling it as quit.
 		if msg.String() == "q" {
 			return m, tea.Quit
 		}

@@ -1,11 +1,11 @@
 package main
 
-// Gio is immediate mode; a cache miss starts a fetch, draws a placeholder, and invalidates the window when the image lands.
+// Fetch sprites in the background and redraw when each request finishes.
 
 import (
 	"context"
 	"image"
-	_ "image/png" // sprites are PNG; the decoder registers itself
+	_ "image/png" // Register the PNG decoder for sprites.
 	"net/http"
 	"sync"
 	"time"
@@ -19,10 +19,9 @@ import (
 	"gioui.org/widget/material"
 )
 
-// spriteTimeout bounds one image fetch; a sprite is decoration, so a phone off wifi falls back to the monogram.
 const spriteTimeout = 10 * time.Second
 
-// maxSprites caps the cache; an unbounded map on a phone is not a thing to leave lying around.
+// maxSprites limits decoded images held in memory.
 const maxSprites = 400
 
 type spriteCache struct {
@@ -43,7 +42,7 @@ func newSpriteCache(invalidate func()) *spriteCache {
 	}
 }
 
-// get returns a decoded sprite, starting a fetch on the first miss; returns nil while loading or after failure.
+// get starts one fetch per cache miss and returns nil while loading or after failure.
 func (c *spriteCache) get(url string) *image.RGBA {
 	if url == "" {
 		return nil
@@ -73,7 +72,7 @@ func (c *spriteCache) fetch(url string) {
 	c.mu.Lock()
 	delete(c.pending, url)
 	if err != nil {
-		// Remembered as failed so a broken URL is fetched once rather than every frame.
+		// Remember failures so a broken URL doesn't trigger a request every frame.
 		c.failed[url] = true
 	} else {
 		if len(c.imgs) >= maxSprites {
@@ -108,7 +107,7 @@ func loadImage(ctx context.Context, url string) (*image.RGBA, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Convert to RGBA once here, not per frame: paint.NewImageOp re-uploads whatever it is given.
+	// Convert once so each frame can reuse the RGBA pixels.
 	b := src.Bounds()
 	dst := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	for y := b.Min.Y; y < b.Max.Y; y++ {
@@ -123,14 +122,13 @@ type errSprite string
 
 func (e errSprite) Error() string { return "sprite: " + string(e) }
 
-// spriteOrMonogram draws the sprite at size, falling back to the lettered circle while it loads or if it never does.
+// spriteOrMonogram reserves the same space for a sprite and its fallback initial.
 func (a *ui) spriteOrMonogram(gtx layout.Context, th *material.Theme, url, fallback string, size unit.Dp, selected bool) layout.Dimensions {
 	img := a.sprites.get(url)
 	if img == nil {
 		return avatarSized(gtx, th, fallback, size, selected)
 	}
 	d := gtx.Dp(size)
-	// Circular to match the monogram it replaces, so a list does not reflow as sprites arrive.
 	defer clipCircle(gtx, d).Pop()
 	paint.FillShape(gtx.Ops, m3.surfaceVariant, clipRectOp(d))
 
@@ -151,7 +149,7 @@ func clipRectOp(d int) clip.Op {
 	return clip.Rect(image.Rectangle{Max: image.Pt(d, d)}).Op()
 }
 
-// scaleTo fits a sprite into a d-by-d box uniformly; a stretched Pokemon is immediately wrong to anyone who knows them.
+// scaleTo centres the sprite in a square of side d and preserves its aspect ratio.
 func scaleTo(b image.Rectangle, d int) f32.Affine2D {
 	w, h := float32(b.Dx()), float32(b.Dy())
 	if w == 0 || h == 0 {

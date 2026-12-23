@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// The generic error tail truncates at 100 bytes and drops "pick another" off the end of a taken-name reply.
+// The usual 100-byte limit would cut off "pick another" for a long name.
 func TestATakenNameSaysSo(t *testing.T) {
 	long := strings.Repeat("a", 95)
 	err := errors.New(`"` + long + `" is taken, pick another`)

@@ -56,7 +56,7 @@ func TestPlayATurnByTapping(t *testing.T) {
 		t.Fatalf("after picking a pokemon, stage = %q", h.ui.sel.stage())
 	}
 
-	// Fixture leaves one living opponent, so tapping a move sends the turn; assert what was sent, not just that something was.
+	// One opponent remains, so tapping the move also picks the target.
 	h.tapOn("choose Thunderbolt  ·  90")
 	want := pick{attacker: 0, move: 0, target: 0, haveAttacker: true, haveMove: true}
 	if h.ui.lastSent != want {
@@ -89,7 +89,6 @@ func TestOneTargetSkipsTheThirdTap(t *testing.T) {
 	}
 }
 
-// A long list on a phone must scroll by dragging, and picking must survive the scroll.
 func TestBrowseScrollsAndPicks(t *testing.T) {
 	h := newHarness(t)
 	h.ui.id.Name = "ash"
@@ -121,7 +120,7 @@ func TestBrowseScrollsAndPicks(t *testing.T) {
 	h.shot("browse")
 }
 
-// Every screen asserted on the controls it must offer; a bare "not all one colour" check passes for a screen whose body drew nothing.
+// Check for each screen's controls. The header alone can pass notBlank.
 func TestEveryScreenRenders(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -194,7 +193,6 @@ func TestEveryScreenRenders(t *testing.T) {
 	}
 }
 
-// A player on the other trainer's turn must not be offered moves; the server answers one with a 409.
 func TestWaitingOffersNoMoves(t *testing.T) {
 	h := newHarness(t)
 	h.ui.id.Name = "ash"

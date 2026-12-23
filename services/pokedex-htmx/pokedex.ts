@@ -12,13 +12,12 @@ export type Ctx = {
   active: string
   join: string
   team: string[]
-  // Sprites for picked names, kept separate from `pokemon` because that list
-  // is filtered: a name picked before filtering has no sprite in it.
+  // Keep sprites for team members outside the current type filter.
   sprites: Record<string, string>
   resume: string
 }
 
-// Team travels in the querystring so filter links and reloads preserve it.
+// Keep the team in the URL across type changes and reloads.
 export function url(
   { active, join, team }: { active?: string; join?: string; team?: string[] },
 ): string {
@@ -32,8 +31,7 @@ export function url(
 const spriteOf = (ctx: Ctx, name: string): string =>
   ctx.sprites[name] ?? ctx.pokemon.find((p) => p.name === name)?.sprite ?? ''
 
-// The slots and their hidden inputs ARE the team: no server-side session.
-// The API only learns about a team at open/join.
+// Hidden inputs carry the picks until the player opens or joins a battle.
 export function teamSlots(ctx: Ctx): string {
   const slots = Array.from({ length: TEAM_SIZE }, (_, i) => {
     const name = ctx.team[i]
@@ -73,17 +71,15 @@ export function card(mon: Pokemon, ctx: Ctx): string {
   const moves = mon.moves.map((m) =>
     `<li><span>${esc(m.name)}</span>` +
     `<span class="move-type" style="color:${colour(m.type)}">${esc(m.type)}</span>` +
-    // Status moves have power 0; render as a dash so it reads as "no damage".
+    // Show a dash for status moves with zero power.
     `<b>${m.power || '—'}</b></li>`).join('')
 
-  // Disabled rather than omitted: the card is also the pokedex entry, and
-  // removing it would withdraw information, not just an action.
+  // Keep the card visible when the team is full so players can still read it.
   const disabled = full && !picked ? ' disabled' : ''
 
   return `<button type="button" id="card-${esc(mon.name)}"` +
     ` class="card${picked ? ' picked' : ''}" aria-pressed="${picked}"${disabled}` +
-    // hx-sync on the FORM: every pick posts the team the form holds at click
-    // time, so `queue all` keeps concurrent clicks from racing each other.
+    // Queue all changes on the form so quick picks apply in order.
     ` hx-post="/team?toggle=${encodeURIComponent(mon.name)}"` +
     ` hx-include="#team-form" hx-sync="#team-form:queue all"` +
     ` hx-target="#team" hx-swap="outerHTML"` +
@@ -99,8 +95,7 @@ export function card(mon: Pokemon, ctx: Ctx): string {
 }
 
 export function grid(ctx: Ctx, oob = false): string {
-  // morph rather than default outerHTML: a plain oob swap replaces the
-  // element and destroys queued clicks against the cards it removed.
+  // Morph the grid in place to preserve queued clicks on the cards.
   return `<main class="grid" id="grid"${oob ? ' hx-swap-oob="morph"' : ''}>` +
     `${ctx.pokemon.map((p) => card(p, ctx)).join('')}` +
     `<p class="empty" id="no-match" hidden>nothing matches “<span id="no-match-q"></span>”.</p>` +
@@ -112,8 +107,7 @@ export function filters(ctx: Ctx, oob = false): string {
     `<a href="${url({ ...q, join: ctx.join, team: ctx.team })}"` +
     `${on ? ' class="on"' : ''}${style}>${label}</a>`
 
-  // Each filter is a shareable URL; the join id and team ride along so a
-  // filter mid-pick does not drop them.
+  // Preserve the team and pending battle ID across type filters.
   return `<nav class="filters" id="filters"${oob ? ' hx-swap-oob="morph"' : ''}>` +
     link({}, 'all', !ctx.active) +
     ctx.types.map((t) =>
@@ -130,7 +124,7 @@ function topbar(ctx: Ctx): string {
       `<a class="battle-link" href="/battle">back to the lobby</a>`
     : `${ctx.pokemon.length} pokemon · <a class="battle-link" href="/battle">Battle lobby →</a>`
 
-  // Battle-in-progress link is rendered server-side from the battle cookie.
+  // The battle cookie supplies the return link.
   const resume = ctx.resume && ctx.resume !== ctx.join
     ? `<p class="sub">you are in battle <code>${esc(ctx.resume)}</code> · ` +
       `<a class="battle-link" href="/battle/${encodeURIComponent(ctx.resume)}">back to it →</a></p>`
@@ -140,8 +134,7 @@ function topbar(ctx: Ctx): string {
     `<div class="title"><h1>${title}</h1><p class="sub">${sub}</p>${resume}</div>` +
     `<input id="search" type="search" aria-label="Search pokemon by name"` +
     ` placeholder="Search pokemon..." autocomplete="off">` +
-    // hx-post, not a native submit: the server answers with HX-Redirect or
-    // the name dialog, and a native submit would navigate away instead.
+    // htmx handles both possible replies, a redirect or the name dialog.
     `<form id="team-form" hx-post="${esc(readyAction(ctx))}"` +
     ` hx-target="#dialog" hx-swap="innerHTML">` +
     `<input type="hidden" name="active" value="${esc(ctx.active)}">` +
@@ -165,8 +158,7 @@ ${filters(ctx)}
 ${error ? `<p class="sub" role="alert">${esc(error)}</p>` : ''}
 ${grid(ctx)}
 <div id="dialog"></div>
-<!-- "probed" is fired, and platform() defined, by client/page.js once
-     the hardware probe has an answer to send. -->
+<!-- client/page.js fires "probed" once platform() has a result. -->
 <footer id="downloads" hx-get="/downloads" hx-trigger="probed" hx-swap="outerHTML"
         hx-vals="js:{...platform()}" hidden></footer>
 <script src="${HTMX.url}"></script>

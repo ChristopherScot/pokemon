@@ -30,7 +30,7 @@ export const checkTurn = (b: Battle, me: string, t: Turn): string => {
   if (!mine.team[t.attacker]) return 'you have no pokemon ' + (t.attacker + 1)
   if (!theirs.team[t.target]) return 'they have no pokemon ' + (t.target + 1)
 
-  // Prefer server-computed fields (canAct/canBeTargeted/usableMoves); fall back to raw inputs (fainted/disabledMove) for older servers.
+  // Use fainted and disabledMove only when an older server omits the eligibility fields.
   const attacker = mine.team[t.attacker]
   const target = theirs.team[t.target]
 

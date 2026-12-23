@@ -43,7 +43,7 @@ func TestTheNewestOfOursWins(t *testing.T) {
 	}
 }
 
-// Releases cut before tags were namespaced are still installable.
+// Accept old, unprefixed tags if the release has our platform's archive.
 func TestLegacyUnprefixedReleasesStayReachable(t *testing.T) {
 	if tagPrefix == "" {
 		t.Skip("no prefix, so nothing is legacy")
@@ -57,7 +57,6 @@ func TestLegacyUnprefixedReleasesStayReachable(t *testing.T) {
 	}
 }
 
-// /releases returns drafts and prereleases; /releases/latest did not.
 func TestDraftsAndPrereleasesAreSkipped(t *testing.T) {
 	got := pickRelease([]githubRelease{
 		testRelease(tagPrefix+"v3.0.0", true, false, assetName()),
@@ -69,7 +68,7 @@ func TestDraftsAndPrereleasesAreSkipped(t *testing.T) {
 	}
 }
 
-// The prefix must not reach semver, or every release reads as a downgrade.
+// semver rejects tags that still include the tool name.
 func TestTheVersionComparedHasNoPrefix(t *testing.T) {
 	if got := releaseVersion(tagPrefix + "v1.2.3"); got != "v1.2.3" {
 		t.Errorf("releaseVersion(%q) = %q, want v1.2.3", tagPrefix+"v1.2.3", got)

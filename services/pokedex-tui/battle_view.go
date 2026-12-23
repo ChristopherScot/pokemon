@@ -12,7 +12,6 @@ import (
 )
 
 var (
-	// Stat changes read as a buff; a condition reads as a warning.
 	stageStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("117"))
 	disabledStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Strikethrough(true)
 	condStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color("214")).Italic(true)
@@ -32,11 +31,8 @@ var (
 	weakStyle  = lipgloss.NewStyle().Faint(true)
 )
 
-// impactStyle colours a hit by what the event WAS, not by re-reading
-// the effectiveness float. battletext.Classify is the one place that
-// decides, and it ranks fainting above effectiveness - so a killing
-// blow is styled as a faint rather than as super-effective, matching
-// the skull EventIcon already puts on the same row.
+// impactStyle uses the same event kind as the log icon. A faint takes
+// priority over move effectiveness.
 func impactStyle(kind battletext.EventKind) lipgloss.Style {
 	switch kind {
 	case battletext.EventFainted:
@@ -78,7 +74,7 @@ func hpBar(shown, max, width int) string {
 		filled = width
 	}
 	if shown > 0 && filled == 0 {
-		// Alive should never look empty.
+		// Leave one segment visible while the Pokemon has HP.
 		filled = 1
 	}
 	return hpStyleFor(shown, max).Render(strings.Repeat("█", filled)) +
@@ -142,9 +138,6 @@ func (bs *battleState) monLine(si, pi int, p api.BattlePokemon, selected bool) s
 func renderFloat(f damageFloat) string {
 	text := fmt.Sprintf("-%d", f.amount)
 	style := hpDanger
-	// One switch on the server's own classification, where there were
-	// two ladders over the raw float - which disagreed with each other
-	// and with logView about where "resisted" starts.
 	switch f.kind {
 	case battletext.EventNoEffect:
 		text, style = "no effect", dimStyle
@@ -270,10 +263,7 @@ func (bs *battleState) logView(height int) string {
 	var sb strings.Builder
 	for _, ev := range log[from:] {
 		text := ev.Text
-		// The same classification the icon below uses, so a row's
-		// colour and its glyph cannot disagree. This was a fourth copy
-		// of the effectiveness ladder, and it was the only one that
-		// guarded the resisted case the way Classify does.
+		// Use the same classification for the text and the icon.
 		switch battletext.Classify(ev) {
 		case battletext.EventSuperEffective:
 			text = superStyle.Render(text)

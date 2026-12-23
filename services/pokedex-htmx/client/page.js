@@ -1,10 +1,8 @@
 (function () {
   'use strict'
 
-  // data-busy on <body> while any htmx request is outstanding, because
-  // htmx exposes no document-level idle state to read. Counted, not a
-  // boolean: hx-sync queues the team requests, so a second can start
-  // before the first has finished settling.
+  // The browser test waits for data-busy to clear. Count requests because
+  // several htmx requests can overlap.
   var pending = 0
   var mark = function (n) {
     pending = Math.max(0, pending + n)
@@ -12,15 +10,11 @@
     else document.body.setAttribute('data-busy', String(pending))
   }
   document.body.addEventListener('htmx:beforeRequest', function () { mark(1) })
-  // afterRequest, not afterSettle. afterSettle is dispatched on the SWAPPED
-  // element, and with queued requests the previous #team is already detached
-  // by the time its 20ms settle timer fires - a detached node does not bubble
-  // to body, so those decrements never arrive and the counter sticks forever.
-  // afterRequest fires on the TRIGGERING element (the card), which stays in
-  // the document, and it fires on every outcome including 4xx and send errors.
+  // A queued pick can replace #team before its afterSettle event reaches
+  // body. Count completions at afterRequest so the page can become idle.
   document.body.addEventListener('htmx:afterRequest', function () { mark(-1) })
 
-  // Search is a pure view filter: the whole pokedex is already in the document.
+  // Search the cards already on the page, within the current type filter.
   var search = document.getElementById('search')
   var count = document.getElementById('count')
 
@@ -39,21 +33,19 @@
       empty.hidden = !(q && shown === 0)
       document.getElementById('no-match-q').textContent = search.value
     }
-    // Announced, or filtering the grid changes silently for a screen reader.
+    // Announce the result count to screen readers.
     count.textContent = q ? shown + ' pokemon match ' + search.value : ''
   }
 
   if (search) {
     search.addEventListener('input', filter)
-    // Load-bearing: /team swaps a new grid out of band, so the filter has to
-    // be re-applied after each swap or a search-in-progress is lost.
-    // afterSettle, not afterSwap: three fragments interleave and afterSwap
-    // fires before the grid is in place.
+    // A team change also updates the grid out of band. Reapply the name
+    // filter once the swaps have settled.
     document.body.addEventListener('htmx:afterSettle', filter)
   }
 
-  // Publish topbar height as --topbar-h so filters pin under it correctly.
-  // ResizeObserver catches slot-fills on htmx swaps that fire no resize event.
+  // Keep the filters below the sticky header when team changes alter
+  // its height without resizing the window.
   var bar = document.getElementById('topbar')
   if (bar && typeof ResizeObserver !== 'undefined') {
     var publish = function () {
@@ -64,9 +56,8 @@
     new ResizeObserver(publish).observe(bar)
   }
 
-  // Client-only: telling Apple Silicon from Intel needs a WebGL renderer
-  // probe and userAgentData. The browser probes, then asks the server for
-  // the footer, so GitHub's JSON is still fetched server-side.
+  // The browser estimates the platform from client hints, WebGL or the
+  // user agent. The server uses that estimate to pick GitHub downloads.
   window.platform = function () { return window.__plat || {} }
 
   function detect() {
@@ -97,7 +88,7 @@
     })
   }
 
-  // Fires the footer's hx-trigger once the probe has an answer.
+  // Trigger the footer request only for a recognised platform.
   var footer = document.getElementById('downloads')
   if (footer) {
     detect().then(function (plat) {

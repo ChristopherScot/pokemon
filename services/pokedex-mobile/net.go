@@ -1,6 +1,6 @@
 package main
 
-// Every server call runs on its own goroutine and delivers via a channel; Gio's frame loop must never block.
+// Run API requests off the UI goroutine so Gio can keep drawing frames.
 
 import (
 	"context"
@@ -13,7 +13,8 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/battleclient"
 )
 
-// apiBase is the server to talk to; default is chosen at compile time per platform, POKEDEX_URL overrides either.
+// apiBase selects the server for browsing and registration.
+// Battles use the address saved with the trainer.
 func apiBase() string {
 	if v := strings.TrimSpace(os.Getenv("POKEDEX_URL")); v != "" {
 		return v
@@ -21,10 +22,10 @@ func apiBase() string {
 	return defaultAPI
 }
 
-// requestTimeout bounds every call so a network change mid-tap does not hang the UI on the OS's own retry timeout.
+// requestTimeout covers a whole request, including all pages of the Pokédex.
 const requestTimeout = 15 * time.Second
 
-// defaultWatchTimeout bounds a long poll that deliberately waits for the opponent.
+// Give the opponent longer to move than a single API request takes.
 const defaultWatchTimeout = 2 * time.Minute
 
 type result struct {
@@ -34,7 +35,7 @@ type result struct {
 	lobby  *api.WaitingList
 	ident  battleclient.Identity
 	err    error
-	// battleID is the battle a watch was started for, so apply can drop an answer about a battle the player has left.
+	// battleID lets applyWatch discard replies for a previous battle.
 	battleID string
 }
 
@@ -45,20 +46,21 @@ const (
 	resBattle
 	resLobby
 	resRegistered
-	// resWatchIdle: a long poll expired empty; distinct from an error so apply can re-arm silently.
+	// resWatchIdle lets the UI resume polling without showing a timeout.
 	resWatchIdle
-	// resWatch: a long poll's answer, a changed battle or an error, about the battle in battleID.
+	// resWatch carries a new version or an error for battleID.
 	resWatch
 )
 
-// go1 runs fn off the UI goroutine and posts its result; every network call goes through here.
-// Callers MUST capture what they need before the call - a closure reaching back into ui races useIdentity's reassignment of a.bc.
+// go1 runs fn in the background. Capture the client before calling go1
+// because useIdentity can replace u.bc while the request runs.
 func (u *ui) go1(timeout time.Duration, fn func(context.Context) result) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 		r := fn(ctx)
-		// Block on done rather than dropping: Android stops draining while backgrounded, and dropping leaves busy stuck true.
+		// Android may pause the frame loop in the background. Dropping a
+		// result could leave the UI busy after it resumes.
 		select {
 		case u.results <- r:
 		case <-u.done:
@@ -143,7 +145,8 @@ func (u *ui) attack(id string, attacker, move, target int) {
 	})
 }
 
-// watch long-polls until the battle changes, when the opponent joins or moves; longer deadline than the rest, and no busy flag since it is expected to wait.
+// watch polls for an opponent to join or move. Keep the UI available
+// while the player waits.
 func (u *ui) watch(id string, seen int) {
 	bc := u.bc
 	if bc == nil {
@@ -152,16 +155,13 @@ func (u *ui) watch(id string, seen int) {
 	done := u.done
 	u.go1(u.watchTimeout, func(ctx context.Context) result {
 		b, err := bc.Watch(ctx, id, seen)
-		// errors.Is, not ctx.Err() != nil, so a server error landing after the deadline is not swallowed as idle.
+		// Check the returned error. The deadline may pass after a server error.
 		if errors.Is(err, context.DeadlineExceeded) {
 			return result{kind: resWatchIdle, battleID: id}
 		}
 		if err != nil {
-			// keepWatching starts the next watch as soon as this answer is
-			// applied, so an error that comes back at once, such as the 404
-			// for a battle the server has swept, would otherwise be asked
-			// again at frame rate. Waiting a poll interval keeps a failing
-			// watch to the pace of a healthy one.
+			// keepWatching retries on the next frame. Wait a poll interval
+			// first so an expired battle can't trigger a 404 on every frame.
 			select {
 			case <-time.After(battleclient.PollInterval):
 			case <-ctx.Done():

@@ -9,8 +9,6 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/battleclient"
 )
 
-// What a player is told when their identity is the problem, and what
-// they are told when it is not.
 func TestTheIdentityHintSaysWhatToDo(t *testing.T) {
 	for _, c := range []struct {
 		name  string
@@ -53,9 +51,8 @@ func TestTheIdentityHintSaysWhatToDo(t *testing.T) {
 	}
 }
 
-// The advice must not claim a restart loses trainers: they are rows in
-// Postgres and survive one. A token stops working for reasons the
-// client cannot know, so the text says only what is observed.
+// Postgres keeps trainers across restarts. The client can't tell
+// why the server rejected a token.
 func TestTheHintDoesNotBlameARestart(t *testing.T) {
 	var out bytes.Buffer
 	identityHintTo(&out, battleclient.ErrStaleIdentity)

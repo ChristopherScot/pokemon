@@ -1,8 +1,7 @@
 import { defineConfig } from 'vite'
 
 export default defineConfig({
-  // The pokedex client is a file: dependency (symlink); preserving it here
-  // lets Rollup resolve its transitive deps through the workspace root.
+  // Resolve the linked API client's imports through this service's node_modules.
   resolve: {
     preserveSymlinks: true,
   },
@@ -19,7 +18,7 @@ export default defineConfig({
         entryFileNames: 'server.js',
         inlineDynamicImports: true,
       },
-      // node: builtins stay external - they ARE the runtime.
+      // Node supplies its own built-in modules.
       external: [/^node:/],
     },
   },

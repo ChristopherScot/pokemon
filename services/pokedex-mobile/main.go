@@ -25,7 +25,7 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/battleclient"
 )
 
-// version is set at build time via ldflags; "dev" for a local build.
+// APK builds set version with -ldflags.
 var version = "dev"
 
 func main() {
@@ -37,7 +37,7 @@ func main() {
 		}
 		os.Exit(0)
 	}()
-	// app.Main blocks forever on the main goroutine — on Android it IS the platform's UI thread.
+	// Gio needs the main goroutine for the platform event loop.
 	app.Main()
 }
 
@@ -64,15 +64,14 @@ func loop(w *app.Window) error {
 	}
 }
 
-// ui holds every piece of state the layout draws from.
 type ui struct {
 	w       *app.Window
 	results chan result
 
-	// done is closed when the window dies so background senders exit rather than leak.
+	// Closing done releases background senders when the window closes.
 	done chan struct{}
 
-	// confirmLeave arms a two-tap-to-forfeit gesture.
+	// confirmLeave asks for a second Back press to leave an active battle.
 	confirmLeave bool
 
 	sprites *spriteCache
@@ -111,7 +110,7 @@ type ui struct {
 	// battle
 	battle *api.Battle
 	sel    pick
-	// lastSent is the turn most recently dispatched, so tests can assert which turn went out.
+	// lastSent lets tests inspect the turn after the selection resets.
 	lastSent pick
 	monBtns  []widget.Clickable
 	moveBtns []widget.Clickable
@@ -119,15 +118,12 @@ type ui struct {
 	leaveBtn widget.Clickable
 	backBtn  widget.Clickable
 	logList  widget.List
-	// watchingID is the battle whose watch answer apply will take, and ""
-	// takes none. An answer about any other battle is dropped: after a
-	// switch, the old battle's watch may still be running until it ends.
+	// watchingID identifies the battle whose updates we accept.
+	// An earlier watch may still be running after a switch.
 	watchingID string
-	// watchTimeout is how long one long poll waits before keepWatching starts another.
+	// watchTimeout limits how long we poll for a new version.
 	watchTimeout time.Duration
-	// lastVersion is the battle version the watch has already seen.
-	// Named for the quantity it holds: it was lastSeen, and a log
-	// length was assigned to it.
+	// lastVersion is the latest battle version on screen.
 	lastVersion int
 
 	// nav
@@ -148,9 +144,8 @@ func newUI(w *app.Window) *ui {
 	return a
 }
 
-// start restores a saved trainer, or asks for a name.
+// start restores a saved trainer or asks for a name.
 func (a *ui) start() {
-	// No saved identity is the normal first run, not a failure.
 	id, err := battleclient.LoadIdentity()
 	if err == nil {
 		a.useIdentity(id)
@@ -171,21 +166,20 @@ func (a *ui) useIdentity(id battleclient.Identity) {
 	a.id = id
 	bc, err := battleclient.New(id, "pokedex-mobile")
 	if err != nil {
-		// bc must not stay nil — the lobby would say "register a trainer first" to someone who just did.
 		a.status = statusFor(err)
 		return
 	}
 	a.bc = bc
 }
 
-// invalidate asks for a redraw; tolerates a nil window so headless tests can drive the same code.
+// invalidate requests a redraw. Headless tests have no window.
 func (a *ui) invalidate() {
 	if a.w != nil {
 		a.w.Invalidate()
 	}
 }
 
-// drain applies everything background goroutines finished, once per frame before layout.
+// drain applies pending results before each frame's layout.
 func (a *ui) drain() {
 	for {
 		select {
@@ -225,16 +219,13 @@ func (a *ui) apply(r result) {
 	}
 }
 
-// applyWatch takes a long poll's answer. An answer about a battle the
-// player has left, or from a watch a newer one has replaced, is dropped:
-// it must not put that battle back on screen, nor end the current
-// battle's watch. A watch never sets busy, so its answer leaves busy alone.
+// applyWatch ignores late replies for other battles. Leave busy
+// alone because a foreground request may still be running.
 func (a *ui) applyWatch(r result) {
 	if r.battleID != a.watchingID {
 		return
 	}
-	// Cleared first, so keepWatching re-arms after any answer, a failure
-	// included; a failed watch must not leave the battle frozen.
+	// Let keepWatching retry even if this watch failed.
 	a.watchingID = ""
 	if a.battle == nil || a.battle.ID != r.battleID {
 		return
@@ -243,24 +234,16 @@ func (a *ui) applyWatch(r result) {
 		a.fail(r.err)
 		return
 	}
-	// The server answered, even if nothing changed, so an earlier error no longer stands.
+	// An idle timeout also clears the previous error.
 	a.status = ""
 	if r.kind == resWatch {
 		a.show(r.battle)
 	}
 }
 
-// fail reports err, and sends a trainer the server no longer knows back to register.
+// fail sends the player back to registration if the server rejects their token.
 func (a *ui) fail(err error) {
 	a.status = statusFor(err)
-	// A stale identity has to lead somewhere.
-	//
-	// The status said "register again", but screenRegister was set
-	// in exactly one place, first launch, and ClearIdentity was
-	// never called at all. So the app told the player to do
-	// something it gave them no way to do, and on a phone the only
-	// way out was reinstalling. The CLI has handled this correctly
-	// all along.
 	if errors.Is(err, battleclient.ErrStaleIdentity) {
 		if clearErr := battleclient.ClearIdentity(); clearErr != nil {
 			slog.Warn("could not remove the stale identity", "err", clearErr)
@@ -273,7 +256,7 @@ func (a *ui) fail(err error) {
 	}
 }
 
-// show puts a battle the server sent on screen.
+// show resets the player's choices for a new battle state.
 func (a *ui) show(b *api.Battle) {
 	a.battle = b
 	a.sel.reset()
@@ -281,14 +264,8 @@ func (a *ui) show(b *api.Battle) {
 		return
 	}
 	a.screen = screenBattle
-	// The VERSION, not the log length. Watch compares
-	// b.Version > seen, so passing a log length compared two
-	// different quantities: at battle start len(Log) is 0
-	// while Version is already 1, so the long poll returned
-	// immediately, keepWatching re-armed it the next frame,
-	// and the phone hammered GET /battles/{id} at frame rate
-	// for the whole of the opponent's turn. The CLI keeps the
-	// two deliberately separate.
+	// Watch compares versions. A single turn can add several log
+	// entries, so using len(Log) here could hide the next update.
 	a.lastVersion = b.Version
 }
 
@@ -299,11 +276,7 @@ func statusFor(err error) string {
 	}
 	msg := err.Error()
 
-	// Typed errors first. battleclient publishes sentinels for the
-	// identity cases and IdentityAdvice for their wording, which the
-	// CLI and TUI both use - matching "401" as a substring also fires
-	// on a battle id or an HP value that happens to contain those
-	// digits.
+	// Prefer typed errors. A battle ID can also contain the digits 401.
 	if advice := battleclient.IdentityAdvice(err); advice != "" {
 		return advice
 	}
@@ -316,24 +289,18 @@ func statusFor(err error) string {
 		return "The server rejected that. Try a different name."
 	case strings.Contains(msg, "context deadline exceeded"),
 		strings.Contains(msg, "Client.Timeout"):
-		// The sentinel check above catches a properly wrapped
-		// deadline. This still catches one that reached us as text -
-		// an error built with errors.New, or wrapped by something that
-		// did not preserve the chain.
+		// Some errors preserve only the timeout text.
 		return "No answer from the server. Check your connection."
 	case strings.Contains(msg, "401"), strings.Contains(msg, "403"):
-		// IdentityAdvice above handles a typed identity error. This is
-		// the fallback for a bare status that never became one; it is
-		// deliberately LAST so a real sentinel is preferred.
 		return "That trainer is not recognised. Register again."
 	case strings.Contains(msg, "no such host"), strings.Contains(msg, "dial tcp"):
 		return "Cannot reach the server."
 	case strings.Contains(msg, "is taken"):
-		// Server message is already player-facing; pass through.
+		// Keep the advice at the end of a long "name is taken" reply.
 		return msg
 	}
 
-	// Trim on a rune boundary so a multi-byte char isn't cut to U+FFFD.
+	// Keep the last complete rune within the byte limit.
 	const limit = 100
 	if len(msg) > limit {
 		cut := msg[:limit]
@@ -350,15 +317,13 @@ var (
 	dim    = color.NRGBA{R: 0x77, G: 0x77, B: 0x77, A: 0xFF}
 )
 
-// tapTarget: 48dp is Android's accessibility floor for a reliable hit.
+// tapTarget sets the minimum height for buttons and navigation tabs.
 const tapTarget = unit.Dp(48)
 
 func (a *ui) layout(gtx layout.Context, th *material.Theme) layout.Dimensions {
 	a.handleNav(gtx)
 	a.readKeys(gtx)
-	// A battle nobody has joined is kept when the opener leaves its screen,
-	// so it is watched from every screen: the join takes them to it,
-	// however long they waited and wherever they waited.
+	// Keep polling across tabs so a join brings the host back to battle.
 	if b := a.battle; b != nil && b.Status == api.BattleStatusWaiting {
 		a.keepWatching(b)
 	}

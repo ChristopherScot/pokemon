@@ -1,6 +1,6 @@
 # pokedex-web
 #
-# Include Makefile.local for service-specific setup; it survives regenerate.
+# Put local targets in Makefile.local.
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -24,34 +24,14 @@ endif
 
 .PHONY: deps
 deps: client node_modules
-# Order-only: under `make -j` an unordered prerequisite list lets the
-# service install while the client is mid-build, resolving `main` into
-# a half-written dist/.
+# Even under make -j, finish building the client before npm install.
 node_modules: package.json | client
 	npm install
 	@touch node_modules
 
-# A generated client ships TypeScript and compiles to dist/, which npm
-# resolves `main` into. A `file:` dependency's devDependencies are not
-# installed by the consumer, so its own prepare/prepack never runs -
-# nothing builds it and tsc reports the package as missing entirely.
-#
-# A prerequisite of deps rather than of node_modules, because CI runs
-# `npm ci` itself before `make test`. node_modules then already exists,
-# that target is satisfied, and anything hanging off it never runs.
-#
-# Both layouts: clients/ts beside the service in a single-service repo,
-# and a sibling service's in a monorepo. A service that consumes no
-# client matches neither and does nothing. The glob stays literal and
-# the -f guard rejects it, which holds because SHELL is bash above.
-#
-# `|| exit 1` because a for loop exits with the LAST iteration's
-# status: without it a client that fails to build in a monorepo with
-# two of them is silently skipped, and surfaces later as the same
-# confusing tsc error this target exists to prevent.
-#
-# npm ci, matching the Dockerfile: the client ships a committed
-# package-lock.json, and npm install is free to rewrite it.
+# The local client package points to dist/. Build it even when CI has
+# already installed this service's node_modules. Use the client's lockfile
+# and stop on the first failure so a later build can't mask it.
 .PHONY: client
 client:
 	@for c in ./clients/ts ../*/clients/ts; do \
@@ -72,8 +52,8 @@ test: deps
 run: deps
 	npm start
 
-# What the image runs, from an empty directory - the image copies only
-# dist/server.js, so a file read at runtime resolves here and 500s.
+# This copies only server.js. The web server also needs dist/assets/.
+# Use npm run start:dist from here to run the full build.
 .PHONY: run-dist
 run-dist: build
 	@tmp=$$(mktemp -d) && cp dist/server.js "$$tmp/" && cd "$$tmp" && PORT=$(PORT) node server.js

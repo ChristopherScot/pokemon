@@ -66,7 +66,7 @@ app.addHook('onResponse', (request, reply, done) => {
 
 app.get<{ Params: { '*': string } }>('/assets/*', async (request, reply) => {
   const rel = request.params['*']
-  // No traversal: the only legal shape here is one generated filename.
+  // Asset names contain no path separators.
   if (!/^[A-Za-z0-9._-]+$/.test(rel)) return reply.code(404).send()
 
   const type = rel.endsWith('.js') ? 'text/javascript'
@@ -90,7 +90,6 @@ app.get('/metrics', async (_request, reply) =>
 
 const client = pokedexClient()
 
-// The card UI lives in pokedex.ts; this file stays the template's.
 registerPokedex(app, client)
 
 // INSECURE_COOKIES is for local work over plain HTTP only.

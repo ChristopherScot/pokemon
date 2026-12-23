@@ -11,7 +11,7 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// The spec's own ceiling; asking for more is a 400.
+// The API rejects larger page sizes with HTTP 400.
 const specMaxLimit = 100
 
 func TestLoadDexAsksForALimitTheAPIAccepts(t *testing.T) {
@@ -19,7 +19,6 @@ func TestLoadDexAsksForALimitTheAPIAccepts(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotLimit = r.URL.Query().Get("limit")
 		w.Header().Set("Content-Type", "application/json")
-		// Reject as the real server does, so a bad limit fails loudly.
 		if n, err := strconv.Atoi(gotLimit); err == nil && n > specMaxLimit {
 			w.WriteHeader(http.StatusBadRequest)
 			json.NewEncoder(w).Encode(map[string]string{
@@ -61,10 +60,9 @@ func TestLoadDexAsksForALimitTheAPIAccepts(t *testing.T) {
 	}
 }
 
-// A 400 must reach the player as something readable, not as ogen's decode failure.
 func TestServerErrorsAreReadable(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// ogen validation answers with error_message where the spec declares message, so the generated client cannot decode it.
+		// Simulate a validation error with "error_message" where the client expects "message".
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(map[string]string{

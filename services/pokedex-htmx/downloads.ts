@@ -40,9 +40,9 @@ export function pickLinks(releases: Release[], os: string, arch: string): Link[]
     for (const release of releases) {
       if (release.draft || release.prerelease) continue
       const asset = (release.assets ?? []).find((a) => a.name === tool.prefix + want)
-      // Scheme-checked because esc() does not block `javascript:` URLs.
+      // Escaping HTML doesn't prevent a javascript: URL. Accept HTTPS links only.
       if (asset && asset.browser_download_url.startsWith('https://')) {
-        // Strip the monorepo namespace: "pokedex-cli/v0.1.3" → "v0.1.3".
+        // Strip the tool prefix from tags such as "pokedex-cli/v0.1.3".
         const tag = release.tag_name.includes('/')
           ? release.tag_name.slice(release.tag_name.lastIndexOf('/') + 1)
           : release.tag_name
@@ -68,8 +68,7 @@ export async function downloadsFooter(
   try {
     const res = await fetchImpl(RELEASES, {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'pokedex-htmx' },
-      // Every page load fires this once, so a blackholed connection must not
-      // park the handler for minutes; abort degrades to no footer via catch.
+      // If GitHub takes too long, omit the optional footer.
       signal: AbortSignal.timeout(3000),
     })
     if (!res.ok) return ''
@@ -92,7 +91,7 @@ export async function downloadsFooter(
     `<h2>Play from a terminal</h2>` +
     `<p class="sub">for ${esc(label(os, arch))}</p>` +
     `<div class="dl-row" id="dl-row">${row}</div>` +
-    // Escape hatch for unsupported platforms.
+    // Offer a manual download if platform detection guessed wrong.
     `<p class="dl-other"><a href="https://github.com/ChristopherScot/pokemon/releases/latest"` +
     ` target="_blank" rel="noopener">All downloads &amp; other platforms</a></p>` +
     `</footer>`

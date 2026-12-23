@@ -1,7 +1,6 @@
 # yaml-language-server: $schema=config.schema.json
-# The single source of truth for this service. `homelabctl render`
-# regenerates every manifest from it, so change things here rather than
-# editing deploy/ by hand.
+# Review the diff after homelabctl render. The manifests in deploy/ also
+# include KEDA routing and network rules that this config doesn't specify.
 name: pokedex-web
 team: me-myself-and-i
 runtime: node-service
@@ -12,26 +11,15 @@ port: 3000
 hardened: true
 metrics: true
 
-# The name a browser lands on, and everything under it EXCEPT /api:
-# nginx resolves overlapping rules by longest prefix, so /charizard and
-# any page added later reach this service, while /api/* goes to the Go
-# API sharing the hostname. A browser can therefore call the API at a
-# relative /api/... with no CORS and no second hostname.
-#
-# The one cost is that /api is reserved: a page cannot live there.
+# The API owns /api on the LAN host. The public host only routes to the UI.
 ingress:
     hosts:
         - pokemon.home.chrisscotmartin.com
-        # Public. The LAN name above stays on the internal controller -
-        # public is per host, so exposing this one does not drag a name
-        # resolving to 192.168.50.225 onto the internet-facing
-        # controller with it.
+        # Only this host uses the public ingress controller.
         - name: pokemon.chrisscotmartin.com
           tls: true
           public: true
-          # Per client IP, on this host only. The LAN name above is
-          # where a battle board polls every second; that is the
-          # household, not abuse.
+          # Apply the per-IP rate limit to the public host only.
           rateLimitRPS: 20
 
 # secrets:

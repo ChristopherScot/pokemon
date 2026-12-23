@@ -221,7 +221,6 @@ func TestImpactsFlashAndExpire(t *testing.T) {
 	if len(bs.impacts) != 1 {
 		t.Fatalf("got %d impacts, want 1", len(bs.impacts))
 	}
-	// The flashing row must actually differ from a calm one.
 	flashing := bs.monLine(1, 0, hit.Sides[1].Team[0], false)
 	for i := 0; i < impactLife+2; i++ {
 		bs.advance()

@@ -11,11 +11,10 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/battleclient"
 )
 
-// A watch still in flight for a battle the player left must not replace
-// the battle they have moved on to, nor keep that battle from being watched.
+// An old watch can still return after the player switches battles.
 func TestAWatchOnABattleYouLeftCannotReplaceTheOneYouAreIn(t *testing.T) {
-	// bA: ash against misty, misty to move, until moveA. bC: brock's, waiting in
-	// the lobby; joining it gives brock the first move, so ash has to watch it.
+	// Misty moves next in bA. In bC, Brock moves first, so Ash
+	// must start a new watch after joining.
 	left := testBattle("ash", "misty")
 	left.ID, left.Version, left.Turn = "bA", 3, api.NewOptString("misty")
 	moved := testBattle("ash", "misty")
@@ -51,19 +50,19 @@ func TestAWatchOnABattleYouLeftCannotReplaceTheOneYouAreIn(t *testing.T) {
 	h.ui.apply(result{kind: resBattle, battle: left})
 	h.frame()
 
-	// Misty's turn, so bA is being watched. Leave it and join brock's battle.
+	// Leave bA while the app waits for Misty.
 	h.tapOn("Leave")
 	if !h.frameUntil(5*time.Second, h.offered("Brock")) {
 		t.Fatalf("brock's battle never appeared in the lobby; visible: %v", h.visible())
 	}
 	h.tapOn("Brock")
-	h.frame() // the lobby handles the tap while drawing, so the team screen appears a frame later
+	h.frame() // The team screen appears one frame after the tap.
 	h.tapOn("Join battle")
 	if !h.frameUntil(5*time.Second, func() bool { return h.ui.battle != nil && h.ui.battle.ID == "bC" }) {
 		t.Fatalf("joining brock's battle never put it on screen; status %q", h.ui.status)
 	}
 
-	// Misty moves in the battle ash left; the old watch sees it and answers.
+	// Release the old watch after Ash has joined Brock's battle.
 	aMoved.Store(true)
 	if !h.frameUntil(5*time.Second, movedServed.Load) {
 		t.Fatal("the watch on the battle ash left never asked about it again")
@@ -78,14 +77,11 @@ func TestAWatchOnABattleYouLeftCannotReplaceTheOneYouAreIn(t *testing.T) {
 	}
 }
 
-// A watch that runs out with nothing new still heard from the server, so an
-// error from an earlier watch must not stay on screen until the opponent
-// finally moves.
+// An idle timeout should clear an earlier error even if nobody has moved.
 func TestAWatchThatRunsOutClearsAnEarlierError(t *testing.T) {
 	b := testBattle("ash", "misty")
 	b.Turn = api.NewOptString("misty")
-	// The client retries a failed GET once after a second's pause, so the
-	// server has to fail twice for the watch to see an error.
+	// The client retries a 503 once, so fail both attempts.
 	var failures atomic.Int32
 	url := fakePokedex(t, map[string]func() reply{
 		"GET /battles/b1": func() reply {
@@ -99,8 +95,7 @@ func TestAWatchThatRunsOutClearsAnEarlierError(t *testing.T) {
 	h := newHarness(t)
 	t.Cleanup(func() { close(h.ui.done) })
 	h.ui.useIdentity(battleclient.Identity{Name: "ash", Token: "t", API: url})
-	// Long enough for the retry with a second to spare, short enough that
-	// the next watch runs out soon.
+	// Leave time for the one-second retry delay.
 	h.ui.watchTimeout = 2 * time.Second
 	h.ui.apply(result{kind: resBattle, battle: b})
 
@@ -113,9 +108,7 @@ func TestAWatchThatRunsOutClearsAnEarlierError(t *testing.T) {
 	}
 }
 
-// Leaving a battle during the opponent's turn lets it go, so their move,
-// arriving on the watch that was already running, must not pull the player
-// back into it.
+// Leave while a watch is in flight, then deliver the opponent's move.
 func TestAMoveInABattleYouLeftDoesNotPullYouBack(t *testing.T) {
 	left := testBattle("ash", "misty")
 	left.Version, left.Turn = 3, api.NewOptString("misty")
@@ -160,7 +153,7 @@ func TestAMoveInABattleYouLeftDoesNotPullYouBack(t *testing.T) {
 	}
 }
 
-// shownBattle names the battle the app holds, for a failure message.
+// shownBattle formats the current battle ID for test failures.
 func (h *harness) shownBattle() string {
 	if h.ui.battle == nil {
 		return "no battle"

@@ -4,93 +4,69 @@ Owned by me-myself-and-i.
 
 ## Usage
 
-The whole pokédex and a full battle, full-screen in a terminal.
+Run `pokedex-tui` to browse the Pokédex without a trainer. To use the
+lobby or start a battle, register with [pokedex-cli](../pokedex-cli)
+first. The TUI reads
+`pokedex/trainer.json` in your user config directory at startup.
+
+Both programs use the deployed API by default. To play against a
+local API, point both at the same server and choose an unused name.
 
 ```sh
+export POKEDEX_URL=http://127.0.0.1:3000
+pokedex-cli register ash
 pokedex-tui
 ```
 
-Four screens: browse, lobby, team picker, battle.
+### Controls
 
-| screen | key | does |
-|---|---|---|
-| any | `q` | quit, unless you are typing a filter |
-| any | `ctrl+c` | quit, even while typing a filter |
-| browse | `↑` `↓` / `k` `j` | move |
-| browse | `enter` | add the pokemon to your team of three, or drop it if it is already there |
-| browse | `backspace` | drop the last pokemon added |
-| browse | `/` | filter by name or type: `enter` applies it, `esc` cancels it |
-| browse | `esc` | clear the filter |
-| browse | `ctrl+r` | open a battle with that team |
-| browse | `b` | the battle lobby |
-| browse | `g` | back to the last battle you were in |
-| lobby | `↑` `↓` / `k` `j` | choose a waiting battle |
-| lobby | `enter` | join it: pick a team first |
-| lobby | `n` | open a new battle: pick a team first |
-| lobby | `r` | refresh now; it also refreshes itself |
-| lobby | `g` | back to the last battle you were in |
-| lobby | `esc` | back to browse |
-| team picker | `↑` `↓` / `k` `j` | move |
-| team picker | `enter` | add the pokemon; the third one starts the battle |
-| team picker | `backspace` | drop the last pokemon added |
-| team picker | `/` | filter, as on browse |
-| team picker | `tab` | start with the pokemon picked so far |
-| team picker | `esc` | back to the lobby, dropping the picks |
-| battle | `tab` / `shift+tab` | move between your pokemon, its move and the target |
-| battle | `↑` `↓` / `k` `j` | change your pokemon or the target, whichever is selected |
-| battle | `←` `→` / `h` `l` | change the move |
-| battle | `enter` | attack |
-| battle | `esc` | back to the lobby; `g` returns to the battle |
+Use the up and down arrows or `k` and `j` to move through a list.
+Press `/` while browsing or picking a team to filter by name or type.
+`Enter` applies the filter and `Esc` cancels the search. On the browse
+screen, `Esc` also clears an applied filter.
 
-The battle keys other than `esc` and `q` only work on your turn. A team
-with fewer than three pokemon is filled at random by the server.
+| Screen | Keys | Action |
+| --- | --- | --- |
+| Browse | `Enter` | Add or remove the selected Pokémon |
+| Browse | `Ctrl+R` | Open a battle with your current team |
+| Browse | `b` | Open the lobby |
+| Browse or lobby | `g` | Return to your last battle in this session |
+| Lobby | `r` | Refresh the waiting list before the next automatic refresh |
+| Lobby | `Enter` | Pick a team to join the selected battle |
+| Lobby | `n` | Pick a team for a new battle |
+| Browse or team picker | `Backspace` | Remove the last pick |
+| Team picker | `Enter` | Add a Pokémon and start the battle on the third pick |
+| Team picker | `Tab` | Start with your picks so far |
+| Battle | `Tab` or `Shift+Tab` | Cycle between attacker, move and target |
+| Battle | Up or down (`k` or `j`) | Change the attacker or target when selected |
+| Battle | Left or right (`h` or `l`) | Change the move |
+| Battle | `Enter` | Attack |
 
-### Battles need a trainer
+The server fills any empty team slots at random. Battle controls work
+on your turn. Press `Esc` to leave a battle or discard your picks in
+the team picker. Both take you to the lobby, where `Esc` returns you
+to the Pokédex.
 
-`pokedex-tui` cannot register a trainer. Browsing works without one,
-but `b` and `ctrl+r` need one, so register with the CLI first and then
-start the TUI:
+`Ctrl+C` quits from any screen. So does `q` unless you're typing a filter.
+
+## Build and test
+
+Run these commands in `services/pokedex-tui`.
 
 ```sh
-pokedex-cli register <trainer-name>
-pokedex-tui
+make build
+make run ARGS='--api http://127.0.0.1:3000'
+make test                      # go vet and go test -race
 ```
 
-The TUI reads the trainer once, when it starts, from
-`pokedex/trainer.json` in your user config directory. Register against
-the same API the TUI talks to: both read `POKEDEX_URL`.
+Use `Makefile.local` for local targets. To regenerate the shared API
+client in `../pokedex`, run `make regen` from the repository root.
 
-It talks to the deployed API by default. Point it at a local one with
-`POKEDEX_URL`:
+## Releases
 
-```sh
-POKEDEX_URL=http://127.0.0.1:3000 pokedex-tui
-```
+A change to this directory's `VERSION` on `main` triggers a release
+after tests pass. CI publishes archives for macOS and Linux on
+[GitHub Releases](https://github.com/ChristopherScot/pokemon/releases).
 
-`pokedex-tui update` replaces the binary with the newest release.
-
-## Build
-
-```sh
-make build            # compile
-make run ARGS='...'   # run without installing
-```
-
-Releases are built by CI and published to GitHub Releases;
-`pokedex-tui update` pulls the newest one.
-
-## Testing
-
-```sh
-make test             # go vet and go test -race. What CI runs.
-```
-
-The API client this uses is generated in `../pokedex`. Regenerate it with
-`make regen` from the repository root; this directory has no spec of its
-own.
-
-## Deploy
-
-Not deployed — this is a binary people install, not a service. CI
-attaches one per platform to a GitHub Release when the version in
-`VERSION` changes.
+Use `pokedex-tui update --check` to check for an update and
+`pokedex-tui update` to install it. Local `dev` builds skip updates.

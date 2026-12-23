@@ -6,8 +6,7 @@ import { V } from './shared.ts'
 import { useWaiting } from './useWaiting.ts'
 
 type Waiting = WaitingBattle
-// All the browser knows of a trainer: the token stays in an HttpOnly
-// cookie that only the server reads.
+// The page gets the trainer name. The token stays in an HttpOnly cookie.
 export type Trainer = { name: string }
 
 const POLL = 3000
@@ -26,13 +25,8 @@ export function Lobby({ me, initial }: { me: Trainer | null; initial: Waiting[] 
         {me && <> · <button type="button" className="linkish" onClick={() => setRenaming(true)}>not you?</button></>}
       </p>
 
-      {/* With a cookie, one click away ("not you?") rather than hidden:
-          to switch trainers, and because the cookie can name a trainer
-          the API no longer has - an API running without DATABASE_URL
-          keeps trainers in memory and loses them on restart. An action
-          then gets a 401 that clears the cookie, and OpenRow reloads
-          into this form; "not you?" gets there without failing an
-          action first. */}
+      {/* Keep registration available through "not you?". A cookie can
+          outlive the trainer when the in-memory API restarts. */}
       {(!me || renaming) && <Register onError={setError} />}
       {error && <p className="sub" role="alert">{error}</p>}
 

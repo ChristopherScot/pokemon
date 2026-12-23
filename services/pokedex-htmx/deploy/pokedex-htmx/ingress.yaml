@@ -18,9 +18,8 @@ spec:
             pathType: Prefix
             backend:
               service:
-                # KEDA HTTP interceptor (scale-to-zero), not the app's
-                # own Service — see scale-to-zero.yaml. 8080 is the
-                # interceptor's port; the app still serves 80 behind it.
+                # The interceptor listens on 8080 and forwards to the app's
+                # service on port 80. See scale-to-zero.yaml.
                 name: keda-http-interceptor
                 port:
                   number: 8080
