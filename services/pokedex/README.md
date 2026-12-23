@@ -417,10 +417,19 @@ the new `:latest` digest and pins it on the live Argo Application, in
 syncs `deploy/pokedex/` from this repo with that digest. No homelab
 credential lives in this repo.
 
-So git does not record which image is running. This does:
+So git does not record which image is running. This prints the digest
+Argo has pinned:
 
 ```sh
 kubectl -n argocd get application pokedex -o jsonpath='{.spec.source.kustomize.images}'
+```
+
+The pods run that digest once Argo has synced and the rollout has
+finished; until then, or if either fails, they can still be running
+the previous one. This prints what the pods run:
+
+```sh
+kubectl -n pokedex get pods -l app=pokedex -o jsonpath='{..imageID}'
 ```
 
 Reverting a code change rolls the image back only once CI has passed
