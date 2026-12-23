@@ -141,7 +141,8 @@ production.
 
 ## Deploy
 
-CI builds and pushes an image on every push to `main`;
+CI builds and pushes an image on each push to `main` that matches the
+paths in `.github/workflows/pokedex-htmx.yaml`;
 argocd-image-updater rolls it out. Manifests are generated from
 `config.yaml` by `homelabctl render` — change the config, not `deploy/`.
 
