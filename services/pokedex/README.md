@@ -198,26 +198,15 @@ Nothing is published in that loop, and CI does not publish the clients
 either: releasing them is a step by hand — see
 [Releasing the clients](#releasing-the-clients).
 
-### Two things that make the web side work
+### The consumer builds the client
 
-`file:` symlinks the client into `node_modules`, and that has two
-consequences worth knowing before you touch either file:
-
-- **The consumer builds the client.** It ships TypeScript and compiles
-  to `dist/`, which npm resolves `main` into - but npm does not run a
-  `file:` dependency's own lifecycle scripts, so nothing builds it
-  unless the consumer does. That is the `client` target in each
-  Makefile and the matching step in each Dockerfile. Without it `tsc`
-  reports the package as missing entirely, which sends you looking in
-  the wrong place.
-- **`resolve.preserveSymlinks: true` in both vite configs, and
-  `--preserve-symlinks` on the `node` scripts.** Resolution follows the
-  symlink to its REAL path, walks up from `services/pokedex/clients/ts/`
-  looking for `node_modules`, finds none, and fails. This is true of
-  Node and of the bundler alike - Node realpaths by default, which is
-  exactly what the flag turns off. Miss the vite side and the container
-  build fails; miss the node side and `npm start` and `dev:fast` fail
-  while the tests still pass, because vitest resolves through vite.
+`file:` symlinks the client into `node_modules`. The client ships
+TypeScript and compiles to `dist/`, which npm resolves `main` into - but
+npm does not run a `file:` dependency's own lifecycle scripts, so
+nothing builds it unless the consumer does. That is the `client` target
+in each Makefile and the matching step in each Dockerfile. Without it
+`tsc` reports the package as missing entirely, which sends you looking
+in the wrong place.
 
 ### Where the transport tests live
 
@@ -236,24 +225,24 @@ What protects this repo is the regen drift check in CI: it runs
 `homelabctl regen` and fails on any diff, so a committed client that
 has drifted from the generator that is tested fails CI.
 
-### Restart `npm run dev` after regen
+### After a regen, run `make client`
 
-`vite build --watch` does not see edits made through the symlink, so a
-`homelabctl regen` while the dev server is running leaves it serving the
-previous client. Restart it. Editing pokedex-web's own files still
-triggers a rebuild normally.
+`homelabctl regen` rewrites the client's TypeScript but not its
+`dist/`, which is what pokedex-web and pokedex-htmx import, so they
+keep running the previous client until it is rebuilt. Run
+`make client` in either of them. A running `npm run dev` or
+`npm run dev:fast` restarts on the rebuilt client by itself;
+`scripts/dev-watch-check.sh` checks that it still does.
 
 ### If the client gains a dependency
 
 It has none. The generated client is self-contained: its transport is
 `fetch`, and the resilience around it is plain TypeScript.
 
-That is worth keeping. npm does not install a symlinked package's own
-dependencies, so any runtime dependency the client gained would have to
-be declared in every consumer as well - and a MISSING one fails loudly
-while a SKEWED one does not. Two independent version ranges with
-nothing holding them in step is a silent wrong-version bug, which is
-why having zero is better than having one well-documented one.
+If it gains one, the client's own `package.json` is the only place that
+declares it. `make client` and the Dockerfiles run `npm ci` in
+`clients/ts`, which installs it there, and Node and Vite resolve the
+client's imports from that directory.
 
 ### The consumer's CI has to watch this directory
 

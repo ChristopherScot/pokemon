@@ -57,10 +57,11 @@ an API token, so it is `Secure` by default — and a `Secure` cookie is
 dropped over plain HTTP, which means without this you can register and
 nothing happens.
 
-`make run` uses `npm start`, which passes flags the server needs;
-running `node server.ts` directly fails in ways that look like a code
-problem. `make run-dist` runs the built bundle from an empty directory,
-which is how the image lays it out.
+`make run` builds the generated API client and installs dependencies,
+then runs `npm start`, which is `node server.ts`. Started before the
+client is built, the server exits with `ERR_MODULE_NOT_FOUND` naming
+`pokedex-client/dist/index.js`. `make run-dist` runs the built bundle
+from an empty directory, which is how the image lays it out.
 
 ### Layout
 
