@@ -9,6 +9,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 	"github.com/christopherscot/pokemon/services/pokedex/battleclient"
@@ -126,12 +127,19 @@ func (m model) fetch() tea.Msg {
 	return loadedMsg(dex)
 }
 
+// Update handles msg, then fits the list to its screen. How many rows
+// the list gets depends on the lines its screen draws around it, which
+// differ between screens, so it is fitted after every message rather
+// than at each place the screen or the terminal size changes.
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.update(msg)
+	return next.(model).fitList(), cmd
+}
+
+func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		lh, lv := listStyle.GetFrameSize()
-		m.list.SetSize(listWidth-lh, msg.Height-lv)
 		return m, nil
 
 	case tea.BackgroundColorMsg:
@@ -174,6 +182,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.battle == nil || msg.id != m.battle.id {
 			return m, nil
 		}
+		if msg.err != nil && !msg.polled {
+			// A turn that did not go through: say why. It is not a
+			// miss - only a failed poll adds to that count - so a
+			// refused turn cannot end the battle.
+			m.status = statusFor(msg.err)
+			return m, nil
+		}
 		if msg.err != nil {
 			m.battle.misses++
 			// Only fatal once the retry budget is spent. Setting err on
@@ -185,20 +200,24 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.battle.misses >= maxPollMisses {
 				m.battle.err = msg.err
 				m.screen = screenLobby
-				m.status = "that battle is over - the server restarted and battles do not survive it"
+				// The last poll's error is what happened; the battle may
+				// be gone, or the server may be unreachable.
+				m.status = fmt.Sprintf("lost contact with that battle after %d tries: %s",
+					maxPollMisses, statusFor(msg.err))
 				m.battle = nil
 				return m, fetchLobby(m.bc)
 			}
-			// Keep the last good battle on screen and keep trying, but
-			// only the poll chain re-arms itself.
-			if !msg.polled {
-				return m, nil
-			}
+			// Keep the last good battle on screen and keep trying.
 			return m, pollBattle(m.bc, m.battle.id)
 		}
 		m.battle.err = nil
 		m.battle.misses = 0
-		start := msg.battle.Version > m.battle.seen
+		movedOn := msg.battle.Version > m.battle.seen
+		if movedOn {
+			// A message about an earlier state of the battle, such as
+			// a refused turn, no longer applies.
+			m.status = ""
+		}
 		m.battle.applyBattle(msg.battle)
 
 		// Re-arm only for a poll. An attack's reply is a battleMsg too,
@@ -213,7 +232,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// an existing drain used to start a SECOND chain - both calling
 		// advance(), so HP drained and floats expired at double speed,
 		// getting faster the more turns were played.
-		if start && !m.animating {
+		if movedOn && !m.animating {
 			m.animating = true
 			cmds = append(cmds, tick())
 		}
@@ -292,15 +311,54 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 }
 
+// statusRows is the bottom row View keeps for the status line, whether
+// or not there is a status, so a screen does not change size when one
+// appears.
+const statusRows = 1
+
+// contentHeight is how many rows a screen may draw in. Zero means the
+// terminal has not reported its size yet, and a screen draws all of
+// itself.
+func (m model) contentHeight() int {
+	if m.height == 0 {
+		return 0
+	}
+	return max(m.height-statusRows, 1)
+}
+
+// fitList sizes the list to the rows its screen leaves it.
+func (m model) fitList() model {
+	room := m.contentHeight()
+	if room == 0 || !m.screenUsesList() {
+		return m
+	}
+	above, below := m.listChrome()
+	lh, lv := listStyle.GetFrameSize()
+	w, h := listWidth-lh, max(room-lineCount(above)-lineCount(below)-lv, 0)
+	if m.list.Width() != w || m.list.Height() != h {
+		m.list.SetSize(w, h)
+	}
+	return m
+}
+
+// lineCount is how many rows s takes on screen; an empty string takes
+// none.
+func lineCount(s string) int {
+	if s == "" {
+		return 0
+	}
+	return lipgloss.Height(s)
+}
+
 func (m model) View() tea.View {
 	var content string
 	switch m.screen {
 	case screenLobby:
-		content = m.lobbyView()
+		content = m.lobbyView(m.contentHeight())
 	case screenTeam:
 		content = m.teamView()
 	case screenBattle:
-		content = m.battle.view(m.width, m.height)
+		content = m.battle.view(m.width, m.contentHeight())
 	default:
 		content = m.browseView()
 	}
