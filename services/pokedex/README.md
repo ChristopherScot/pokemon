@@ -26,8 +26,8 @@ list.
 
 | path | what | regenerate with |
 |---|---|---|
-| `api/oas_*.go` | server interface, types, validation, Go client | `homelabctl regen` |
-| `clients/ts/schema.d.ts` | TypeScript types | `homelabctl regen` |
+| `api/` | server interface, types, validation, Go client | `homelabctl regen` |
+| `clients/ts/` | TypeScript client: types, SDK, retries, paging (its `dist/` is build output, which a consumer's `make test` rebuilds) | `homelabctl regen` |
 
 **Change the API in `openapi.yml`, never in Go.** Add a path, run
 `homelabctl regen`, and the build will fail until you write the handler:
@@ -38,7 +38,7 @@ service does not implement api.Handler (missing method GetThing)
 
 That is the point — the code cannot drift from the spec, because it will
 not compile if it does. CI runs `homelabctl regen` and fails on a diff, so
-a spec change cannot merge without the code that matches it.
+a spec change committed without the code that matches it fails CI.
 
 ### Calling this service
 
@@ -91,9 +91,9 @@ span per attempt rather than one span with a retry count.
 docker compose up -d             # postgres, on :15432
 make run                         # PORT=3000 by default
 wgo run .                        # the same, restarted on every save
-homelabctl regen                 # after editing openapi.yml
+homelabctl regen                 # after editing openapi.yml or queries/, or adding a migration
 homelabctl check deploy          # deploy manifests and spec problems
-homelabctl diff                  # what would change in the GitOps repo
+homelabctl diff                  # what rendering would change in deploy/, ignoring comments and image lines
 ```
 
 Run it with `DATABASE_URL` set, or you get the in-memory store and the
@@ -106,10 +106,14 @@ The startup log says which one you got.
 openapi.yml          the API contract
 main.go              process lifecycle: logging, timeouts, shutdown
 server.go            handlers, metrics middleware, route mounting
-api/                 generated, plus two files that are not:
+api/                 generated: ogen's oas_*_gen.go, plus oapi-gen's
   client.go            timeouts, retries, circuit breaking
   paging.go            cursor iteration as a range loop
+  paging_ops.go        a typed iterator per paged operation
 clients/ts/          the TypeScript client
+migrations/          numbered schema changes, each applied once at startup with DATABASE_URL
+queries/             the SQL the service runs
+internal/dbgen/      generated from migrations/ and queries/ by sqlc
 deploy/              Kubernetes manifests, rendered from config.yaml
 config.yaml          what this service is, for homelabctl
 ```
@@ -119,17 +123,42 @@ reverse proxy, say - replaces that one file with a hand-written
 `handler()`, and everything else stays as generated. Its header lists what
 a replacement has to keep.
 
-`api/client.go` and `api/paging.go` come from oapi-clientgen rather than
-ogen, and live in `api/` on purpose: a consumer imports that package, and
-getting the protocol client without the defaults would be worse than
-useless. Change them in oapi-clientgen's templates — `make regen`
-rewrites them here.
+`api/client.go`, `api/paging.go` and `api/paging_ops.go` come from
+oapi-gen rather than ogen, and live in `api/` on purpose: a consumer
+imports that package, and getting the protocol client without the
+defaults would be worse than useless. Change them in oapi-gen's
+templates — `make regen` rewrites them here.
+
+### The database layer
+
+`migrations/` is the schema and `queries/` is the SQL the service runs.
+sqlc generates `internal/dbgen/` from both, so a query naming a column
+the schema does not have fails at `homelabctl regen` instead of in the
+cluster. After changing a query or adding a migration, run
+`homelabctl regen`: it runs `go generate ./...`, and the sqlc directive
+is in `generate.go`. CI fails on a diff here just as it does for `api/`.
+
+Change the schema by adding a new file to `migrations/`, never by editing
+one that has been applied. Give it a three-digit, zero-padded number
+(`006_...`): sqlc reads the files in name order while `migrate.go` sorts
+them by number, so `10_` would reach sqlc before `6_`. Make the number
+higher than any `main` has used, counting migrations whose files a
+revert deleted. This lists those:
+`git log --diff-filter=D --name-only --format= -- migrations/`.
+
+`migrate.go` records only each file's version, so an edited file never
+runs again on a database that already has it, while sqlc and CI's fresh
+test database both see the edit. For the same reason a revert does not
+undo a migration that has run, and its number stays taken: undo it with
+a new migration. If the reverted file is already gone, write that undo
+with `IF EXISTS` (`DROP COLUMN IF EXISTS`, say): on a fresh database
+nothing created what it drops, so without it the undo fails there.
 
 ### Changing the API and its consumers in one commit
 
 Every consumer in this repo builds against the client in this directory,
-not against a published one. So an API change is testable across all four
-services before it is committed, and lands as a single commit rather than
+not against a published one. So an API change is testable in every
+consumer before it is committed, and lands as a single commit rather than
 a spec PR, a publish, and a follow-up PR per consumer.
 
 Two mechanisms, one per language:
@@ -147,10 +176,23 @@ $EDITOR openapi.yml              # change the contract
 homelabctl regen                 # rewrites api/ AND clients/ts/
 go test ./...                    # server matches the new spec
 
-cd ../pokedex-cli && go test ./...     # sees it immediately
+cd ../pokedex-cli && go test ./...     # the Go consumers see it immediately
 cd ../pokedex-tui && go test ./...
-cd ../pokedex-web && npm test          # also immediately
+cd ../pokedex-mobile && go test ./...
+cd ../pokedex-web && make test         # make, not npm: it rebuilds clients/ts/dist/
+cd ../pokedex-htmx && make test
 ```
+
+`npm test` alone runs against this directory's `clients/ts/dist/`, which
+`homelabctl regen` does not rebuild, so after a regen it tests the
+previous client and passes a change that breaks the consumer.
+`make test` runs its `client` target first, which rebuilds that `dist/`.
+That is not pokedex-web's `build:client` npm script, which bundles the
+service's own browser code.
+
+From the repo root, `make test` starts the Postgres the database tests
+need and runs `make test` in every directory under `services/`, so it
+covers a consumer added after this list was written.
 
 Nothing is published in that loop, and CI does not publish the clients
 either: releasing them is a step by hand — see
@@ -182,17 +224,17 @@ consequences worth knowing before you touch either file:
 `api/` and `clients/ts/` report no test files, and that is deliberate.
 
 The retries, the breaker and the `Retry-After` handling are generated
-from one template per language in oapi-clientgen, and its own CI
-renders a client and runs the suite against it - 29 Go tests and 32
-TypeScript ones, covering the same edges in both. They used to ship
-here as `api/client_test.go`, which meant every consumer ran a
+from one template per language in oapi-gen, and its own CI renders a
+client and runs a Go and a TypeScript suite against it, covering the
+same edges in both. They used to ship here as `api/client_test.go`,
+which meant every consumer ran a
 byte-identical copy of tests for somebody else's template, and a
 failure landed in a file that correctly says "do not edit" in front of
 someone who could do nothing about it.
 
 What protects this repo is the regen drift check in CI: it runs
-`homelabctl regen` and fails on any diff, so the committed client
-cannot drift from the generator that is tested.
+`homelabctl regen` and fails on any diff, so a committed client that
+has drifted from the generator that is tested fails CI.
 
 ### Restart `npm run dev` after regen
 
@@ -245,7 +287,7 @@ Three separate things, and only the middle one is tied to the spec:
 
 | | when it changes |
 |---|---|
-| deployed image | every merge to main - image-updater watches the `:latest` digest |
+| deployed image | every merge to main that touches this service - image-updater watches the `:latest` digest |
 | client version | only when `info.version` changes in `openapi.yml` |
 | npm publish | when someone runs `publish.yaml`, which skips a version npm already has |
 
@@ -368,9 +410,31 @@ The path is all lowercase; spelled `ChristopherScot`, `go get` fails with
 
 ## Deploy
 
-Push to main. CI builds the image; argocd-image-updater sees the new digest
-and commits it to the homelab repo; ArgoCD syncs it. No homelab credential
-lives in this repo.
+CI builds and pushes the image on each push to `main` that matches the
+paths in `.github/workflows/pokedex.yaml`. argocd-image-updater sees
+the new `:latest` digest and pins it on the live Argo Application, in
+`spec.source.kustomize.images`, rather than committing it anywhere. Argo
+syncs `deploy/pokedex/` from this repo with that digest. No homelab
+credential lives in this repo.
+
+So git does not record which image is running. This prints the digest
+Argo has pinned:
+
+```sh
+kubectl -n argocd get application pokedex -o jsonpath='{.spec.source.kustomize.images}'
+```
+
+The pods run that digest once Argo has synced and the rollout has
+finished; until then, or if either fails, they can still be running
+the previous one. This prints what the pods run:
+
+```sh
+kubectl -n pokedex get pods -l app=pokedex -o jsonpath='{..imageID}'
+```
+
+Reverting a code change rolls the image back only once CI has passed
+and pushed the reverted build. A reverted change to `deploy/` applies
+at Argo's next sync.
 
 `deploy/` is rendered from `config.yaml`. Adjust it with `patches` there,
 keyed by resource kind, rather than editing the manifests — a patch merges

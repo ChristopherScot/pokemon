@@ -53,10 +53,10 @@ jobs:
       - name: Install homelabctl
         run: curl -fsSL https://github.com/ChristopherScot/homelabctl/releases/latest/download/homelabctl_linux_amd64.tar.gz | tar -xz
 
-      # Regenerate the server interface and both clients from openapi.yml.
-      # homelabctl regen already runs go generate for this Go service.
-      # The second invocation repeats the generators before we compare
-      # tracked files with the commit.
+      # homelabctl regen updates the client versions and runs go generate.
+      # That rebuilds the API and clients from openapi.yml and runs sqlc
+      # on migrations/ and queries/. Running go generate again exercises
+      # both entry points before checking for stale files.
       - name: Check generated code is current
         run: |
           ./homelabctl regen

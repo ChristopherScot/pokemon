@@ -193,7 +193,9 @@ make deps
 
 `make regen` uses `homelabctl` from your path or downloads it to
 `.bin/` on first use. It runs `homelabctl regen` in services with
-`config.yaml` and `go mod tidy` in the remaining Go modules.
+`config.yaml` and `go mod tidy` in the remaining Go modules. In the
+API service it also runs sqlc to regenerate the database package after
+query or migration changes.
 Commit the generated files with the spec. The Go clients import
 `../pokedex` through a module replacement. The web apps link
 `file:../pokedex/clients/ts`, so you can test all five clients before
