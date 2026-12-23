@@ -133,8 +133,8 @@ func (service) NewError(_ context.Context, err error) *api.ErrorStatusCode {
 // Keep trainerTokenHeader in sync with TrainerToken in openapi.yml.
 const trainerTokenHeader = "X-Trainer-Token"
 
-// Return 401 for both missing and unknown tokens so clients prompt for
-// registration. Preserve ogen's 400 bodies for other errors.
+// Give missing tokens the same 401 that the handlers return for unknown
+// tokens. Let ogen handle other request errors.
 func handleRequestError(ctx context.Context, w http.ResponseWriter, r *http.Request, err error) {
 	var param *ogenerrors.DecodeParamError
 	missingToken := errors.As(err, &param) &&

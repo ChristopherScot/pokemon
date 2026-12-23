@@ -228,8 +228,8 @@ func (p *pgStore) update(ctx context.Context, id string, fn func(*battle) error)
 		id, maxRetries, lastErr)
 }
 
-// attemptUpdate runs fn in a serializable transaction. A conflict retries the
-// whole operation, including fn.
+// attemptUpdate runs fn in a serializable transaction. On a serialization
+// failure, update retries the transaction, including fn.
 func (p *pgStore) attemptUpdate(ctx context.Context, id string, fn func(*battle) error) error {
 	tx, err := p.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable})
 	if err != nil {
