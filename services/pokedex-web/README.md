@@ -4,12 +4,13 @@ Browse the Pokédex and battle another trainer at
 [pokemon.chrisscotmartin.com](https://pokemon.chrisscotmartin.com).
 Select up to three Pokémon and click **Ready to battle**. The API fills
 any empty slots at random. To join a waiting trainer, follow **Battle
-lobby**, click **join**, then pick your team.
+lobby**, click **join**, pick your team and click **Join battle**.
+Enter an unused trainer name if prompted.
 
 ## Run locally
 
-Use Node 24 or later. To try the app without PostgreSQL, start an
-in-memory API from the repository root in a separate terminal.
+Use Node 24 or later for the front end and Go 1.27 or later for the API.
+Start an in-memory API from the repository root in a separate terminal.
 
 ```sh
 cd services/pokedex
@@ -71,7 +72,7 @@ directory, runs the server there and removes the directory on exit.
 ## Deployment
 
 The [workflow](../../.github/workflows/pokedex-web.yaml) builds an image
-when the service, shared client or API spec changes. It publishes to
+when the service, shared client, API spec or workflow changes. It publishes to
 GHCR on matching pushes to `main`. Pull requests build without pushing.
 
 KEDA can scale this front end to zero after 15 idle minutes. The

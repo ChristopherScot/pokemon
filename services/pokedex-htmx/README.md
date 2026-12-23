@@ -4,12 +4,13 @@ Browse the Pokédex and battle another trainer on the LAN at
 [pokedex-htmx.home.chrisscotmartin.com](https://pokedex-htmx.home.chrisscotmartin.com).
 Pick up to three Pokémon and click **Ready to battle**. The API fills
 empty slots at random. To join someone else's battle, open **Battle
-lobby**, click **join** beside a trainer's name and pick your team.
+lobby**, click **join**, pick your team and click **Join battle**.
+Enter an unused trainer name if prompted.
 
 ## Run locally
 
-Use Node 24 or later. Start an in-memory API from the repository root
-in a separate terminal.
+Use Node 24 or later for the front end and Go 1.27 or later for the API.
+Start an in-memory API from the repository root in a separate terminal.
 
 ```sh
 cd services/pokedex
@@ -100,7 +101,7 @@ or missing out-of-band swap targets. If it stops early, look for
 ## Deployment
 
 The [workflow](../../.github/workflows/pokedex-htmx.yaml) builds an image
-when the service, shared client or API spec changes. Matching pushes
+when the service, shared client, API spec or workflow changes. Matching pushes
 to `main` publish to GHCR. Pull requests build without pushing.
 
 KEDA can scale this front end to zero after 15 idle minutes. The

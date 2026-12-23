@@ -253,7 +253,7 @@ test('a stale trainer cookie is cleared with the flags it was set with', async (
   expect(cleared).toMatch(/^trainer=;/)
   expect(attributes(cleared)).toEqual(
     expect.arrayContaining(['max-age=0', 'httponly', 'secure']))
-  // Only the lifetime should change when clearing a trainer.
+  // All cookie attributes except Max-Age should match.
   const flags = (cookie: string) =>
     attributes(cookie).filter((a) => !a.startsWith('max-age=')).sort()
   expect(flags(cleared)).toEqual(flags(set))
