@@ -7,8 +7,6 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// Finished battles must name a winner. Exercise random teams and legal
-// turns here and force a self-knockout in the next test.
 func TestEveryFinishedBattleHasAWinner(t *testing.T) {
 	s := testService(t)
 	ctx := t.Context()
@@ -82,8 +80,6 @@ func TestEveryFinishedBattleHasAWinner(t *testing.T) {
 	}
 }
 
-// If confusion knocks out the last Pokemon, the opponent wins without
-// having to attack.
 func TestAConfusedSelfKnockoutNamesTheOpponent(t *testing.T) {
 	b, ashToken, _ := activeBattle(t, testService(t))
 	ash := b.sides[0].team

@@ -14,21 +14,17 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// With a test DSN, TestMain creates a schema before the first test
-// and tries to drop it after the last. Calling t.Fatalf during setup
-// inside sync.Once would leave later tests using a missing schema.
+// Create the schema in TestMain. A fatal setup error inside sync.Once would
+// leave later tests without a schema.
 func TestMain(m *testing.M) {
 	dsn := os.Getenv("POKEDEX_TEST_DSN")
 	if dsn == "" {
-		// Fail here in CI so a change to a workflow or Makefile cannot
-		// turn all database tests into skips.
 		if os.Getenv("CI") != "" {
 			fmt.Fprintln(os.Stderr, "POKEDEX_TEST_DSN is not set: in CI that fails the run, "+
 				"because every database test would skip and a skip reads as a pass. "+
 				"`make test` sets it and starts postgres from compose.yaml.")
 			os.Exit(1)
 		}
-		// Outside CI, testPool skips the tests that need Postgres.
 		os.Exit(m.Run())
 	}
 
@@ -49,7 +45,6 @@ func TestMain(m *testing.M) {
 
 	code := m.Run()
 
-	// Preserve the test result even if cleanup fails.
 	dropCtx, dropCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	_, _ = admin.Exec(dropCtx, "DROP SCHEMA IF EXISTS "+runSchema+" CASCADE")
 	dropCancel()
@@ -57,8 +52,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// Tests share one schema per process. Concurrent runs need separate
-// schemas because each run drops and recreates tables.
+// Give each process a separate schema. Tests drop and recreate tables.
 var runSchema = fmt.Sprintf("test_%d_%d", os.Getpid(), time.Now().UnixNano()%1e6)
 
 func testPool(t *testing.T) *pgxpool.Pool {
@@ -74,7 +68,6 @@ func testPool(t *testing.T) *pgxpool.Pool {
 	if err != nil {
 		t.Fatalf("parsing POKEDEX_TEST_DSN: %v", err)
 	}
-	// Unqualified table names resolve inside the test schema.
 	cfg.ConnConfig.RuntimeParams["search_path"] = runSchema
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
@@ -88,8 +81,6 @@ func testPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// emptyPool drops the service tables so the next test cannot pick up
-// data left by an earlier test in this run.
 func emptyPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := testPool(t)
@@ -138,7 +129,6 @@ func TestMigrateIsIdempotent(t *testing.T) {
 		t.Fatalf("second migrate: %v", err)
 	}
 
-	// Count the embedded files so new migrations join this check.
 	files, err := migrationFS.ReadDir("migrations")
 	if err != nil {
 		t.Fatalf("listing migrations: %v", err)
@@ -208,7 +198,6 @@ func TestMigrationsNameNoSchema(t *testing.T) {
 			t.Fatal(err)
 		}
 		for i, line := range strings.Split(string(body), "\n") {
-			// Ignore schema names in SQL line comments.
 			if sql, _, _ := strings.Cut(line, "--"); qualified.MatchString(sql) {
 				t.Errorf("%s:%d names a schema, which search_path cannot redirect: %s",
 					f, i+1, strings.TrimSpace(line))

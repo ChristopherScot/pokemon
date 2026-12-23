@@ -1,5 +1,4 @@
-# Put service-specific targets in Makefile.local. The include at the end
-# keeps them separate from the homelabctl template.
+# Keep custom targets in Makefile.local so they survive a template refresh.
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -20,7 +19,6 @@ ifneq (,$(wildcard Makefile.local))
 	@$(MAKE) --no-print-directory help-local 2>/dev/null || true
 endif
 
-# Build the command in this directory and keep the binary.
 .PHONY: build
 build:
 	go build -o pokedex .

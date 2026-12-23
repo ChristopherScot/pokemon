@@ -10,8 +10,6 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// Walk the stored battle types to catch new unexported fields that
-// encoding/json would omit.
 func TestEveryPersistedFieldCanRoundTrip(t *testing.T) {
 	// Skip generated API types with their own encoders.
 	opaque := map[reflect.Type]bool{
@@ -33,7 +31,6 @@ func TestEveryPersistedFieldCanRoundTrip(t *testing.T) {
 		}
 		seen[typ] = true
 
-		// A struct with its own MarshalJSON is opaque.
 		if typ.Implements(reflect.TypeOf((*interface{ MarshalJSON() ([]byte, error) })(nil)).Elem()) ||
 			reflect.PtrTo(typ).Implements(reflect.TypeOf((*interface{ MarshalJSON() ([]byte, error) })(nil)).Elem()) {
 			return
@@ -64,7 +61,6 @@ func TestEveryPersistedFieldCanRoundTrip(t *testing.T) {
 	}
 }
 
-// Compare damage before and after serializing a battle with a fixed roll.
 func TestDamageSurvivesPersistence(t *testing.T) {
 	dex, err := loadPokedex()
 	if err != nil {
@@ -121,8 +117,6 @@ func (fixedRoll) Intn(n int) int {
 }
 func (fixedRoll) Float64() float64 { return 0.5 }
 
-// A field added to the engine alone would reset after every database
-// read. Check that each live field has a counterpart in storage.
 func TestEveryEngineFieldHasSomewhereToBePersisted(t *testing.T) {
 	// List fields omitted by design in except and give the reason.
 	pairs := []struct {

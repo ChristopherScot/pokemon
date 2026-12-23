@@ -1,4 +1,3 @@
 bin/
 
-# `go build` and `make build` both write this binary.
 /pokedex

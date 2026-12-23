@@ -17,9 +17,7 @@ import (
 	"github.com/ogen-go/ogen"
 )
 
-// declaredResponses lists the response keys for each OpenAPI operation.
-// It skips default because ogen returns that response as an error before
-// the client reaches the type switch.
+// ogen returns default responses as errors before the type switch.
 func declaredResponses(t *testing.T) map[string][]string {
 	t.Helper()
 	b, err := os.ReadFile("../openapi.yml")
@@ -56,10 +54,8 @@ func declaredResponses(t *testing.T) map[string][]string {
 	return byOp
 }
 
-// For each operation in calls, exercise the error statuses declared in
-// openapi.yml. A new status needs a case in the client's type switch.
-// Otherwise players see "unexpected response <type>". A 401 must also
-// wrap ErrStaleIdentity. Add an entry to calls for each new operation.
+// Add new operations to calls. Each declared error needs a type switch case
+// or players see "unexpected response <type>".
 func TestEveryErrorTheSpecDeclaresCarriesTheServersMessage(t *testing.T) {
 	// Protect the user's trainer.json if registration succeeds by mistake.
 	home := t.TempDir()
@@ -76,8 +72,8 @@ func TestEveryErrorTheSpecDeclaresCarriesTheServersMessage(t *testing.T) {
 		}
 	}
 	calls := []struct {
-		op     string // operationId in openapi.yml
-		method string // the battleclient call that wraps it
+		op     string
+		method string
 		call   func(ctx context.Context, apiURL string) error
 	}{
 		{op: "registerTrainer", method: "Register", call: func(ctx context.Context, apiURL string) error {
@@ -130,7 +126,6 @@ func TestEveryErrorTheSpecDeclaresCarriesTheServersMessage(t *testing.T) {
 					srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 						w.Header().Set("Content-Type", "application/json")
 						w.WriteHeader(code)
-						// An incomplete response fails the client assertion.
 						_ = json.NewEncoder(w).Encode(&api.Error{Message: msg})
 					}))
 					defer srv.Close()

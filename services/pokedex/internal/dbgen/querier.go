@@ -11,20 +11,16 @@ import (
 )
 
 type Querier interface {
-	// Find the most recently touched unfinished battle for a trainer.
-	// The token index on battle_sides avoids scanning JSONB documents.
+	// ActiveBattleForTrainer returns the most recently updated waiting or active battle.
 	ActiveBattleForTrainer(ctx context.Context, trainerToken string) (ActiveBattleForTrainerRow, error)
 	AddBattleSide(ctx context.Context, arg AddBattleSideParams) error
 	BattleSidesFor(ctx context.Context, battleID string) ([]BattleSide, error)
-	// Count the trainer's invitations before creating another. Side 0 is
-	// the opener. Once side 1 joins, the battle leaves the lobby.
+	// Side 0 opens the invitation.
 	CountOpenBattlesFor(ctx context.Context, trainerToken string) (int64, error)
 	CountPokemon(ctx context.Context) (int64, error)
-	// Two requests can pass the open-battle count check at once. The unique
-	// index on waiting_for_token rejects the second insert with SQLSTATE
-	// 23505, which the handler reports as 409.
+	// Two requests can pass the count check together. The unique index rejects
+	// the second insert with 23505, which the API maps to 409.
 	CreateBattle(ctx context.Context, arg CreateBattleParams) error
-	// Remove any side rows beyond the end of the saved list.
 	DeleteBattleSidesFrom(ctx context.Context, arg DeleteBattleSidesFromParams) error
 	// Clear this Pokemon's links before seeding so removed moves disappear.
 	DeletePokemonMovesFor(ctx context.Context, pokemonID int32) error
@@ -34,52 +30,33 @@ type Querier interface {
 	// SQLSTATE 40001. This SELECT takes no explicit row lock.
 	GetBattleForUpdate(ctx context.Context, id string) (GetBattleForUpdateRow, error)
 	ListMoves(ctx context.Context) ([]Move, error)
-	// With DATABASE_URL set, the service loads the catalogue at startup.
-	// It serves requests from the in-memory index until the next restart.
+	// The API caches the catalogue at startup. Restart it after reseeding.
 	ListPokemon(ctx context.Context) ([]Pokemon, error)
-	// Read both sets of moves in one query. Group by Pokemon and kind in Go,
-	// keeping each set in PokeAPI's slot order.
+	// The Go loader relies on PokeAPI slot order within each move set.
 	ListPokemonMoves(ctx context.Context) ([]PokemonMove, error)
-	// Return the newest 100 invitations. Go decodes a JSONB document for
-	// each row. The limit also lets Postgres stop early in the partial
-	// index from migration 003. On 200,000 battles, the query took 0.1 ms
-	// with the index and limit, down from 17 ms with a sort.
+	// Bound JSONB decoding and let Postgres stop after 100 index entries. See
+	// migration 003.
 	ListWaitingBattles(ctx context.Context) ([]ListWaitingBattlesRow, error)
-	// These queries coordinate trainer registrations and battle updates across
-	// replicas. The database enforces uniqueness and detects conflicting turns.
-	// The unique index on lower(name) resolves concurrent claims. The store
-	// maps a duplicate key to errNameTaken.
+	// Concurrent registrations compete on lower(name). The store maps a
+	// duplicate key to errNameTaken.
 	RegisterTrainer(ctx context.Context, arg RegisterTrainerParams) (Trainer, error)
-	// Battle creation and lobby reads each run one batch, oldest first.
-	// ON DELETE CASCADE removes the corresponding battle_sides rows.
-	// Polling leaves touched_at unchanged. Waiting battles need a longer
-	// grace period because the first update happens when an opponent joins.
+	// Each lobby read or battle creation sweeps one batch. Lobby polling leaves
+	// touched_at unchanged until a join.
 	//
-	// A large backlog can force a sequential scan and a foreign key trigger
-	// per deletion. With 193,000 expired battles, deleting all of them took
-	// 992 ms and 193,000 trigger calls. One batch of 1,000 took 37 ms and
-	// 1,000 calls. With no rows to delete, the unbounded query took 5.8 ms
-	// and the batched query took 3.1 ms.
+	// Each deletion fires a cascade trigger. With 193,000 expired battles, one
+	// batch of 1,000 took 37 ms. Deleting the backlog at once took 992 ms. With
+	// no expired rows, the batch took 3.1 ms versus 5.8 ms without a limit.
 	SweepBattles(ctx context.Context, arg SweepBattlesParams) error
-	// Release idle trainers' names after the lobby sweeps expired battles.
-	// Keep trainers who still have a battle_sides row. Deleting a trainer
-	// would cascade to that row, even for a player waiting in the lobby.
-	//
-	// trainer_token is non-null, so NOT IN would select the same rows.
-	// NOT EXISTS lets Postgres check the index for each candidate without
-	// building the full set of tokens. With 200,000 trainers and none due
-	// for deletion, the sweep took 22 ms, down from 66 ms.
+	// Deleting a trainer cascades to battle_sides, even for a pending invitation.
+	// Sweep battles first and keep trainers with any remaining side. NOT EXISTS
+	// lets Postgres check the index per candidate.
 	SweepTrainers(ctx context.Context, lastSeen pgtype.Timestamptz) error
-	// Update last_seen after lookup. If this write fails, the lookup still stands.
 	TouchTrainer(ctx context.Context, token string) error
 	TrainerByToken(ctx context.Context, token string) (Trainer, error)
-	// Increment the version with each write so polling clients can detect a change.
 	UpdateBattle(ctx context.Context, arg UpdateBattleParams) error
 	UpsertMove(ctx context.Context, arg UpsertMoveParams) error
-	// The seed command upserts rows from pokedex.json. Rerun it to refresh
-	// existing entries after a data change.
+	// Reseeding updates existing entries without deleting trainers or battles.
 	UpsertPokemon(ctx context.Context, arg UpsertPokemonParams) error
-	// Unnest parallel arrays to insert all the move links in one round trip.
 	UpsertPokemonMoves(ctx context.Context, arg UpsertPokemonMovesParams) error
 }
 

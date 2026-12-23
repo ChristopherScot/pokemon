@@ -1,6 +1,4 @@
-# The service Makefile includes these rules last. Local and CI tests
-# use compose.yaml unless the caller supplies POKEDEX_TEST_DSN.
-# Keep COMPOSE_DSN in sync with that file and the root Makefile.
+# Match compose.yaml and the root Makefile.
 COMPOSE_DSN := postgres://postgres:test@127.0.0.1:15432/pokedex?sslmode=disable
 
 ifeq ($(POKEDEX_TEST_DSN),)
@@ -8,18 +6,13 @@ test: test-db
 test: export POKEDEX_TEST_DSN := $(COMPOSE_DSN)
 endif
 
-# Rerun the database tests in CI even if Go restores a cached pass.
-# Changing the database behind a DSN can leave the cache key intact.
+# Go can reuse cached results after the database behind a DSN changes.
 ifneq ($(CI),)
 test: export GOFLAGS := $(strip $(GOFLAGS) -count=1)
 endif
 
-# Wait for Postgres to accept TCP connections before starting the tests.
-#
-# Checkouts named pokedex share a Compose project by default. A change to
-# compose.yaml can recreate the container during another run, and the root
-# `make clean` removes it. A different project name still uses port 15432.
-# For an independent run, point POKEDEX_TEST_DSN at another database.
+# Checkouts named pokedex share a Compose project and port 15432. To isolate
+# concurrent runs, set POKEDEX_TEST_DSN to a separate database.
 .PHONY: test-db
 test-db:
 	@command -v docker >/dev/null || { \

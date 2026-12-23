@@ -24,7 +24,7 @@ const maxRetries = 10
 
 const retryBackoff = 2 * time.Millisecond
 
-// maxRetryBackoff caps the base delay before jitter adds up to that delay.
+// Jitter can double the capped delay.
 const maxRetryBackoff = 50 * time.Millisecond
 
 type pgStore struct {
@@ -128,9 +128,8 @@ func (p *pgStore) create(ctx context.Context, b *battle) error {
 		return fmt.Errorf("marshalling battle state: %w", err)
 	}
 
-	// Sweep outside the transaction. A failed sweep should log a warning,
-	// but Postgres would abort subsequent writes in the same transaction
-	// with SQLSTATE 25P02.
+	// Sweep outside the transaction. A failed sweep would abort the remaining
+	// writes with SQLSTATE 25P02.
 	if err := dbgen.New(p.pool).SweepBattles(ctx, dbgen.SweepBattlesParams{
 		ActiveBefore:  pgTime(time.Now().Add(-battleTTL)),
 		WaitingBefore: pgTime(time.Now().Add(-waitingBattleTTL)),
@@ -164,7 +163,6 @@ func (p *pgStore) create(ctx context.Context, b *battle) error {
 		Winner:          b.winner,
 		State:           state,
 	}); err != nil {
-		// Concurrent invitations can violate the unique index.
 		if isUniqueViolation(err) {
 			return errAlreadyWaiting
 		}
@@ -230,8 +228,8 @@ func (p *pgStore) update(ctx context.Context, id string, fn func(*battle) error)
 		id, maxRetries, lastErr)
 }
 
-// attemptUpdate reads and writes the battle in one serializable transaction.
-// On a conflict, update retries the whole operation, including fn.
+// attemptUpdate runs fn in a serializable transaction. A conflict retries the
+// whole operation, including fn.
 func (p *pgStore) attemptUpdate(ctx context.Context, id string, fn func(*battle) error) error {
 	tx, err := p.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable})
 	if err != nil {
@@ -275,7 +273,6 @@ func (p *pgStore) attemptUpdate(ctx context.Context, id string, fn func(*battle)
 		return fmt.Errorf("writing battle %s: %w", id, err)
 	}
 
-	// A join changes the side count. A turn leaves membership intact.
 	if len(b.sides) != sidesBefore {
 		for i, s := range b.sides {
 			if err := q.AddBattleSide(ctx, dbgen.AddBattleSideParams{
@@ -286,7 +283,6 @@ func (p *pgStore) attemptUpdate(ctx context.Context, id string, fn func(*battle)
 				return fmt.Errorf("writing side %d of %s: %w", i, id, err)
 			}
 		}
-		// Keep battle_sides in sync even if a future update drops a side.
 		if err := q.DeleteBattleSidesFrom(ctx, dbgen.DeleteBattleSidesFromParams{
 			BattleID: b.id,
 			Idx:      int32(len(b.sides)),
@@ -315,8 +311,6 @@ func (p *pgStore) waiting(ctx context.Context) ([]api.WaitingBattle, error) {
 	}); err != nil {
 		slog.Warn("sweeping expired battles", "error", err)
 	}
-	// SweepTrainers skips trainers with a battle_sides row. Run it
-	// after SweepBattles so expired battles release idle trainers now.
 	if err := q.SweepTrainers(ctx, pgTime(time.Now().Add(-trainerTTL))); err != nil {
 		slog.Warn("sweeping idle trainers", "error", err)
 	}
@@ -331,7 +325,7 @@ func (p *pgStore) waiting(ctx context.Context) ([]api.WaitingBattle, error) {
 			int(row.TurnNumber), row.Winner,
 			row.CreatedAt.Time, row.TouchedAt.Time, row.State)
 		if err != nil {
-			// One unreadable row should not empty the lobby.
+			// One unreadable battle shouldn't hide the rest of the lobby.
 			continue
 		}
 		out = append(out, b.toWaiting())

@@ -16,8 +16,6 @@ import (
 func (s service) RegisterTrainer(ctx context.Context, req *api.RegisterTrainer) (api.RegisterTrainerRes, error) {
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
-		// A blank name uses the default response. The declared 409
-		// means another trainer has claimed the name.
 		return nil, &api.ErrorStatusCode{
 			StatusCode: http.StatusBadRequest,
 			Response:   api.Error{Message: "name cannot be blank"},

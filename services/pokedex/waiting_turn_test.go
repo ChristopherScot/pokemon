@@ -8,8 +8,6 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// A turn before the opponent joins should explain that the invitation
-// is still open.
 func TestATurnBeforeAnyoneJoinsSaysTheBattleIsWaiting(t *testing.T) {
 	h := newHandler(t)
 
@@ -41,7 +39,6 @@ func TestATurnBeforeAnyoneJoinsSaysTheBattleIsWaiting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a turn while waiting: %v", err)
 	}
-	// The old response had the correct 409 but said "not waiting".
 	if strings.Contains(msg, "not waiting") || !strings.Contains(msg, "waiting for an opponent") {
 		t.Errorf("a turn while waiting is refused with %q, which does not say the battle is waiting for an opponent", msg)
 	}

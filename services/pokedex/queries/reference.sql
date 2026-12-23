@@ -1,5 +1,4 @@
--- With DATABASE_URL set, the service loads the catalogue at startup.
--- It serves requests from the in-memory index until the next restart.
+-- The API caches the catalogue at startup. Restart it after reseeding.
 
 -- name: ListPokemon :many
 SELECT * FROM pokemon ORDER BY id;
@@ -8,8 +7,7 @@ SELECT * FROM pokemon ORDER BY id;
 SELECT * FROM moves ORDER BY name;
 
 -- name: ListPokemonMoves :many
--- Read both sets of moves in one query. Group by Pokemon and kind in Go,
--- keeping each set in PokeAPI's slot order.
+-- The Go loader relies on PokeAPI slot order within each move set.
 SELECT pokemon_id, move_name, kind, slot
 FROM pokemon_moves
 ORDER BY pokemon_id, kind, slot;
@@ -17,8 +15,7 @@ ORDER BY pokemon_id, kind, slot;
 -- name: CountPokemon :one
 SELECT count(*) FROM pokemon;
 
--- The seed command upserts rows from pokedex.json. Rerun it to refresh
--- existing entries after a data change.
+-- Reseeding updates existing entries without deleting trainers or battles.
 
 -- name: UpsertPokemon :exec
 INSERT INTO pokemon (
@@ -63,7 +60,6 @@ ON CONFLICT (name) DO UPDATE SET
     damage_class = EXCLUDED.damage_class;
 
 -- name: UpsertPokemonMoves :exec
--- Unnest parallel arrays to insert all the move links in one round trip.
 INSERT INTO pokemon_moves (pokemon_id, move_name, kind, slot)
 SELECT
     unnest(@pokemon_ids::int[]),

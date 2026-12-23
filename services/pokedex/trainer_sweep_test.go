@@ -19,7 +19,6 @@ func TestAnAbandonedNameCanBeClaimedAgain(t *testing.T) {
 		t.Fatal("the name should be taken while it is in use")
 	}
 
-	// Simulate two weeks without using the token.
 	m.mu.Lock()
 	for token := range m.lastSeen {
 		m.lastSeen[token] = time.Now().Add(-2 * trainerTTL)
@@ -32,8 +31,6 @@ func TestAnAbandonedNameCanBeClaimedAgain(t *testing.T) {
 	}
 }
 
-// An open battle protects its trainer from expiry even if the trainer
-// has made no recent authenticated requests.
 func TestASweepNeverStrandsSomeoneInABattle(t *testing.T) {
 	ctx := context.Background()
 	m := newMemStore()
@@ -58,7 +55,6 @@ func TestASweepNeverStrandsSomeoneInABattle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Age the token beyond the idle limit while the invitation stays fresh.
 	m.mu.Lock()
 	m.lastSeen[waiting] = time.Now().Add(-10 * trainerTTL)
 	m.sweepLocked()
@@ -100,8 +96,6 @@ func TestUsingATokenKeepsTheName(t *testing.T) {
 	}
 }
 
-// The Postgres sweep checks membership with NOT EXISTS. Verify that it
-// keeps the same trainers as the in-memory sweep.
 func TestSweepOverPostgres(t *testing.T) {
 	pool := emptyPool(t)
 	ctx := context.Background()
@@ -126,7 +120,6 @@ func TestSweepOverPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Give one trainer an open invitation before ageing both tokens.
 	if _, err := s.CreateBattle(ctx,
 		&api.CreateBattle{Team: []string{"pikachu", "onix", "gengar"}},
 		api.CreateBattleParams{XTrainerToken: inGame}); err != nil {
@@ -137,7 +130,6 @@ func TestSweepOverPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// waiting() runs the sweep.
 	s.battles.waiting(ctx)
 
 	if _, err := s.battles.trainerByToken(ctx, inGame); err != nil {

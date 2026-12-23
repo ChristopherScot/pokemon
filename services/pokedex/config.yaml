@@ -1,5 +1,4 @@
 # yaml-language-server: $schema=config.schema.json
-# Run `homelabctl render` after changing this file to update deploy/.
 name: pokedex
 team: me-myself-and-i
 runtime: go-service
@@ -17,19 +16,12 @@ ingress:
         - pokemon.home.chrisscotmartin.com
     path: /api
 
-# secrets:
-#   vaultPath: <name>/config      # one Vault path per service
-#   keys: [SOME_TOKEN]
-
-# One pod handles the LAN traffic without a second connection pool.
-# Pods can overlap during rollouts because Postgres stores trainer tokens
-# and battles. A unique index protects trainer names, and conflicting
-# turns retry in serializable transactions.
+# Pods can overlap during rollouts. Postgres enforces unique trainer names and
+# the API retries conflicting turns.
 replicas: 1
 
-# Keep liveness independent of Postgres. A failed database ping should
-# stop traffic to this pod without triggering a restart.
-# Set readyPath because it defaults to the liveness path.
+# A failed database ping should stop traffic without restarting the pod.
+# readyPath defaults to the liveness path.
 probes:
   path: /healthz
   readyPath: /readyz
@@ -40,15 +32,12 @@ resources:
     memoryRequest: 64Mi
     memoryLimit: 256Mi
 
-# Include the raw Kubernetes resources alongside the generated manifests.
 manifests:
   - networkpolicy.yaml
   - db.yaml
 
-# Read the connection URI from the Secret that CloudNativePG creates
-# for the cluster in db.yaml. Copying it to Vault would require keeping
-# two credentials in sync. Without DATABASE_URL, the service keeps
-# trainers and battles in memory and loses them on restart.
+# Read CloudNativePG's Secret at startup instead of copying credentials to
+# Vault. Without DATABASE_URL, a restart loses all trainers and battles.
 env:
     DATABASE_URL:
         secretKeyRef:

@@ -7,15 +7,12 @@ import (
 	"time"
 )
 
-// A lobby request should delete at most one batch of expired battles
-// and their associated sides.
 func TestTheSweepIsBoundedButStillDrains(t *testing.T) {
 	pool, store, dex := freshPG(t)
 	s := service{dex: dex, battles: store, rng: rngFor(1)}
 	ctx := context.Background()
 	_ = s
 
-	// Keep the backlog larger than a batch if the batch size changes.
 	const backlog = sweepBatchSize + 250
 	for i := 0; i < backlog; i++ {
 		if _, err := pool.Exec(ctx,
@@ -54,7 +51,6 @@ func TestTheSweepIsBoundedButStillDrains(t *testing.T) {
 			"someone's request", afterOne, backlog-sweepBatchSize, sweepBatchSize)
 	}
 
-	// Successive sweeps drain the backlog.
 	for i := 0; i < 5 && count() > 0; i++ {
 		if _, err := store.waiting(ctx); err != nil {
 			t.Fatalf("sweep %d: %v", i+2, err)
@@ -66,7 +62,6 @@ func TestTheSweepIsBoundedButStillDrains(t *testing.T) {
 	}
 }
 
-// Each batch should remove the oldest battles first.
 func TestTheSweepTakesTheOldestFirst(t *testing.T) {
 	pool, store, dex := freshPG(t)
 	s := service{dex: dex, battles: store, rng: rngFor(1)}

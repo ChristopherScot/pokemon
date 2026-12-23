@@ -13,7 +13,6 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// Callers control the headers that supply these log fields.
 func TestCallerField(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -23,7 +22,6 @@ func TestCallerField(t *testing.T) {
 	}{
 		{name: "a named caller", set: true, sent: "pokedex-web", want: "pokedex-web"},
 		{name: "no header at all", want: "unknown"},
-		// Empty and missing headers should both log as "unknown".
 		{name: "the header sent empty", set: true, want: "unknown"},
 		{name: "a newline would split the line in a log reader", set: true,
 			sent: "web\nlevel=ERROR", want: "weblevel=ERROR"},
@@ -33,7 +31,6 @@ func TestCallerField(t *testing.T) {
 		{name: "and so do the C1 controls", set: true, sent: "web\u0085\u009bX", want: "webX"},
 		{name: "a value of only control characters names nobody", set: true,
 			sent: "\n\r\x00", want: "unknown"},
-		// strings.Map replaces invalid UTF-8 with U+FFFD.
 		{name: "invalid utf-8 is replaced, not passed through", set: true,
 			sent: "web\xff\xfebad", want: "web\ufffd\ufffdbad"},
 		{name: "an overlong value is cut", set: true,
@@ -56,9 +53,6 @@ func TestCallerField(t *testing.T) {
 	}
 }
 
-// Check the middleware's output as well as callerField. Look for the
-// name and version values so a field rename can pass, but a missing
-// value fails the test.
 func TestTheCallersNameReachesTheLog(t *testing.T) {
 	var out bytes.Buffer
 	prev := slog.Default()

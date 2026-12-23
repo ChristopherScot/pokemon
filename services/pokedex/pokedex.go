@@ -65,7 +65,6 @@ type pokedex struct {
 	stats map[int]baseStats
 }
 
-// loadPokedex indexes the embedded catalogue when DATABASE_URL is unset.
 func loadPokedex() (*pokedex, error) {
 	var doc dataset
 	if err := json.Unmarshal(pokedexJSON, &doc); err != nil {
@@ -80,7 +79,6 @@ func loadPokedex() (*pokedex, error) {
 	return buildPokedex(doc.Pokemon, doc.Moves)
 }
 
-// buildPokedex indexes entries from either Postgres or the embedded data.
 func buildPokedex(mons []entry, moves []moveEntry) (*pokedex, error) {
 	p := &pokedex{
 		ordered: make([]api.Pokemon, 0, len(mons)),
@@ -200,9 +198,8 @@ func (p *pokedex) list(typ, after string, limit int) (page []api.Pokemon, next s
 	out := make([]api.Pokemon, 0, len(p.ordered))
 	typ = strings.TrimSpace(typ)
 
-	// Start at the first ID greater than the cursor, then filter by type.
-	// The ID need not exist or match the filter. An unreadable cursor
-	// starts at the beginning.
+	// The cursor ID can be absent or fail the filter. Treat an unreadable
+	// cursor as the first page.
 	start := 0
 	if id, err := strconv.Atoi(after); err == nil {
 		start = sort.Search(len(p.ordered), func(i int) bool {
@@ -274,9 +271,8 @@ type baseStats struct {
 	hp, attack, defense, speed int
 }
 
-// encoding/json skips unexported fields. Without this representation,
-// Postgres would store baseStats as {} and a reloaded battle would
-// divide by zero defense.
+// Without exported fields, encoding/json writes {} and the damage calculation
+// divides by zero after a reload.
 type baseStatsJSON struct {
 	HP      int `json:"hp"`
 	Attack  int `json:"attack"`

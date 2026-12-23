@@ -1,11 +1,10 @@
-// Package battleclient manages trainer identity and battle requests for
-// the CLI, TUI and mobile app. CheckTurn validates a move before submission.
+// Package battleclient handles trainer identities and battles for the CLI,
+// TUI and mobile app.
 //
-// For error statuses listed in openapi.yml, the methods return the server's
-// message and wrap ErrStaleIdentity on 401. Register also extracts the
-// message from the default error response, including 400 for a blank name.
-// Other default responses, transport errors and client validation errors
-// pass through from the generated client.
+// For declared error statuses, clients return the server's message and wrap
+// ErrStaleIdentity on 401. Register also extracts the default error message.
+// Other default responses and transport or validation errors pass through
+// from the generated client.
 package battleclient
 
 import (
@@ -19,9 +18,6 @@ import (
 
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
-
-// Add new operations to the calls table in declared_errors_test.go so
-// the test checks each declared error status.
 
 const DefaultAPI = "https://pokemon.home.chrisscotmartin.com/api"
 
@@ -101,8 +97,7 @@ type Client struct {
 	Name  string
 }
 
-// Caller identifies the binary in Client-Name. A distinct type keeps it
-// separate from the trainer's name.
+// Caller names the binary in Client-Name. The trainer has a separate name.
 type Caller string
 
 // New builds a client for id and sends caller in Client-Name.
@@ -112,8 +107,8 @@ func New(id Identity, caller Caller) (*Client, error) {
 	if base == "" {
 		base = DefaultAPI
 	}
-	// api.New sets a five-second timeout per attempt. The underlying
-	// ogen constructor has no timeout by default.
+	// The raw ogen client has no timeout. api.New limits each attempt to five
+	// seconds.
 	c, err := api.New(base, string(caller))
 	if err != nil {
 		return nil, fmt.Errorf("pokedex api at %s: %w", base, err)
@@ -121,11 +116,9 @@ func New(id Identity, caller Caller) (*Client, error) {
 	return &Client{API: c, Token: id.Token, Name: id.Name}, nil
 }
 
-// Register claims the trainer's name and saves the identity in the user's
-// configuration directory. The caller argument identifies the binary.
-//
-// If saving fails, the server has already registered the trainer. Report
-// the error and keep the returned Identity.
+// Register claims a trainer name and saves the identity in the user's config
+// directory. If the save fails after registration, keep the returned
+// Identity. The server issues the token only once.
 func Register(ctx context.Context, apiURL, name string, caller Caller) (Identity, error) {
 	if apiURL == "" {
 		apiURL = DefaultAPI
@@ -136,8 +129,6 @@ func Register(ctx context.Context, apiURL, name string, caller Caller) (Identity
 	}
 	res, err := c.RegisterTrainer(ctx, &api.RegisterTrainer{Name: name})
 	if err != nil {
-		// The default response carries the server's message for both
-		// a blank name (400) and an internal error (500).
 		var answered *api.ErrorStatusCode
 		if errors.As(err, &answered) {
 			return Identity{}, errors.New(answered.Response.Message)
@@ -155,8 +146,8 @@ func Register(ctx context.Context, apiURL, name string, caller Caller) (Identity
 	}
 }
 
-// Create opens a battle. The server checks for a pending invitation from
-// this trainer before filling empty team slots at random.
+// Create opens one invitation per trainer. The server fills empty team slots
+// at random.
 func (c *Client) Create(ctx context.Context, team []string) (*api.Battle, error) {
 	if len(team) == 0 {
 		team = nil
@@ -334,8 +325,7 @@ type Turn struct {
 	Target   int
 }
 
-// CheckTurn checks the proposed turn against the supplied battle state,
-// including the server's canAct, canBeTargeted and usableMoves flags.
+// CheckTurn validates t against b. The server can still reject a stale turn.
 func (c *Client) CheckTurn(b *api.Battle, t Turn) error {
 	switch b.Status {
 	case api.BattleStatusFinished:
@@ -356,7 +346,6 @@ func (c *Client) CheckTurn(b *api.Battle, t Turn) error {
 		return fmt.Errorf("%w: they have no pokemon %d", ErrNoSuchMon, t.Target+1)
 	}
 
-	// Match takeTurn's check order so both report the same first error.
 	attacker := mine.Team[t.Attacker]
 	if !CanAct(attacker) {
 		return fmt.Errorf("%w: %s", ErrFainted, attacker.Name)

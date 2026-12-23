@@ -118,9 +118,8 @@ func (s service) ListTypes(context.Context) (*api.TypeList, error) {
 	return &api.TypeList{Types: s.dex.types()}, nil
 }
 
-// NewError returns a generic 500 for unhandled errors. Log the details
-// with the same ID the client receives to keep SQLSTATE and schema
-// names out of the response.
+// NewError links a generic 500 to its log entry by ID. Keep SQLSTATE and
+// schema names out of the response.
 func (service) NewError(_ context.Context, err error) *api.ErrorStatusCode {
 	id := newToken()[:8]
 	slog.Error("handler failed", "err", err, "error_id", id)
@@ -134,9 +133,8 @@ func (service) NewError(_ context.Context, err error) *api.ErrorStatusCode {
 // Keep trainerTokenHeader in sync with TrainerToken in openapi.yml.
 const trainerTokenHeader = "X-Trainer-Token"
 
-// handleRequestError gives a missing trainer token the same 401 as an
-// unknown token. Clients can use either response to prompt registration.
-// Delegate other errors to ogen because clients rely on its 400 bodies.
+// Return 401 for both missing and unknown tokens so clients prompt for
+// registration. Preserve ogen's 400 bodies for other errors.
 func handleRequestError(ctx context.Context, w http.ResponseWriter, r *http.Request, err error) {
 	var param *ogenerrors.DecodeParamError
 	missingToken := errors.As(err, &param) &&
@@ -165,21 +163,19 @@ func (w *statusWriter) WriteHeader(code int) {
 	w.ResponseWriter.WriteHeader(code)
 }
 
-// countStatus records the status sent through the HTTP writer. Inside
-// ogen, typed 401, 404 and 409 responses can all have a nil Go error.
+// Count responses at the HTTP writer. A typed 401, 404 or 409 can have a nil
+// Go error inside ogen.
 func countStatus(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
 		next.ServeHTTP(sw, r)
 		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
-			// Exclude frequent probe requests from the status counters.
 			return
 		}
 		requests.WithLabelValues(routeOf(r), r.Method, strconv.Itoa(sw.code)).Inc()
 	})
 }
 
-// routeOf groups unknown path segments under {id} for request metrics.
 func routeOf(r *http.Request) string {
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	for i, p := range parts {
@@ -193,21 +189,17 @@ func routeOf(r *http.Request) string {
 	return "/" + strings.Join(parts, "/")
 }
 
-// maxCallerLen limits logged header values in runes.
 const maxCallerLen = 64
 
-// callerField strips control characters, limits the header length and
-// returns "unknown" for an empty value. Keep caller names out of metric labels
-// because callers can create an unbounded number of distinct values.
+// Keep caller names out of metric labels. A client can send a different
+// name on every request.
 func callerField(r *http.Request, header string) string {
 	v := strings.Map(func(c rune) rune {
-		// IsControl also covers C1 controls such as U+009B.
 		if unicode.IsControl(c) {
 			return -1
 		}
 		return c
 	}, r.Header.Get(header))
-	// Truncate at a rune boundary to preserve valid UTF-8.
 	if rs := []rune(v); len(rs) > maxCallerLen {
 		v = string(rs[:maxCallerLen])
 	}
@@ -241,15 +233,13 @@ func handler() (http.Handler, error) {
 	rngSeed := time.Now().UnixNano()
 
 	var (
-		dex   *pokedex
-		store store
-		// Leave readyFn nil for the in-memory store.
+		dex     *pokedex
+		store   store
 		readyFn func(context.Context) error
 		err     error
 	)
 	if dsn := os.Getenv("DATABASE_URL"); dsn != "" {
 		var pool *pgxpool.Pool
-		// Startup expects an existing catalogue. Run `pokedex seed` first.
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 
