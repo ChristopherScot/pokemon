@@ -183,9 +183,9 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.err != nil && !msg.polled {
-			// A turn that did not go through: say why. Only polls
-			// decide whether the battle can still be reached, so this
-			// leaves the poll budget alone.
+			// A turn that did not go through: say why. It is not a
+			// miss - only a failed poll adds to that count - so a
+			// refused turn cannot end the battle.
 			m.status = statusFor(msg.err)
 			return m, nil
 		}
