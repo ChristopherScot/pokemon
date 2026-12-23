@@ -2,6 +2,35 @@
 
 Owned by me-myself-and-i.
 
+## Install
+
+> **Installed v0.1.1 or earlier? Reinstall it by hand once, as below.**
+> `pokedex-tui update` in v0.1.1 asks GitHub for this repository's
+> Latest release, which may be another tool's, and cannot read a tag
+> that starts with a tool's name, as releases here now do. So it says
+> "already up to date" even when a newer TUI is out. v0.1.0 and earlier
+> look for a `pokedex-tui` repository, which does not exist. v0.1.2 and
+> later find their own releases.
+
+Open https://github.com/ChristopherScot/pokemon/releases and take the
+newest release that has `pokedex-tui_<os>_<arch>.tar.gz` assets — this
+repository releases several tools, so the one GitHub marks Latest may
+be another's. Download the one for your machine — `darwin` or `linux`,
+`amd64` or `arm64` — then:
+
+```sh
+tar -xzf pokedex-tui_darwin_arm64.tar.gz
+mv pokedex-tui ~/bin/        # anywhere on your PATH
+```
+
+On macOS, a file downloaded with a browser is quarantined, `tar` passes
+that on to the binary, and a quarantined binary will not run. Clear it
+once:
+
+```sh
+xattr -d com.apple.quarantine ~/bin/pokedex-tui
+```
+
 ## Usage
 
 The whole pokédex and a full battle, full-screen in a terminal.

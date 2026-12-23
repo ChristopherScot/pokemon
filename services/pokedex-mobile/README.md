@@ -27,6 +27,18 @@ registered with.
 `make run` opens it in a window on your desktop, which is the fast way
 to work on it. `make apk` builds something a phone can install.
 
+## Install
+
+On your phone, open https://github.com/ChristopherScot/pokemon/releases
+and take the newest release that has `pokedex-mobile.apk` — this
+repository releases several tools, so the one GitHub marks Latest may be
+another's. Download the APK and open it. Android asks permission to
+install from that source the first time. Uninstall any earlier version
+first: each release is signed with a new debug key (see Build).
+Uninstalling deletes the saved trainer, and the server hands out its token
+only once, so you register again. Pick a new name: the server keeps the old
+one until it has gone unused for a while.
+
 ## Build
 
 ```sh
