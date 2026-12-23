@@ -38,7 +38,7 @@ service does not implement api.Handler (missing method GetThing)
 
 That is the point — the code cannot drift from the spec, because it will
 not compile if it does. CI runs `homelabctl regen` and fails on a diff, so
-a spec change cannot merge without the code that matches it.
+a spec change committed without the code that matches it fails CI.
 
 ### Calling this service
 
@@ -225,8 +225,8 @@ failure landed in a file that correctly says "do not edit" in front of
 someone who could do nothing about it.
 
 What protects this repo is the regen drift check in CI: it runs
-`homelabctl regen` and fails on any diff, so the committed client
-cannot drift from the generator that is tested.
+`homelabctl regen` and fails on any diff, so a committed client that
+has drifted from the generator that is tested fails CI.
 
 ### Restart `npm run dev` after regen
 
