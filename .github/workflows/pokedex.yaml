@@ -1,6 +1,3 @@
-# Publish the image to GHCR outside pull requests. Argo CD Image
-# Updater tracks :latest and writes its digest to the live Application.
-# This workflow needs no credentials for the homelab repository.
 name: build pokedex
 
 on:
@@ -28,35 +25,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # setup-go resolves go.mod and go.sum from the repository root.
-      # defaults.run.working-directory applies to shell steps only.
       - uses: actions/setup-go@v5
         with:
           go-version-file: services/pokedex/go.mod
           cache: true
           cache-dependency-path: services/pokedex/go.sum
 
-      # The service Makefile starts Postgres, then runs vet and race tests.
       - name: Test
         run: make test
 
-      # Build without cgo for the distroless static image. Set main.version
-      # to the commit hash so logs identify the build instead of saying "dev".
+      # The distroless static image has no C runtime.
       - name: Build
         run: |
           CGO_ENABLED=0 go build \
             -ldflags "-X main.version=$GITHUB_SHA" \
             -o bin/app .
 
-      # Use the published homelabctl binary for regeneration, manifest
-      # checks and the image name.
       - name: Install homelabctl
         run: curl -fsSL https://github.com/ChristopherScot/homelabctl/releases/latest/download/homelabctl_linux_amd64.tar.gz | tar -xz
 
-      # homelabctl regen updates the client versions and runs go generate.
-      # That rebuilds the API and clients from openapi.yml and runs sqlc
-      # on migrations/ and queries/. Running go generate again exercises
-      # both entry points before checking for stale files.
       - name: Check generated code is current
         run: |
           ./homelabctl regen
@@ -67,20 +54,16 @@ jobs:
       - name: Check deploy manifests
         run: ./homelabctl check deploy
 
-      # check deploy validates the files on disk. Render from config.yaml
-      # and compare the result to catch a config edit with stale manifests.
+      # check deploy inspects files on disk. A fresh render catches config
+      # changes missing from those files.
       - name: Check manifests match config.yaml
         run: |
           ./homelabctl render
           git diff --exit-code -- deploy/ \
             || { echo "::error::manifests are stale - run 'homelabctl render' and commit"; exit 1; }
 
-      # Use Buildx for the GitHub Actions layer cache.
       - uses: docker/setup-buildx-action@v3
 
-      # GITHUB_TOKEN authenticates this job to GHCR. If you switch
-      # registries, keep the new login and credentials when updating
-      # this workflow from the template.
       - uses: docker/login-action@v3
         if: github.event_name != 'pull_request'
         with:
@@ -88,10 +71,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Read the same repository as the manifests from config.yaml.
-      # A hard-coded name once left CI publishing the old image after a
-      # rename. Argo CD synced the manifests but pods hit ImagePullBackOff.
-      # The earlier render step rejects a missing image.repository.
+      # Publish to the same image repository the renderer puts in the Deployment.
       - id: image
         run: echo "ref=$(./homelabctl image)" >> "$GITHUB_OUTPUT"
 
@@ -99,14 +79,11 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ steps.image.outputs.ref }}
-          # Publish the full commit hash in the SHA tag. An abbreviated hash
-          # names a different tag.
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha,format=long
 
-      # Load a single-platform build into Docker so Trivy can scan it
-      # before any push. Share the layer cache with the publish step.
+      # Load the local image so Trivy can scan it before publication.
       - id: build
         uses: docker/build-push-action@v6
         with:
@@ -116,9 +93,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # Block publication for high or critical vulnerabilities with
-      # available fixes. Unfixed base image findings can otherwise block
-      # all releases until the upstream image changes.
+      # Don't hold releases for findings that have no upstream fix.
       - name: Scan image
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -127,17 +102,12 @@ jobs:
           exit-code: '1'
           severity: CRITICAL,HIGH
           ignore-unfixed: true
-          # Limit the scan to vulnerabilities. The other scanners repeat
-          # secret and configuration findings from the files we copy in.
           scanners: vuln
         env:
-          # Authenticate the database download. Shared runner IPs have
-          # hit GHCR's anonymous pull limit.
+          # Shared runners can hit GHCR's anonymous pull limit.
           TRIVY_USERNAME: ${{ github.actor }}
           TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
 
-      # Rebuild from the same context and cache with the release tags
-      # and labels. Pull requests skip the push.
       - uses: docker/build-push-action@v6
         with:
           context: services/pokedex
@@ -147,16 +117,11 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  # Record the API's info.version in a repository tag after the main
-  # build passes. The generated Go client lives in services/pokedex/api.
-  # The npm client has a separate publishing workflow.
   tag:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
-      # This job only needs write access to Git tags. publish.yaml
-      # requests its own OIDC token for npm.
       contents: write
     steps:
       - uses: actions/checkout@v4
@@ -173,10 +138,8 @@ jobs:
             exit 1
           fi
 
-          # Check the remote because this shallow checkout may lack tags.
-          # A failed build can skip the commit that bumped info.version.
-          # Comparing commits once left the published client three versions
-          # behind. Retry a missing tag on the next successful main build.
+          # Check remote tags so a later build can retry a release missed when
+          # the version bump failed CI.
           if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null 2>&1; then
             echo "v$version already tagged; nothing to do"
             exit 0

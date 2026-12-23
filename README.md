@@ -1,8 +1,8 @@
 # pokemon
 
-Five clients share a Go API so you can compare how they handle the
-same battle. The API owns the game rules and the database. The clients
-display the Pokédex, collect each player's moves and show the result.
+Play the same battle in a browser, a terminal or an Android app.
+All [five clients](#4-the-services) use one Go API for game rules
+and storage. You can run the game locally without cluster access.
 
 ## 1. Set up your machine
 
@@ -24,12 +24,10 @@ brew install go node git
 brew install --cask docker-desktop
 ```
 
-You can run the game locally without cluster access.
-
 ## 2. Run the game
 
-Start each example in the repository root. Use a shell with
-`DATABASE_URL`, `PGPORT` and `POKEDEX_URL` unset for the local defaults.
+Start each example in the repository root. Unset `DATABASE_URL`,
+`PGPORT` and `POKEDEX_URL` to use the local defaults.
 
 ```sh
 make setup
@@ -59,12 +57,12 @@ make run-cli ARGS='types'
 make run-tui
 ```
 
-The root targets set `POKEDEX_URL` to the local API by default. If you
-run the CLI or TUI from its own directory, both default to the deployed
-API. Use `export POKEDEX_URL=http://127.0.0.1:3000` for local lookups.
-The terminal clients and the desktop build of the mobile app share a
-saved trainer. Registering a new trainer with the CLI replaces that
-identity.
+`make run-cli` and `make run-tui` use the local API by default. In their
+own directories both clients default to the deployed API. Run
+`export POKEDEX_URL=http://127.0.0.1:3000` there to use your local server.
+
+The CLI, TUI and desktop build of the mobile app share one saved trainer.
+Registering a new trainer with the CLI replaces that identity.
 
 Press Ctrl+C in the first terminal to stop the servers. Postgres stays
 up. The [Compose file](services/pokedex/compose.yaml) binds Postgres to
@@ -133,14 +131,12 @@ On Linux, the mobile tests also need Gio's desktop libraries. See the
 [mobile workflow](.github/workflows/pokedex-mobile.yaml) for the Ubuntu
 packages. Set `EGL_PLATFORM=surfaceless` on a headless Mesa runner.
 
-The root `make test` starts Compose and passes `DATABASE_URL` as
-`POKEDEX_TEST_DSN` to each service's test target. The API tests create
-a separate schema for the run. One test plays through a whole battle
-and reloads it from Postgres between turns. A past bug dropped stats
-during JSON encoding, so attacks dealt just one point of damage after
-a reload. The in-memory store skipped that step.
+The root `make test` starts Compose and passes `DATABASE_URL` to each
+service as `POKEDEX_TEST_DSN`. The API tests create a separate schema.
+One test reloads a battle from Postgres between turns to catch missing
+stats that can reduce attacks to one point of damage.
 
-To test the API or either web app separately, run its own target.
+To test a single server, choose its target.
 
 ```sh
 make -C services/pokedex test
@@ -153,7 +149,7 @@ Without that variable, plain `go test ./...` in the API directory skips
 database tests locally and fails if `CI` is nonempty. Both web targets
 rebuild the shared API client before typechecking and running tests.
 
-### What CI covers
+### CI coverage
 
 The service workflows run `make test` on matching pull requests and
 pushes to `main`. The [HTMX browser test](services/pokedex-htmx/e2e/journey.js)
@@ -196,8 +192,8 @@ make deps
 `config.yaml` and `go mod tidy` in the remaining Go modules. In the
 API service it also runs sqlc to regenerate the database package after
 query or migration changes.
-Commit the generated files with the spec. The Go clients import
-`../pokedex` through a module replacement. The web apps link
+Commit the generated files with the spec. The Go clients use a
+`replace` directive in `go.mod` to build against `../pokedex`. The web apps link
 `file:../pokedex/clients/ts`, so you can test all five clients before
 publishing a release.
 

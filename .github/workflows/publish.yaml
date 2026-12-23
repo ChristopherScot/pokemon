@@ -1,11 +1,7 @@
-# Keep the filename publish.yaml in sync with each npm package's
-# trusted publisher settings. All generated TypeScript clients use
-# the same GitHub owner, repository and workflow filename.
+# npm checks this workflow's filename against the trusted publisher settings.
 name: publish
 
 on:
-  # Match API version tags. CLI, TUI and mobile release tags start
-  # with the service name.
   push:
     tags: ['v*']
   # Run on the API tag manually. GITHUB_TOKEN pushes skip this workflow.
@@ -16,14 +12,13 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # npm trusted publishing uses a GitHub OIDC token.
       id-token: write
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          # Use Node 24 for an npm CLI with trusted publishing support (11.5.1+).
+          # Trusted publishing requires npm 11.5.1 or later.
           node-version: 24
           registry-url: https://registry.npmjs.org
 
@@ -33,23 +28,20 @@ jobs:
 
           found=0
           published=0
-          # Find both clients/ts and services/*/clients/ts packages.
           while IFS= read -r pkg; do
             found=$((found + 1))
             dir=$(dirname "$pkg")
             name=$(node -p "require('./$pkg').name")
             version=$(node -p "require('./$pkg').version")
 
-            # Every run scans every client. Skip versions already on npm
-            # so a retry can finish a partial publish.
+            # A retry can resume a partial release.
             if npm view "$name@$version" version >/dev/null 2>&1; then
               echo "$name@$version already on npm"
               continue
             fi
 
             echo "publishing $name@$version"
-            # The client's prepack script needs tsc to compile dist/.
-            # Publish with provenance once the build tools are installed.
+            # prepack needs tsc to build dist/.
             ( cd "$dir" && npm install --no-audit --no-fund && npm publish --provenance )
             published=$((published + 1))
           done < <(find . -path '*/clients/ts/package.json' -not -path './node_modules/*' | sort)
