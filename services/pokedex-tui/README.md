@@ -4,12 +4,13 @@ Owned by me-myself-and-i.
 
 ## Install
 
-> **Installed v0.1.1 or earlier? Update it by hand, as below.**
-> `pokedex-tui update` in v0.1.1 reads this repository's Latest release,
-> which is whichever of its tools released last. When that is another
-> tool, `update` offers that tool's version and then fails with "has no
-> asset" for your platform. v0.1.0 and earlier look for a `pokedex-tui`
-> repository, which does not exist.
+> **Installed v0.1.1 or earlier? Reinstall it by hand once, as below.**
+> `pokedex-tui update` in v0.1.1 asks GitHub for this repository's
+> Latest release, which may be another tool's, and cannot read a tag
+> that starts with a tool's name, as releases here now do. So it says
+> "already up to date" even when a newer TUI is out. v0.1.0 and earlier
+> look for a `pokedex-tui` repository, which does not exist. v0.1.2 and
+> later find their own releases.
 
 Open https://github.com/ChristopherScot/pokemon/releases and take the
 newest release that has `pokedex-tui_<os>_<arch>.tar.gz` assets — this
