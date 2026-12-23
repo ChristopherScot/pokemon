@@ -13,8 +13,6 @@ import (
 
 const ctrlC = "\x03"
 
-// typeInto feeds keys to a running TUI. It returns the final model
-// and reports whether the program quit before the deadline.
 func typeInto(t *testing.T, s screen, keys string) (final model, quit bool) {
 	t.Helper()
 
@@ -49,16 +47,14 @@ func typeInto(t *testing.T, s screen, keys string) (final model, quit bool) {
 	return end.(model), true
 }
 
-// pressQuits checks the command Update returns for one key.
-// A running TUI can process more input before a batched tea.Quit
-// takes effect, so a follow-up key can't prove the first key was safe.
+// Inspect the first command. The TUI can process another key before a batched
+// tea.Quit takes effect.
 func pressQuits(t *testing.T, s screen, k tea.KeyPressMsg) bool {
 	t.Helper()
 	_, cmd := onScreen(t, s).Update(k)
 	return quits(cmd)
 }
 
-// onScreen sizes the model and supplies the state each view needs.
 func onScreen(t *testing.T, s screen) model {
 	t.Helper()
 	got, _ := loaded(t).Update(tea.WindowSizeMsg{Width: 120, Height: 40})
@@ -70,9 +66,8 @@ func onScreen(t *testing.T, s screen) model {
 	return m
 }
 
-// quits runs commands one at a time until one returns tea.QuitMsg.
-// Use it for commands that return at once. It handles tea.Batch,
-// but tea.Sequence hides its commands in an unexported message.
+// quits runs immediate commands and batches. tea.Sequence hides its commands
+// in an unexported message.
 func quits(cmd tea.Cmd) bool {
 	if cmd == nil {
 		return false
@@ -124,7 +119,6 @@ func TestQuitKeysAreTypedIntoTheFilter(t *testing.T) {
 	}
 }
 
-// The list receives unhandled keys. Its shortcuts mustn't quit the TUI.
 func TestVDoesNotQuitTheScreensWithAList(t *testing.T) {
 	for _, s := range []screen{screenBrowse, screenTeam} {
 		if pressQuits(t, s, tea.KeyPressMsg{Code: 'v', Text: "v"}) {
@@ -133,7 +127,6 @@ func TestVDoesNotQuitTheScreensWithAList(t *testing.T) {
 	}
 }
 
-// Esc reaches the list on the browse screen to clear an applied filter.
 func TestEscapeOnTheBrowseScreenDoesNotQuit(t *testing.T) {
 	if pressQuits(t, screenBrowse, tea.KeyPressMsg{Code: tea.KeyEscape}) {
 		t.Error("esc quit the TUI from the browse screen")

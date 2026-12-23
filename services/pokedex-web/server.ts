@@ -66,7 +66,6 @@ app.addHook('onResponse', (request, reply, done) => {
 
 app.get<{ Params: { '*': string } }>('/assets/*', async (request, reply) => {
   const rel = request.params['*']
-  // Asset names contain no path separators.
   if (!/^[A-Za-z0-9._-]+$/.test(rel)) return reply.code(404).send()
 
   const type = rel.endsWith('.js') ? 'text/javascript'

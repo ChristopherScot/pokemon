@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the APK layout before release.
 
-Require uncompressed .so files aligned to 16 KB, the manifest, classes.dex
+Require uncompressed .so files aligned to 16 KiB, the manifest, classes.dex
 and a v1 RSA signature file. The Makefile runs apksigner to verify the signature.
 """
 import struct

@@ -26,7 +26,6 @@ test('metrics are exposed in Prometheus format', async () => {
   assert.match(res.body, /nodejs_heap_size_total_bytes/)
 })
 
-// A raw URL as a label would give Prometheus unbounded cardinality.
 test('an unrouted path is never used as a label', async () => {
   await app.inject({ method: 'GET', url: '/secret-token-value/deadbeef' })
   const res = await app.inject({ method: 'GET', url: '/metrics' })
@@ -35,7 +34,6 @@ test('an unrouted path is never used as a label', async () => {
   assert.match(res.body, /http_requests_total\{[^}]*route="other"/)
 })
 
-// Allow requests without a comparable client version.
 test('the client floor refuses only what it should', async () => {
   const cases: Array<[string, string, string, number]> = [
     ['no floor set', '', '0.1.0', 200],
@@ -62,7 +60,6 @@ test('the client floor refuses only what it should', async () => {
   }
 })
 
-// The version check must leave health probes and scrapes available.
 test('probes and metrics survive an impossible floor', async () => {
   const was = floor.minVersion
   floor.minVersion = '99.99.99'

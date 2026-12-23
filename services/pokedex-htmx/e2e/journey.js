@@ -1,4 +1,3 @@
-// See the README for local setup. Set B to the URL of the running front end.
 import { chromium } from 'playwright'
 const B = process.env.B || 'http://127.0.0.1:3001'
 const errs=[]; let failed=0
@@ -8,20 +7,15 @@ const watch=(p,w)=>{ p.on('pageerror',e=>errs.push(w+': '+e.message))
   // htmx logs a missing swap target to the console and drops the fragment.
   p.on('console',m=>{ if(/oobError/i.test(m.text())) errs.push(w+' '+m.text()) }) }
 
-// Wait until page.js reports no pending requests.
 const settled=(p,ms=15000)=>p.waitForFunction(
   ()=>!document.body.hasAttribute('data-busy'),null,{timeout:ms})
   .catch((e)=>{ notYet(e); fail('an htmx request was still outstanding after '+ms/1000+'s') })
 
-// Include the current step or turn in the failure report.
 let where='setup'
 const fail=(m)=>{ throw new Error(m) }
 function step(s){ where=s; console.log(s) }
-// A timeout can mean the page needs more time. Rethrow all other errors.
 const notYet=(e)=>{ if(e?.name==='TimeoutError') return false; throw e }
 const banner=async(p)=>(await p.locator('#banner').textContent()).trim()
-// Capture the URL, banner and last three log lines on failure.
-// Use the current DOM without waiting for missing elements.
 const pages={}
 async function seen(p){
   if(p.isClosed()) return 'closed'
@@ -30,9 +24,8 @@ async function seen(p){
   return p.url()+'\n    banner: '+b+lines.map((l)=>'\n    log: '+l).join('')
 }
 
-// A poll sent before the click can restore the previous selection.
-// Wait up to three seconds for the server to reflect the choice, then
-// retry. Count repeats so a passing run still shows how often we retried.
+// An in-flight poll can undo a click. Retry if the board still shows the old
+// choice after three seconds, and report the retry count.
 let repeated=0
 async function choose(p,what,click,shown,arg){
   for(let i=0;i<5;i++){
@@ -42,7 +35,6 @@ async function choose(p,what,click,shown,arg){
   fail('the board never showed '+what+' as chosen')
 }
 
-// Wait for a fresh poll. An earlier request may still show the previous turn.
 async function myTurnArrives(p){
   const until=Date.now()+15000
   while(Date.now()<until){
@@ -55,10 +47,9 @@ async function myTurnArrives(p){
   fail('the board never said "your turn"')
 }
 
-// On turn one, override the default target. Aim at the first target
-// after that to exercise turns with fainted leads. Cycle through damaging
-// moves so one immunity can't stall the game. If target controls disappear,
-// record the failure and try the attack button to see where the hit lands.
+// Change the first target to exercise selection. Then use the first eligible
+// target even after the lead faints. Rotate moves to avoid a stalemate from
+// type immunity.
 const used={}
 async function playTurn(p,who,n){
   const say=(s)=>{ where='turn '+n+' ('+who+'): '+s }
@@ -113,9 +104,8 @@ async function playTurn(p,who,n){
     const said=[...body.matchAll(/<div class="weak">([^<]*)<\/div>/g)].pop()
     fail('the server refused the turn: '+(said?said[1]:'(no reason shown)'))
   }
-  // Read the target slot from the latest damage number, including
-  // "no effect" for immunity. floatsFor matches names on both sides,
-  // so the test teams must have no species in common.
+  // Use distinct teams. floatsFor matches target names on both sides, so a
+  // shared species would make the hit ambiguous.
   const hit=[...body.matchAll(/id="f-(\d+)-(me|them)-(\d+)">([^<]*)</g)]
     .map((x)=>({at:Number(x[1]),slot:x[2]+'-'+x[3],text:x[4]})).sort((x,y)=>y.at-x.at)[0]
   if(hit?.slot!=='them-'+t)
@@ -134,12 +124,12 @@ const hn='h'+Math.floor(Math.random()*99999), gn='g'+Math.floor(Math.random()*99
 
 step('1. host: pick a team as a new visitor, then register when asked')
 await h.goto(B+'/',{waitUntil:'networkidle'})
-// If page.js failed to load, settled() would succeed immediately.
-// Check that the first picks set data-busy.
+// Without page.js, settled() would pass before the first pick reached the
+// server.
 const sawBusy=h.waitForFunction(()=>document.body.hasAttribute('data-busy'),
   null,{timeout:5000}).then(()=>true,notYet)
-// Handle an early rejection during the clicks. The await below
-// still reports it with the current step.
+// Handle rejection during the clicks. The later await reports it with the
+// step.
 sawBusy.catch(()=>{})
 for(const n of ['pikachu','onix','gengar']) await h.click('#card-'+n)
 ok(await sawBusy, 'the page reports when htmx is busy')
@@ -173,7 +163,6 @@ step('3. both boards are live')
 // A gap between polls also counts as settled. Wait for the banner itself.
 await h.waitForFunction(
   ()=>/your turn|waiting on/.test(document.querySelector('#banner').textContent),
-  // A timeout is left for the assertion below to report.
   null,{timeout:15000}).catch(notYet)
 const hb=(await h.locator('#banner').textContent()).trim()
 ok(!/waiting for an opponent/.test(hb), 'host sees the join: '+JSON.stringify(hb))
@@ -192,8 +181,6 @@ ok(h.url().endsWith('/battle/'+id), 'back on the battle')
 ok(await h.locator('.mon').count()===6, 'the board is intact')
 
 step('6. play on until someone wins')
-// Stop a stalled game. Allow extra turns for different damage rolls
-// and target choices.
 const CAP=150
 const players={host:[h,'guest'],guest:[g,'host']}
 let who='guest', n=2
@@ -206,8 +193,8 @@ for(;;n++){
 }
 const [w,l]=[players[who][0],players[players[who][1]][0]], wName=who==='host'?hn:gn
 ok(true, who+' won on turn '+n)
-// The winner sees the result in the turn response. The other player
-// needs a poll, and either board may receive a stale reply first.
+// The winner sees the result in the turn response. The other player needs a
+// poll.
 const ended=(p,text)=>p.waitForFunction((x)=>{
   const b=document.querySelector('#board')
   return b && !b.hasAttribute('hx-trigger') && document.querySelector('#banner').textContent.includes(x)

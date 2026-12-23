@@ -1,6 +1,7 @@
 # pokedex-cli
 
-Owned by me-myself-and-i.
+Look up Pokémon and play battles from the shell.
+The `me-myself-and-i` team maintains this CLI.
 
 ## Install
 
@@ -15,7 +16,8 @@ The latest release may belong to another tool. Choose `darwin` or
 `linux` and `arm64` or `amd64`. Compare the archive's SHA-256 digest
 with the matching entry in that release's `checksums.txt`.
 
-On an Apple Silicon Mac, if `~/bin` is on your `PATH`, run
+On an Apple Silicon Mac, unpack the archive in your downloads directory
+and move the binary into `~/bin`. Add that directory to your `PATH` if needed.
 
 ```sh
 tar -xzf pokedex-cli_darwin_arm64.tar.gz
@@ -28,10 +30,9 @@ If macOS can't verify the developer, follow
 
 ## Usage
 
-Look up Pokémon and play battles from the shell. The CLI uses the
-deployed `pokedex` API by default. For a local API, run
-`export POKEDEX_URL=http://127.0.0.1:3000` in each shell you use,
-including the one where you register.
+The CLI uses the deployed `pokedex` API by default. For a local API, set
+`POKEDEX_URL` in each shell, including the one where you register.
+For example, run `export POKEDEX_URL=http://127.0.0.1:3000`.
 
 ```sh
 pokedex-cli show pikachu
@@ -60,8 +61,8 @@ pokedex-cli lobby
 pokedex-cli join abc123 charizard blastoise venusaur
 ```
 
-Both `open` and `join` accept up to three Pokémon. Leave out any or
-all of the names and the server fills the empty slots at random.
+Pass up to three Pokémon to `open` or `join`. The server fills empty
+slots at random.
 
 ### Take a turn
 
@@ -98,9 +99,8 @@ client in `../pokedex`, run `make regen` from the repository root.
 
 ## Releases
 
-After tests pass, CI releases a build if the tip commit on `main`
-changes this directory's `VERSION`. Find the macOS and Linux archives on
-[GitHub Releases](https://github.com/ChristopherScot/pokemon/releases).
+CI publishes macOS and Linux archives to [GitHub Releases](https://github.com/ChristopherScot/pokemon/releases)
+when tests pass and the tip commit on `main` changes this directory's `VERSION`.
 
 Once you have a release that recognizes `pokedex-cli/` tags, use
 `pokedex-cli update --check` to check for an update and

@@ -1,7 +1,5 @@
 package main
 
-// Run API requests off the UI goroutine so Gio can keep drawing frames.
-
 import (
 	"context"
 	"errors"
@@ -25,17 +23,15 @@ func apiBase() string {
 // requestTimeout covers a whole request, including all pages of the Pokédex.
 const requestTimeout = 15 * time.Second
 
-// Give the opponent longer to move than a single API request takes.
 const defaultWatchTimeout = 2 * time.Minute
 
 type result struct {
-	kind   resultKind
-	dex    []api.Pokemon
-	battle *api.Battle
-	lobby  *api.WaitingList
-	ident  battleclient.Identity
-	err    error
-	// battleID lets applyWatch discard replies for a previous battle.
+	kind     resultKind
+	dex      []api.Pokemon
+	battle   *api.Battle
+	lobby    *api.WaitingList
+	ident    battleclient.Identity
+	err      error
 	battleID string
 }
 
@@ -46,21 +42,19 @@ const (
 	resBattle
 	resLobby
 	resRegistered
-	// resWatchIdle lets the UI resume polling without showing a timeout.
 	resWatchIdle
-	// resWatch carries a new version or an error for battleID.
 	resWatch
 )
 
-// go1 runs fn in the background. Capture the client before calling go1
-// because useIdentity can replace u.bc while the request runs.
+// Capture the client before calling go1. useIdentity can replace u.bc during
+// a request.
 func (u *ui) go1(timeout time.Duration, fn func(context.Context) result) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 		r := fn(ctx)
-		// Android may pause the frame loop in the background. Dropping a
-		// result could leave the UI busy after it resumes.
+		// Android can pause the frame loop. Dropping a result could leave the
+		// UI busy after resume.
 		select {
 		case u.results <- r:
 		case <-u.done:
@@ -145,8 +139,6 @@ func (u *ui) attack(id string, attacker, move, target int) {
 	})
 }
 
-// watch polls for an opponent to join or move. Keep the UI available
-// while the player waits.
 func (u *ui) watch(id string, seen int) {
 	bc := u.bc
 	if bc == nil {
@@ -160,8 +152,8 @@ func (u *ui) watch(id string, seen int) {
 			return result{kind: resWatchIdle, battleID: id}
 		}
 		if err != nil {
-			// keepWatching retries on the next frame. Wait a poll interval
-			// first so an expired battle can't trigger a 404 on every frame.
+			// Delay the retry so an expired battle can't trigger a 404 on
+			// every frame.
 			select {
 			case <-time.After(battleclient.PollInterval):
 			case <-ctx.Done():

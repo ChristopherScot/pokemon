@@ -11,7 +11,6 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// The API rejects larger page sizes with HTTP 400.
 const specMaxLimit = 100
 
 func TestLoadDexAsksForALimitTheAPIAccepts(t *testing.T) {
@@ -62,7 +61,6 @@ func TestLoadDexAsksForALimitTheAPIAccepts(t *testing.T) {
 
 func TestServerErrorsAreReadable(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Simulate a validation error with "error_message" where the client expects "message".
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(map[string]string{

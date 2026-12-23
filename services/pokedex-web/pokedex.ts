@@ -154,7 +154,6 @@ export function page(
   .empty { color:var(--dim); padding:32px 0; }
 </style>
 </head><body>
-  <!-- React builds the grid from the JSON below without a second request. -->
   <div id="root"></div>
 
 <script type="application/json" id="boot">${island({ pokemon, types, active, join })}</script>
@@ -182,7 +181,6 @@ export function register(app: FastifyInstance, client: PokedexClient) {
     try {
       ;[pokemon, typeList] = await Promise.all([collect(), listTypes({ client })])
     } catch (err) {
-      // The iterator throws on API errors as well as network failures.
       request.log.error({ err }, 'pokedex request failed')
       return reply.code(502).type('text/plain').send('pokedex API unavailable\n')
     }

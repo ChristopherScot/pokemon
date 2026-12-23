@@ -5,7 +5,6 @@ import { collectDefaultMetrics, Counter, Histogram, register } from 'prom-client
 import { register as registerRoutes } from './routes.ts'
 import { pokedexClient } from './client.ts'
 
-// Preserve repeated form fields such as team=pikachu&team=onix.
 const qs = (body: string): Record<string, string | string[]> => {
   const out: Record<string, string | string[]> = {}
   for (const [k, v] of new URLSearchParams(body)) {
@@ -19,8 +18,7 @@ const qs = (body: string): Record<string, string | string[]> => {
 
 const port: number = Number(process.env.PORT || '3000')
 
-// Match the Go API's log format so both services share Loki queries.
-// CI supplies VERSION for the image.
+// Match the API's log format so both services share Loki queries.
 const app = Fastify({
   logger: {
     level: process.env.LOG_LEVEL || 'info',
@@ -33,7 +31,6 @@ const app = Fastify({
     formatters: {
       level: (label: string) => ({ level: label.toUpperCase() }),
     },
-    // Discard the empty startup messages from listenTextResolver.
     hooks: {
       logMethod(this: unknown, args: unknown[], method: (...a: unknown[]) => void) {
         if (args[0] === '') return
@@ -41,7 +38,6 @@ const app = Fastify({
       },
     },
   },
-  // Log each request once in onResponse, using the route pattern.
   logController: new LogController({ disableRequestLogging: true }),
 })
 
@@ -59,10 +55,8 @@ const latency = new Histogram({
   labelNames: ['route', 'method'],
 })
 
-// Read MIN_VERSION at startup. An empty value disables the version check.
 export const floor = { minVersion: process.env.MIN_VERSION ?? '' }
 
-// Allow an optional "v" prefix on either version.
 function below(got: string, floor: string): boolean {
   const parts = (v: string) => v.replace(/^v/, '').split('.').map(Number)
   const a = parts(got)
@@ -76,8 +70,6 @@ function below(got: string, floor: string): boolean {
   return false
 }
 
-// Return 410 to clients below the minimum version. Allow requests
-// without a comparable version and exempt probes and metrics.
 app.addHook('onRequest', (request, reply, done) => {
   const route = request.routeOptions?.url ?? 'other'
   if (!floor.minVersion || route === '/metrics' || route === '/healthz') {
@@ -96,12 +88,10 @@ app.addHook('onRequest', (request, reply, done) => {
   reply.code(410).send({ message: 'this client is too old; reload or upgrade' })
 })
 
-// Use route patterns to keep IDs out of logs and limit the number of
-// Prometheus series. Group unmatched requests under "other".
+// Route patterns keep individual IDs out of logs and Prometheus labels.
 app.addHook('onResponse', (request, reply, done) => {
   const route = request.routeOptions?.url ?? 'other'
 
-  // Exclude probes and scrapes from request metrics and logs.
   if (route !== '/metrics' && route !== '/healthz') {
     const seconds = reply.elapsedTime / 1000
     requests.inc({ route, method: request.method, status: reply.statusCode })
@@ -110,7 +100,6 @@ app.addHook('onResponse', (request, reply, done) => {
       method: request.method,
       route,
       status: reply.statusCode,
-      // Keep fractional milliseconds for fast requests.
       duration_ms: reply.elapsedTime,
     }, 'request')
   }
@@ -129,7 +118,6 @@ const client = pokedexClient()
 
 registerRoutes(app, client)
 
-// Let Fastify finish in-flight requests before exiting.
 for (const sig of ['SIGTERM', 'SIGINT'] as const) {
   process.on(sig, async () => {
     app.log.info('shutting down')
@@ -142,7 +130,6 @@ export { app }
 
 async function start(): Promise<void> {
   try {
-    // Log one startup line even when listening on several interfaces.
     await app.listen({ port, host: '0.0.0.0', listenTextResolver: () => '' })
     app.log.info({ addr: ':' + port }, 'started')
   } catch (err) {
@@ -151,7 +138,6 @@ async function start(): Promise<void> {
   }
 }
 
-// Start only when invoked as the TypeScript source or the bundled server.
 const entry = process.argv[1] ?? ''
 if (entry.endsWith('server.ts') || entry.endsWith('server.js')) {
   await start()

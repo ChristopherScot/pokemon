@@ -9,8 +9,7 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/battleclient"
 )
 
-// A stale token requires a fresh registration. This path also clears the
-// saved trainer in the user's config directory.
+// This path deletes the saved trainer from the user's config directory.
 func TestAStaleIdentitySendsYouBackToRegister(t *testing.T) {
 	a := newUI(nil)
 	a.screen = screenBrowse
@@ -70,8 +69,8 @@ func TestTheWatchCursorIsTheVersion(t *testing.T) {
 func TestTheMonogramSurvivesAnyName(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{"pikachu", "P"},
-		{"", "?"},      // Empty input needs a fallback.
-		{"Ωmega", "Ω"}, // The first rune spans two bytes.
+		{"", "?"},
+		{"Ωmega", "Ω"},
 		{"élodie", "É"},
 	} {
 		if got := initial(tc.in); got != tc.want {

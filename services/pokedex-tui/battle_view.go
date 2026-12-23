@@ -31,8 +31,8 @@ var (
 	weakStyle  = lipgloss.NewStyle().Faint(true)
 )
 
-// impactStyle uses the same event kind as the log icon. If one event
-// carries both flags, a faint takes priority over move effectiveness.
+// A faint takes precedence over effectiveness if one event carries both
+// flags.
 func impactStyle(kind battletext.EventKind) lipgloss.Style {
 	switch kind {
 	case battletext.EventFainted:
@@ -262,17 +262,14 @@ func powerText(p int) string {
 	return fmt.Sprintf("(%d)", p)
 }
 
-// maxLogLines caps the log even in a tall terminal.
 const maxLogLines = 5
 
-// logView shows up to rows recent events, one per line.
 func (bs *battleState) logView(rows int) string {
 	log := bs.battle.Log
 	n := min(max(rows, 0), len(log))
 	var sb strings.Builder
 	for _, ev := range log[len(log)-n:] {
 		text := ev.Text
-		// Use the same classification for the text and the icon.
 		switch battletext.Classify(ev) {
 		case battletext.EventSuperEffective:
 			text = superStyle.Render(text)

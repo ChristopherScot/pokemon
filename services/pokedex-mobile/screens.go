@@ -52,7 +52,6 @@ func (a *ui) registerScreen(gtx layout.Context, th *material.Theme) layout.Dimen
 	if a.regBtn.Clicked(gtx) {
 		submit()
 	}
-	// Send any editor submission through the same checks as a button tap.
 	for {
 		ev, ok := a.nameInput.Update(gtx)
 		if !ok {
@@ -168,8 +167,6 @@ func (a *ui) dexRow(gtx layout.Context, th *material.Theme, p api.Pokemon, i int
 	})
 }
 
-// initial reads a full rune so a multibyte name keeps its first letter.
-// Use ? for missing or invalid initials.
 func initial(s string) string {
 	r, size := utf8.DecodeRuneInString(s)
 	if size == 0 || r == utf8.RuneError {
@@ -185,7 +182,6 @@ func title(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-// teamScreen keeps the start and join buttons separate from the scrolling Pokédex.
 func (a *ui) teamScreen(gtx layout.Context, th *material.Theme) layout.Dimensions {
 	if a.startBtn.Clicked(gtx) && teamReady(a.team) {
 		if a.joining != "" {
@@ -309,7 +305,6 @@ type waitingItem struct {
 	Team        []string
 }
 
-// navBar disables the Battle tab until the app has a battle.
 func (a *ui) navBar(gtx layout.Context, th *material.Theme) layout.Dimensions {
 	tabs := []struct {
 		label string
@@ -375,7 +370,6 @@ func (a *ui) navItem(gtx layout.Context, th *material.Theme, c *widget.Clickable
 	})
 }
 
-// handleNav requests a fresh list when the player opens the lobby.
 func (a *ui) handleNav(gtx layout.Context) {
 	dest := []screen{screenBrowse, screenTeam, screenLobby, screenBattle}
 	for i := range a.navBtns {
@@ -388,12 +382,10 @@ func (a *ui) handleNav(gtx layout.Context) {
 	}
 }
 
-// backLeavesApp identifies the two screens where Android handles Back.
 func (a *ui) backLeavesApp() bool {
 	return a.screen == screenBrowse || a.screen == screenRegister
 }
 
-// handleBack undoes a pick or moves back one screen inside the app.
 func (a *ui) handleBack() {
 	if a.backLeavesApp() {
 		return
@@ -417,16 +409,14 @@ func (a *ui) handleBack() {
 	}
 }
 
-// claimBack handles Back inside the app. Call it after layout so Gio
-// registers the key filter for the screen where the frame ends.
 func (a *ui) claimBack(gtx layout.Context) {
-	// Gio tells Android whether it handled Back using the previous frame's
-	// key filters. Leave the key unclaimed on the two start screens. A
-	// press during a transition to either screen can still be lost if
-	// Gio claimed it for the previous screen and we return before reading it.
+	// Gio checks the previous frame's key filters. Claim Back after layout so
+	// the final screen decides. Leave it to Android on both start screens. A
+	// press during a transition can still go unread if the previous screen
+	// claimed it.
 	//
-	// This depends on GioActivity.onBackPressed. On Android 16 and later,
-	// apps targeting SDK 36 or higher skip that callback by default.
+	// Apps targeting SDK 36+ on Android 16+ skip GioActivity.onBackPressed by
+	// default.
 	// https://developer.android.com/about/versions/16/behavior-changes-16
 	if a.backLeavesApp() {
 		return
@@ -438,7 +428,6 @@ func (a *ui) claimBack(gtx layout.Context) {
 		}
 		if ke, isKey := ev.(key.Event); isKey && ke.State == key.Press {
 			a.handleBack()
-			// Draw the destination and refresh its Back filter.
 			gtx.Execute(op.InvalidateCmd{})
 		}
 	}

@@ -8,7 +8,6 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/battleclient"
 )
 
-// printBattle uses the trainer's name to find the player's side.
 func clientAs(t *testing.T, name string) *battleclient.Client {
 	t.Helper()
 	c, err := battleclient.New(battleclient.Identity{
@@ -20,7 +19,6 @@ func clientAs(t *testing.T, name string) *battleclient.Client {
 	return c
 }
 
-// Reject a valid number followed by junk before it costs the player a turn.
 func TestAPositionMustBeAWholeNumber(t *testing.T) {
 	for _, in := range []string{"2x", "3abc", "1.9", "2 3", "1,2", "1st"} {
 		if got, err := index1(in, "move"); err == nil {
@@ -56,7 +54,6 @@ func TestAPositionBelowOneIsRejected(t *testing.T) {
 	}
 }
 
-// Reading Team[0] to print the move range used to panic on an empty team.
 func TestPrintingABattleSurvivesAnEmptyTeam(t *testing.T) {
 	b := &api.Battle{
 		ID:     "abc123",

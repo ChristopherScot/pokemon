@@ -39,7 +39,6 @@ export function MonView({
           ))}
         </div>
         <div className="hpwrap">
-          {/* CSS animates the change from the previous HP percentage. */}
           <div
             className="hp"
             style={{ width: `${pct}%`, background: hpColour(mon.hp, mon.maxHp) }}

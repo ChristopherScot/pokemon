@@ -1,5 +1,3 @@
-# Build with npm, then copy the output into a distroless Node image.
-# Both base tags can pick up patches on rebuild.
 FROM node:24-alpine AS build
 
 WORKDIR /repo
@@ -9,21 +7,18 @@ COPY . .
 
 WORKDIR /repo/services/pokedex-htmx
 
-# Build the generated client first. Its package entry point is in dist/.
+# The linked client's entry point lives in dist/.
 RUN for c in ./clients/ts ../*/clients/ts; do \
       [ -f "$c/package.json" ] || continue; \
       ( cd "$c" && npm ci --no-audit --no-fund && npm run build ); \
     done
 
-# Vite and TypeScript are devDependencies.
 RUN npm ci
 
-# Vite bundles the server dependencies so the image needs no node_modules.
 RUN npm run build
 
 FROM gcr.io/distroless/nodejs24-debian12:nonroot
 
-# The server includes VERSION in its logs.
 ARG VERSION=dev
 ENV VERSION=$VERSION
 

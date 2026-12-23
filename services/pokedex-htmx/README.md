@@ -9,8 +9,8 @@ Enter an unused trainer name if prompted.
 
 ## Run locally
 
-Use Node 24 or later for the front end and Go 1.27 or later for the API.
-Start an in-memory API from the repository root in a separate terminal.
+Use Node 24+ for the front end and Go 1.27+ for the API. Start the API
+in one terminal at the repository root.
 
 ```sh
 cd services/pokedex
@@ -35,16 +35,15 @@ Use `INSECURE_COOKIES` only for local HTTP. Any nonempty value removes
 `Secure` from the trainer and battle cookies. Both stay `HttpOnly`.
 The trainer cookie contains the API token.
 
-## How the pages update
+## Page updates
 
 [Fastify routes](routes.ts) call the Pokédex API and return HTML.
-htmx swaps the updated parts of each page. Compare the
-[React client](../pokedex-web) to see the same screens built in the browser.
+htmx replaces the parts of the page that changed. The
+[React client](../pokedex-web) builds the same screens in the browser.
 
 - [The Pokédex](pokedex.ts) keeps picks in hidden inputs. Each change
-  updates the URL so you can reload or share a team. The form queues
-  quick clicks, and idiomorph updates the cards in place so the grid
-  keeps those clicks.
+  updates the URL so you can reload or share a team. Idiomorph updates
+  cards in place to preserve queued clicks.
 - [The lobby](lobby.ts) refreshes the waiting list every three seconds
   while the tab is visible. If registration fails, the server returns
   the form and error with HTTP 200 so htmx displays them.
@@ -81,7 +80,8 @@ same environment variables as for `make run`.
 
 With the local API and front end running, open another terminal in
 `services/pokedex-htmx`. The [journey job](../../.github/workflows/pokedex-htmx.yaml)
-installs Playwright separately. These commands do the same locally.
+installs Playwright outside the application dependencies. To run it locally,
+install the same browser and point `B` at the front end.
 
 ```sh
 npm install --no-save playwright
@@ -103,14 +103,14 @@ or missing out-of-band swap targets. If it stops early, look for
 ## Deployment
 
 The [workflow](../../.github/workflows/pokedex-htmx.yaml) builds an image
-when the service, shared client, API spec or workflow changes. Matching pushes
-to `main` publish to GHCR. Pull requests build without pushing.
+for changes to this service, the shared client, the API spec or the
+workflow itself. Matching pushes to `main` publish the image to GHCR.
 
 KEDA can scale this front end to zero after 15 idle minutes. The
 next visitor may see [the waking page](waking-page.html) while the
 pod starts. The browser retries every five seconds.
 
-Edit [config.yaml](config.yaml), [networkpolicy.yaml](networkpolicy.yaml)
-or the waking page here. Run `homelabctl render` and
-`homelabctl check deploy`, then commit the updated files in `deploy/`
-with your changes. CI checks for stale manifests.
+After editing [config.yaml](config.yaml), [networkpolicy.yaml](networkpolicy.yaml)
+or the waking page, run `homelabctl render` and `homelabctl check deploy`.
+Commit the updated files in `deploy/` with their sources. CI checks for
+stale manifests.

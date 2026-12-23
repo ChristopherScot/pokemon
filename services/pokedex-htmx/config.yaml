@@ -1,5 +1,4 @@
 # yaml-language-server: $schema=config.schema.json
-# Edit this file and its inputs, then run homelabctl render to update deploy/.
 name: pokedex-htmx
 team: me-myself-and-i
 runtime: node-service
@@ -14,23 +13,15 @@ resources:
 hardened: true
 metrics: true
 
-# The HTMX site uses only the LAN ingress controller.
 ingress:
     hosts:
         - pokedex-htmx.home.chrisscotmartin.com
 
-# After 15 idle minutes KEDA can scale the front end to zero.
-# The next request through the interceptor wakes it. The waking page
-# asks the browser to retry every five seconds until the app responds.
-# Keep the API running. Both front ends call its Service directly,
-# bypassing the interceptor that would wake it.
+# Keep the API running. Both front ends reach it through its Service and
+# bypass the interceptor that would wake it.
 scaleToZero:
     idleSeconds: 900
     wakingPage: waking-page.html
 
 manifests:
   - networkpolicy.yaml
-
-# secrets:
-#   vaultPath: <name>/config      # one Vault path per service
-#   keys: [SOME_TOKEN]

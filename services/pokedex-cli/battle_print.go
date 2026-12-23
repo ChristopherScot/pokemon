@@ -14,7 +14,7 @@ import (
 )
 
 func index1(s, what string) (int, error) {
-	// Atoi checks the whole argument. Sscanf accepted "2.9" as move 2.
+	// Atoi rejects partial slot numbers such as "2.9".
 	n, err := strconv.Atoi(strings.TrimSpace(s))
 	if err != nil {
 		return 0, fmt.Errorf("%s: %q is not a number", what, s)
@@ -78,8 +78,6 @@ func printBattle(c *battleclient.Client, b *api.Battle) {
 		}
 	case c.MyTurn(b):
 		fmt.Println("\nyour moves")
-		// The first slot may have fainted. Use the first available attacker's
-		// move count for the hint and skip it if no one can act.
 		firstUsable := -1
 		for i, p := range mine.Team {
 			if !battleclient.CanAct(p) {
@@ -171,12 +169,11 @@ func teamLine(s api.Side) string {
 	return strings.Join(names, ", ")
 }
 
-// identityHint prints the shared registration advice. If the server
-// rejects the saved token, try to remove it before the next command.
 func identityHint(err error) {
 	identityHintTo(os.Stderr, err)
 }
 
+// On ErrStaleIdentity, identityHintTo also tries to delete the shared trainer file.
 func identityHintTo(w io.Writer, err error) {
 	advice := battleclient.IdentityAdvice(err)
 	if advice == "" {
@@ -189,6 +186,5 @@ func identityHintTo(w io.Writer, err error) {
 			fmt.Fprintf(w, "  (could not remove the stored token: %v)\n", clearErr)
 		}
 	}
-	// Both missing and stale identities require registration.
 	fmt.Fprintln(w, "  pokedex-cli register <your-name>")
 }

@@ -125,7 +125,6 @@ func joinCmd() *cobra.Command {
 			return nil
 		},
 	}
-	// Skip the battle ID when completing team members.
 	cmd.ValidArgsFunction = makeTeamCompleter(pokemonNames, 1, teamSize)
 	return cmd
 }

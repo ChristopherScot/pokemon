@@ -18,22 +18,16 @@ import (
 
 const (
 	repoOwner = "ChristopherScot"
-
-	// The CLI, TUI and Android app share a GitHub releases page.
-	repoName = "pokemon"
-
-	// Prefer tags that name this tool, even if another client released later.
+	repoName  = "pokemon"
 	tagPrefix = "pokedex-cli/"
 
 	maxBinarySize = 100 * 1024 * 1024
 )
 
 type githubRelease struct {
-	TagName string `json:"tag_name"`
-
-	// Ignore drafts and prereleases in the repository's release list.
-	Draft      bool `json:"draft"`
-	Prerelease bool `json:"prerelease"`
+	TagName    string `json:"tag_name"`
+	Draft      bool   `json:"draft"`
+	Prerelease bool   `json:"prerelease"`
 
 	Assets []struct {
 		Name               string `json:"name"`
@@ -159,7 +153,6 @@ func releaseVersion(tag string) string {
 	return ensureV(strings.TrimPrefix(tag, tagPrefix))
 }
 
-// ensureV adds the leading v required by x/mod/semver.
 func ensureV(v string) string {
 	if strings.HasPrefix(v, "v") {
 		return v
@@ -167,7 +160,6 @@ func ensureV(v string) string {
 	return "v" + v
 }
 
-// isNewer skips updates if either version fails semver validation.
 func isNewer(latest, current string) bool {
 	if !semver.IsValid(latest) || !semver.IsValid(current) {
 		return false
@@ -175,8 +167,6 @@ func isNewer(latest, current string) bool {
 	return semver.Compare(latest, current) > 0
 }
 
-// installFrom moves the running binary aside before installing the new one.
-// If the second rename fails, try to restore the original.
 func installFrom(url string) error {
 	resp, err := http.Get(url)
 	if err != nil {
@@ -240,7 +230,7 @@ func installFrom(url string) error {
 			return fmt.Errorf("move current binary aside: %w", err)
 		}
 		if err := os.Rename(tmp, binPath); err != nil {
-			os.Rename(old, binPath) // put it back
+			os.Rename(old, binPath)
 			os.Remove(tmp)
 			return fmt.Errorf("install new binary: %w", err)
 		}

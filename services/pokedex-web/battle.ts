@@ -134,10 +134,8 @@ export function battlePage({ id, trainer }: { id: string; trainer: string }) {
   <h1>Battle</h1>
   <p class="sub">you are <strong>${esc(trainer)}</strong> · battle <code>${esc(id)}</code> ·
      <a href="/">back to the pokedex</a></p>
-  <!-- React updates the turn banner in place to preserve its live region. -->
   <div id="root"><div class="board">loading…</div></div>
 
-<!-- The battle entry point reads the ID and trainer name from this JSON. -->
 <script type="application/json" id="boot">${island({
   id,
   me: trainer,
@@ -147,8 +145,8 @@ ${preloadURLs('battle').map((u) => `<link rel="modulepreload" href="${u}">`).joi
 </body></html>`
 }
 
-// The trainer cookie holds the API token. Keep it HttpOnly and use the
-// same flags when setting and clearing it, including over local HTTP.
+// The trainer cookie carries the API token. Match the flags when setting and
+// clearing it.
 export type BattleOptions = { secureCookies?: boolean }
 
 export function registerBattle(
@@ -310,7 +308,6 @@ export function lobbyPage({ me, waiting }: { me: Trainer | null; waiting: Waitin
   .team { display:flex; gap:6px; flex-wrap:wrap; margin:10px 0; }
 </style></head>
 <body>
-  <!-- React reads the first waiting list from the boot data. -->
   <div id="root"></div>
 
 <script type="application/json" id="boot">${island({ me: me && { name: me.name }, waiting })}</script>

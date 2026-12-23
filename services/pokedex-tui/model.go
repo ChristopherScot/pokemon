@@ -51,7 +51,6 @@ type model struct {
 
 	screen screen
 
-	// animating keeps a new battle version from scheduling a second frame loop.
 	animating bool
 
 	bc      *battleclient.Client
@@ -62,7 +61,6 @@ type model struct {
 
 	battle *battleState
 
-	// team holds up to three picks in selection order.
 	team []string
 
 	// joining holds the battle ID, or an empty string for a new battle.
@@ -70,7 +68,6 @@ type model struct {
 
 	lastBattle string
 
-	// status shows a hint or the last action's error.
 	status string
 }
 
@@ -86,8 +83,8 @@ func newModel(c *api.Client, apiBase string) model {
 	l.SetShowStatusBar(true)
 	l.SetStatusBarItemName("pokemon", "pokemon")
 
-	// Update handles quitting on all screens. The list also sees
-	// unhandled keys, so disable its own shortcuts for quitting.
+	// The list receives unhandled keys, so its quit bindings would bypass
+	// Update.
 	l.DisableQuitKeybindings()
 	l.AdditionalShortHelpKeys = func() []key.Binding {
 		return []key.Binding{
@@ -124,8 +121,7 @@ func (m model) fetch() tea.Msg {
 	return loadedMsg(dex)
 }
 
-// Update refits the list after each message. A screen change can
-// alter the space around the list even without a terminal resize.
+// Update refits the list because switching screens can change its height.
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.update(msg)
 	return next.(model).fitList(), cmd
@@ -168,49 +164,44 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case battleMsg:
-		// Leaving a battle doesn't cancel a pending request. Discard late
-		// replies before they overwrite the new battle or schedule another poll.
+		// A late reply can overwrite a new battle or start another polling
+		// loop.
 		if m.battle == nil || msg.id != m.battle.id {
 			return m, nil
 		}
 		if msg.err != nil && !msg.polled {
-			// Show a refused turn without counting it as a failed poll.
 			m.status = statusFor(msg.err)
 			return m, nil
 		}
 		if msg.err != nil {
 			m.battle.misses++
-			// Any successful battle response resets the count.
 			if m.battle.misses >= maxPollMisses {
 				m.battle.err = msg.err
 				m.screen = screenLobby
-				// Report the last error. A failed poll alone can't tell us
-				// whether the battle still exists.
+				// A failed poll can't tell us whether the battle still
+				// exists.
 				m.status = fmt.Sprintf("lost contact with that battle after %d tries: %s",
 					maxPollMisses, statusFor(msg.err))
 				m.battle = nil
 				return m, fetchLobby(m.bc)
 			}
-			// Keep the last good battle on screen and keep trying.
 			return m, pollBattle(m.bc, m.battle.id)
 		}
 		m.battle.err = nil
 		m.battle.misses = 0
 		movedOn := msg.battle.Version > m.battle.seen
 		if movedOn {
-			// A refusal applies only to the previous battle state.
 			m.status = ""
 		}
 		m.battle.applyBattle(msg.battle)
 
-		// Only a poll can schedule the next one. Scheduling another after
-		// an attack would start a second polling loop.
+		// An attack also returns battleMsg. Scheduling a poll for both
+		// replies would start an extra loop on each turn.
 		var cmds []tea.Cmd
 		if msg.polled {
 			cmds = append(cmds, pollBattle(m.bc, m.battle.id))
 		}
-		// Each frame schedules the next while HP or damage text changes.
-		// A second loop would speed up both animations.
+		// A second frame loop would speed up both animations.
 		if movedOn && !m.animating {
 			m.animating = true
 			cmds = append(cmds, tick())
@@ -249,14 +240,12 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, again
 
 	case tea.KeyPressMsg:
-		// Ctrl+C quits even while the player is typing a filter.
 		if msg.String() == "ctrl+c" {
 			return m, tea.Quit
 		}
 		if m.screenUsesList() && m.list.FilterState() == list.Filtering {
 			break
 		}
-		// Let the filter consume a typed q before handling it as quit.
 		if msg.String() == "q" {
 			return m, tea.Quit
 		}
@@ -288,11 +277,9 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 }
 
-// statusRows reserves space even when the status line is empty.
 const statusRows = 1
 
-// contentHeight excludes the status line. Until the terminal reports
-// its size, zero means the screen can use as many rows as it needs.
+// Until the first resize, a height of zero means unlimited rows.
 func (m model) contentHeight() int {
 	if m.height == 0 {
 		return 0
@@ -300,7 +287,6 @@ func (m model) contentHeight() int {
 	return max(m.height-statusRows, 1)
 }
 
-// fitList sizes the list to the rows its screen leaves it.
 func (m model) fitList() model {
 	room := m.contentHeight()
 	if room == 0 || !m.screenUsesList() {
@@ -315,7 +301,6 @@ func (m model) fitList() model {
 	return m
 }
 
-// lineCount counts an empty string as zero rows.
 func lineCount(s string) int {
 	if s == "" {
 		return 0

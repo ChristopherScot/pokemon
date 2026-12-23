@@ -34,7 +34,6 @@ func (s screen) String() string {
 	}
 }
 
-// Require a full team before enabling Start or Join.
 const teamSize = 3
 
 // toggleTeam preserves pick order because the API addresses Pokémon by position.
@@ -73,7 +72,6 @@ func summarise(p api.BattlePokemon) string {
 	return strings.Join(parts, "  ")
 }
 
-// hpFraction keeps the health bar within its track even if Hp exceeds MaxHp.
 func hpFraction(p api.BattlePokemon) float32 {
 	if p.MaxHp <= 0 {
 		return 0
@@ -88,7 +86,6 @@ func hpFraction(p api.BattlePokemon) float32 {
 	return f
 }
 
-// moveLabel shows a dash for moves with zero power.
 func moveLabel(m api.Move) string {
 	if m.Power == 0 {
 		return title(m.Name) + "  ·  —"
@@ -96,7 +93,6 @@ func moveLabel(m api.Move) string {
 	return title(m.Name) + "  ·  " + strconv.Itoa(m.Power)
 }
 
-// canAttack checks whose turn it is, whether the Pokémon can act and whether the move is usable.
 func canAttack(b *api.Battle, bc *battleclient.Client, mon api.BattlePokemon, moveIdx int) bool {
 	if b == nil || bc == nil {
 		return false
@@ -129,7 +125,6 @@ func turnBanner(b *api.Battle, bc *battleclient.Client) string {
 	return "waiting on " + b.Turn.Value
 }
 
-// recentLog keeps up to n events in chronological order.
 func recentLog(b *api.Battle, n int) []api.BattleEvent {
 	if b == nil || len(b.Log) == 0 {
 		return nil
@@ -140,7 +135,6 @@ func recentLog(b *api.Battle, n int) []api.BattleEvent {
 	return b.Log[len(b.Log)-n:]
 }
 
-// eventLine chooses a mobile icon for the event kind from battletext.
 func eventLine(ev api.BattleEvent) string {
 	if icon := eventGlyph(battletext.Classify(ev)); icon != "" {
 		return icon + "  " + ev.Text
@@ -166,7 +160,6 @@ func eventGlyph(k battletext.EventKind) string {
 	return ""
 }
 
-// pick tracks the attacker, move and target for one turn.
 type pick struct {
 	attacker int
 	move     int
@@ -176,7 +169,6 @@ type pick struct {
 	haveMove     bool
 }
 
-// reset clears picks that a battle update may have made invalid.
 func (p *pick) reset() { *p = pick{} }
 
 func (p *pick) back() {
@@ -240,7 +232,6 @@ func (a *ui) filteredDex() []api.Pokemon {
 	return out
 }
 
-// badTrainerName returns a validation message, or an empty string for a valid name.
 func badTrainerName(s string) string {
 	switch {
 	case s == "":

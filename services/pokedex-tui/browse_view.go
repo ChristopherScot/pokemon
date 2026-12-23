@@ -96,8 +96,6 @@ func (m model) browseView() string {
 	return m.listScreen(body)
 }
 
-// listChrome supplies the header and footer for both sizing and
-// drawing the list.
 func (m model) listChrome() (above, below string) {
 	if m.screen == screenTeam {
 		return m.teamHeader(), m.teamFooter()

@@ -10,9 +10,8 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/battletext"
 )
 
-// serverMon sets the turn flags the API sends. The mon helper omits
-// both flags, so battleclient falls back to !Fainted for both cursors
-// and a test could miss a mix-up between attackers and targets.
+// Set both flags. Without them, both checks fall back to !Fainted and a
+// swapped attacker and target predicate would pass.
 func serverMon(name string, hp int, fainted, sideActive bool) api.BattlePokemon {
 	p := mon(name, hp, 100, fainted)
 	p.SetCanAct(api.NewOptBool(sideActive && !fainted))
@@ -20,7 +19,6 @@ func serverMon(name string, hp int, fainted, sideActive bool) api.BattlePokemon 
 	return p
 }
 
-// On the opponent's side, CanAct is false even for valid targets.
 func TestTheTargetCursorCanReachEveryLiveOpponent(t *testing.T) {
 	theirs := []api.BattlePokemon{
 		serverMon("onix", 95, false, false),
@@ -60,15 +58,12 @@ func TestTheAttackerCursorUsesCanAct(t *testing.T) {
 	if got := nextPick(mine, 0, battleclient.CanAct); got != 1 {
 		t.Errorf("attacker cursor moved to %d, want 1 - slot 0 has fainted", got)
 	}
-	// CanBeTargeted is false for both team members on the active side.
 	if got := nextPick(mine, 0, battleclient.CanBeTargeted); got != 0 {
 		t.Logf("sanity: CanBeTargeted is false on your own side, so it would "+
 			"freeze the attacker cursor at %d", got)
 	}
 }
 
-// Combine damage and fainting in one synthetic event to check which
-// style wins. The server sends them as separate events.
 func TestAKillingBlowIsStyledAsAFaintNotAsSuperEffective(t *testing.T) {
 	ev := api.BattleEvent{
 		Text:          "Charmander used Ember on Bulbasaur!",
@@ -102,8 +97,6 @@ func TestResistedIsClassifiedOnceForEveryPartOfTheRow(t *testing.T) {
 	}
 }
 
-// Exercise the key handler too. Passing a predicate to nextPick in a
-// test can't catch battleKey passing the wrong one.
 func TestPressingDownMovesTheTargetCursorOffTheFirstOpponent(t *testing.T) {
 	mine := []api.BattlePokemon{
 		serverMon("pikachu", 100, false, true),
@@ -119,7 +112,6 @@ func TestPressingDownMovesTheTargetCursorOffTheFirstOpponent(t *testing.T) {
 	bs.focus = focusTarget
 	bs.pickTarget = 0
 
-	// battleKey needs the player's identity to choose a side.
 	m := model{screen: screenBattle, battle: bs, bc: bs.client}
 	if _, _ = m.battleKey(tea.KeyPressMsg{Code: 'j', Text: "j"}); bs.pickTarget == 0 {
 		t.Error("the target cursor did not move off slot 0; gated on CanAct it " +

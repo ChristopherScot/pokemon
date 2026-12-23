@@ -1,7 +1,5 @@
 package main
 
-// Fetch sprites in the background and redraw when each request finishes.
-
 import (
 	"context"
 	"image"
@@ -21,7 +19,6 @@ import (
 
 const spriteTimeout = 10 * time.Second
 
-// maxSprites limits decoded images held in memory.
 const maxSprites = 400
 
 type spriteCache struct {
@@ -107,7 +104,6 @@ func loadImage(ctx context.Context, url string) (*image.RGBA, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Convert once so each frame can reuse the RGBA pixels.
 	b := src.Bounds()
 	dst := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	for y := b.Min.Y; y < b.Max.Y; y++ {
@@ -122,7 +118,6 @@ type errSprite string
 
 func (e errSprite) Error() string { return "sprite: " + string(e) }
 
-// spriteOrMonogram reserves the same space for a sprite and its fallback initial.
 func (a *ui) spriteOrMonogram(gtx layout.Context, th *material.Theme, url, fallback string, size unit.Dp, selected bool) layout.Dimensions {
 	img := a.sprites.get(url)
 	if img == nil {
@@ -149,7 +144,6 @@ func clipRectOp(d int) clip.Op {
 	return clip.Rect(image.Rectangle{Max: image.Pt(d, d)}).Op()
 }
 
-// scaleTo centres the sprite in a square of side d and preserves its aspect ratio.
 func scaleTo(b image.Rectangle, d int) f32.Affine2D {
 	w, h := float32(b.Dx()), float32(b.Dy())
 	if w == 0 || h == 0 {

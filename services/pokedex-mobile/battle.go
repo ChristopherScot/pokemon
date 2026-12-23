@@ -38,7 +38,6 @@ func (a *ui) battleScreen(gtx layout.Context, th *material.Theme) layout.Dimensi
 	a.handleBattleTaps(gtx, b, mine, theirs)
 	a.keepWatching(b)
 
-	// Gio measures rigid children first. Give the log the remaining height.
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		rigid(func(gtx layout.Context) layout.Dimensions {
 			return a.banner(gtx, th, b)
@@ -65,7 +64,6 @@ func (a *ui) battleScreen(gtx layout.Context, th *material.Theme) layout.Dimensi
 	)
 }
 
-// waitingForOpponent shows the host's team and a way back to the lobby.
 func (a *ui) waitingForOpponent(gtx layout.Context, th *material.Theme, b *api.Battle) layout.Dimensions {
 	children := []layout.FlexChild{
 		rigid(func(gtx layout.Context) layout.Dimensions {
@@ -89,8 +87,7 @@ func (a *ui) waitingForOpponent(gtx layout.Context, th *material.Theme, b *api.B
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
-// leaveBattle keeps a waiting battle available on the Battle tab.
-// The API has no operation to cancel an invitation.
+// The API can't cancel invitations. Keep waiting battles on the Battle tab.
 func (a *ui) leaveBattle() {
 	if a.battle == nil || a.battle.Status != api.BattleStatusWaiting {
 		a.battle = nil
@@ -101,7 +98,6 @@ func (a *ui) leaveBattle() {
 	a.loadLobby()
 }
 
-// banner says whose turn it is and, on your turn, what to tap next.
 func (a *ui) banner(gtx layout.Context, th *material.Theme, b *api.Battle) layout.Dimensions {
 	txt := turnBanner(b, a.bc)
 	bg, fg := m3.secondaryContainer, m3.onSecondaryContainer
@@ -193,7 +189,6 @@ func (a *ui) monLine(gtx layout.Context, th *material.Theme, p api.BattlePokemon
 	})
 }
 
-// hpBar shows remaining HP by length as well as colour.
 func hpBar(gtx layout.Context, frac float32) layout.Dimensions {
 	h := gtx.Dp(unit.Dp(8))
 	w := gtx.Constraints.Max.X
@@ -216,7 +211,6 @@ func hpBar(gtx layout.Context, frac float32) layout.Dimensions {
 func (a *ui) logPane(gtx layout.Context, th *material.Theme, b *api.Battle) layout.Dimensions {
 	evs := recentLog(b, 30)
 	return material.List(th, &a.logList).Layout(gtx, len(evs), func(gtx layout.Context, i int) layout.Dimensions {
-		// Reserve the full row even for a short message.
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		return layout.Inset{Bottom: gapXS}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			l := material.Label(th, unit.Sp(14), eventLine(evs[i]))
@@ -226,12 +220,10 @@ func (a *ui) logPane(gtx layout.Context, th *material.Theme, b *api.Battle) layo
 	})
 }
 
-// controls shows one choice at a time to leave room for large buttons.
 func (a *ui) controls(gtx layout.Context, th *material.Theme, b *api.Battle, mine, theirs api.Side) layout.Dimensions {
 	if b.Status == "finished" {
 		return tapBtn(gtx, th, &a.leaveBtn, "Back to lobby")
 	}
-	// Replace the buttons with a progress message during a request.
 	if a.busy {
 		l := material.Label(th, unit.Sp(14), "Sending…")
 		l.Color = m3.onSurfaceVariant
@@ -286,8 +278,8 @@ func (a *ui) controls(gtx layout.Context, th *material.Theme, b *api.Battle, min
 	}
 }
 
-// pickRow prefixes accessible names with "choose" to distinguish buttons
-// from the same names on the team cards.
+// Prefix button descriptions with "choose" to distinguish them from team
+// cards.
 func (a *ui) pickRow(gtx layout.Context, th *material.Theme, n int, btns []widget.Clickable, at func(int) (string, bool)) layout.Dimensions {
 	var children []layout.FlexChild
 	for i := 0; i < n && i < len(btns); i++ {
@@ -302,7 +294,6 @@ func (a *ui) pickRow(gtx layout.Context, th *material.Theme, n int, btns []widge
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
-// handleBattleTaps sends the move as soon as the target is known.
 func (a *ui) handleBattleTaps(gtx layout.Context, b *api.Battle, mine, theirs api.Side) {
 	if !a.bc.MyTurn(b) || b.Status == "finished" || a.busy {
 		return
@@ -347,7 +338,6 @@ func (a *ui) send(b *api.Battle) {
 	a.sel.reset()
 }
 
-// keepWatching avoids starting a second watch for the same battle.
 func (a *ui) keepWatching(b *api.Battle) {
 	if a.watchingID == b.ID || b.Status == "finished" || a.bc.MyTurn(b) {
 		return

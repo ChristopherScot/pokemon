@@ -49,7 +49,6 @@ func TestHPDrainsTowardsTheServerValueAndStops(t *testing.T) {
 		[]api.BattlePokemon{mon("bulbasaur", 100, 100, false)},
 		[]api.BattlePokemon{mon("pikachu", 100, 100, false)}))
 
-	// Server says the opponent took a big hit.
 	bs.applyBattle(twoSided(2,
 		[]api.BattlePokemon{mon("bulbasaur", 100, 100, false)},
 		[]api.BattlePokemon{mon("pikachu", 40, 100, false)}))
@@ -186,7 +185,7 @@ func TestRowsAlignWhateverTheStyling(t *testing.T) {
 	bs := testBattleState(t)
 	team := []api.BattlePokemon{
 		mon("mew", 100, 100, false),
-		mon("charmander", 0, 100, true), // fainted: strikethrough
+		mon("charmander", 0, 100, true),
 		mon("bulbasaur", 50, 100, false),
 	}
 	bs.applyBattle(twoSided(1, team, team))

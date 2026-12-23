@@ -32,7 +32,6 @@ func rgb(v uint32) color.NRGBA {
 	return color.NRGBA{R: uint8(v >> 16), G: uint8(v >> 8), B: uint8(v), A: 0xFF}
 }
 
-// m3 pairs red and blue accents with white text in the light theme.
 var m3 = scheme{
 	primary:            rgb(0xC21B17),
 	onPrimary:          rgb(0xFFFFFF),
@@ -59,7 +58,6 @@ var m3 = scheme{
 	warning: rgb(0xF2A600),
 }
 
-// applyScheme maps the app's colours to Gio's built-in widgets.
 func applyScheme(th *material.Theme) {
 	th.Palette.Bg = m3.surface
 	th.Palette.Fg = m3.onSurface
@@ -71,7 +69,7 @@ const (
 	cornerSmall  = unit.Dp(8)
 	cornerMedium = unit.Dp(12)
 	cornerLarge  = unit.Dp(16)
-	cornerFull   = unit.Dp(999) // pill
+	cornerFull   = unit.Dp(999)
 )
 
 const (
@@ -101,7 +99,6 @@ func card(gtx layout.Context, bg color.NRGBA, w layout.Widget) layout.Dimensions
 	return dims
 }
 
-// typeColour pairs dark text with a pale background for each type chip.
 func typeColour(t string) (bg, fg color.NRGBA) {
 	switch t {
 	case "fire":
@@ -138,7 +135,7 @@ func typeColour(t string) (bg, fg color.NRGBA) {
 		return rgb(0xE6DEFF), rgb(0x21005D)
 	case "steel":
 		return rgb(0xDEE3EB), rgb(0x171C22)
-	default: // normal
+	default:
 		return m3.surfaceVariant, m3.onSurfaceVariant
 	}
 }
@@ -201,7 +198,7 @@ func topBar(gtx layout.Context, th *material.Theme, title, subtitle string) layo
 type btnStyle int
 
 const (
-	btnFilled   btnStyle = iota
+	btnFilled btnStyle = iota
 	btnTonal
 	btnOutlined
 	btnSelected
@@ -211,7 +208,6 @@ func m3Button(gtx layout.Context, th *material.Theme, c *widget.Clickable, label
 	return m3ButtonDesc(gtx, th, c, label, label, style, enabled)
 }
 
-// m3ButtonDesc is m3Button with the accessibility name separated from the visible label.
 func m3ButtonDesc(gtx layout.Context, th *material.Theme, c *widget.Clickable, label, desc string, style btnStyle, enabled bool) layout.Dimensions {
 	bg, fg := m3.primary, m3.onPrimary
 	switch style {
@@ -223,7 +219,6 @@ func m3ButtonDesc(gtx layout.Context, th *material.Theme, c *widget.Clickable, l
 		bg, fg = m3.primaryContainer, m3.onPrimaryContainer
 	}
 	if !enabled {
-		// Disabled buttons use 12% opacity for the fill and 38% for the text.
 		bg = withAlpha(m3.onSurface, 0x1F)
 		fg = withAlpha(m3.onSurface, 0x61)
 	}
@@ -265,7 +260,6 @@ func listItem(gtx layout.Context, th *material.Theme, c *widget.Clickable, leadi
 	return listItemWith(gtx, th, c, nil, leading, title, supporting, trailing, selected)
 }
 
-// listItemWith accepts a custom leading widget in place of the monogram.
 func listItemWith(gtx layout.Context, th *material.Theme, c *widget.Clickable, lead layout.Widget, leading, title, supporting, trailing string, selected bool) layout.Dimensions {
 	bg := m3.surface
 	fg := m3.onSurface
@@ -277,7 +271,7 @@ func listItemWith(gtx layout.Context, th *material.Theme, c *widget.Clickable, l
 		CornerRadius: cornerMedium,
 		Button:       c,
 	}
-	gtx.Constraints.Min.Y = gtx.Dp(unit.Dp(56)) // Minimum height for a lobby row.
+	gtx.Constraints.Min.Y = gtx.Dp(unit.Dp(56))
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	return b.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		semantic.Button.Add(gtx.Ops)
@@ -332,14 +326,13 @@ func listItemWith(gtx layout.Context, th *material.Theme, c *widget.Clickable, l
 	})
 }
 
-// listItemTyped uses type chips in place of the supporting text line.
 func listItemTyped(gtx layout.Context, th *material.Theme, c *widget.Clickable, lead layout.Widget, name string, types []string, trailing string, selected bool) layout.Dimensions {
 	bg, fg := m3.surface, m3.onSurface
 	if selected {
 		bg, fg = m3.primaryContainer, m3.onPrimaryContainer
 	}
 	b := material.ButtonLayoutStyle{Background: bg, CornerRadius: cornerMedium, Button: c}
-	gtx.Constraints.Min.Y = gtx.Dp(unit.Dp(72)) // Leave room for the type chips.
+	gtx.Constraints.Min.Y = gtx.Dp(unit.Dp(72))
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	return b.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		semantic.Button.Add(gtx.Ops)
@@ -384,7 +377,6 @@ func avatar(gtx layout.Context, th *material.Theme, s string, selected bool) lay
 	return avatarSized(gtx, th, s, unit.Dp(40), selected)
 }
 
-// avatarSized draws the initial at the size of the missing sprite.
 func avatarSized(gtx layout.Context, th *material.Theme, s string, size unit.Dp, selected bool) layout.Dimensions {
 	d := gtx.Dp(size)
 	bg := m3.secondaryContainer

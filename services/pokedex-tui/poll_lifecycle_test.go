@@ -12,7 +12,6 @@ import (
 func TestAnAttackReplyDoesNotStartAnotherPollChain(t *testing.T) {
 	m := modelInBattle(t)
 
-	// An attack reply can start a damage animation without scheduling a poll.
 	_, cmd := m.Update(battleMsg{id: "abc", battle: battleAt(2), polled: false})
 	if polls := pollsIn(cmd); polls != 0 {
 		t.Errorf("an attack reply armed %d poll(s), want 0 - re-arming here adds "+
@@ -20,7 +19,6 @@ func TestAnAttackReplyDoesNotStartAnotherPollChain(t *testing.T) {
 	}
 }
 
-// pollsIn counts battle replies from a command or batch, ignoring frame ticks.
 func pollsIn(cmd tea.Cmd) int {
 	if cmd == nil {
 		return 0
@@ -99,10 +97,8 @@ func battleAt(version int) *api.Battle {
 		[]api.BattlePokemon{mon("onix", 95, 95, false)})
 }
 
-// A poll can finish after the player switches battles. Its version number
-// must stay out of the new battle's animation state.
 func TestAReplyForAnAbandonedBattleIsDropped(t *testing.T) {
-	m := modelInBattle(t) // in battle "abc"
+	m := modelInBattle(t)
 
 	stale := twoSided(9,
 		[]api.BattlePokemon{mon("snorlax", 10, 200, false)},
@@ -145,7 +141,6 @@ func TestASecondVersionBumpDoesNotDoubleTheFrameRate(t *testing.T) {
 	}
 }
 
-// ticksIn counts frame ticks scheduled by a command or batch.
 func ticksIn(cmd tea.Cmd) int {
 	if cmd == nil {
 		return 0

@@ -6,8 +6,6 @@ import (
 	"gioui.org/widget"
 )
 
-// Use pressBack to test Gio's response to Android through the router.
-
 func backHarness(t *testing.T, on screen) *harness {
 	t.Helper()
 	h := newHarness(t)
@@ -18,7 +16,6 @@ func backHarness(t *testing.T, on screen) *harness {
 	return h
 }
 
-// A focused editor on either start screen must still leave Back to Android.
 func TestBackOnAScreenTheAppStartsOnLeavesTheApp(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -46,7 +43,6 @@ func TestBackOnAScreenTheAppStartsOnLeavesTheApp(t *testing.T) {
 	}
 }
 
-// Back from Team or Lobby returns to the Pokédex, where Android handles Back.
 func TestBackGoesToThePokedexAndThenLeaves(t *testing.T) {
 	for _, from := range []screen{screenLobby, screenTeam} {
 		t.Run(from.String(), func(t *testing.T) {
@@ -109,7 +105,6 @@ func TestBackConfirmsBeforeLeavingABattle(t *testing.T) {
 	}
 }
 
-// Undo the last pick before asking the player to leave.
 func TestBackUndoesASelectionFirst(t *testing.T) {
 	h := backHarness(t, screenBattle)
 	h.ui.battle = testBattle("ash", "misty")
@@ -127,7 +122,6 @@ func TestBackUndoesASelectionFirst(t *testing.T) {
 	}
 }
 
-// Calling handleBack on the registration screen mustn't bypass registration.
 func TestHandleBackLeavesAScreenWhereBackIsAndroids(t *testing.T) {
 	for _, on := range []screen{screenBrowse, screenRegister} {
 		a := newUI(nil)

@@ -23,7 +23,6 @@ func baseURL() string {
 }
 
 func client() (*api.Client, error) {
-	// api.New configures timeouts and retries for the generated client.
 	return api.New(baseURL(), "pokedex-cli")
 }
 
@@ -52,8 +51,8 @@ func pokemonCmd() *cobra.Command {
 				params.Type = api.NewOptString(typ)
 			}
 
-			// --limit caps the total across pages. The API would reject
-			// --limit 60 as a page size, so use its default and count here.
+			// --limit caps the total across pages. It can exceed the API page
+			// size.
 			var shown []api.Pokemon
 			for mon, err := range c.ListPokemonIter(ctx, params) {
 				if err != nil {
@@ -166,7 +165,6 @@ func printCard(p api.Pokemon) {
 	for _, m := range p.Moves {
 		power := fmt.Sprintf("%d", m.Power)
 		if m.Power == 0 {
-			// Status moves have no attack power.
 			power = "-"
 		}
 		fmt.Fprintf(w, "  \t%s\t%s\t%s\n", m.Name, m.Type, power)

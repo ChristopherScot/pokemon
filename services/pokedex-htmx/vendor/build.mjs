@@ -1,13 +1,11 @@
-// Embed browser scripts in TypeScript so the image can serve them from
-// server.js alone. Node also imports this module directly in development,
-// where Vite's ?raw loader isn't available.
+// Embed scripts in server.js. Node also imports this module in development,
+// where Vite's ?raw loader is unavailable.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
-// Include our page script alongside both vendored libraries.
 const files = [
   ['htmx.min.js', 'HTMX', here],
   ['idiomorph-ext.min.js', 'IDIOMORPH_EXT', here],

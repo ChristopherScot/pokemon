@@ -44,7 +44,6 @@ export function Pokedex({
               ? <>joining battle <code>{join}</code> · pick up to three, or none for a random team · <a className="battle-link" href="/battle">back to the lobby</a></>
               : <>{pokemon.length} pokemon · <a className="battle-link" href="/battle">Battle lobby →</a></>}
           </p>
-          {/* Let players check a move and return to the battle saved in this tab. */}
           {resume && resume !== join && (
             <p className="sub">
               you are in battle <code>{resume}</code> ·{' '}
@@ -67,8 +66,7 @@ export function Pokedex({
         <Ready team={team} join={join} onCommitted={clear} />
       </header>
 
-      {/* Type filters are shareable URLs. Preserve the battle ID when
-          filtering so Join doesn't turn into Open. */}
+      {/* Dropping the battle ID during filtering would turn Join into Open. */}
       <nav className="filters">
         <a href={href('', join)} className={active ? undefined : 'on'}>all</a>
         {types.map((t) => (
@@ -83,7 +81,6 @@ export function Pokedex({
         ))}
       </nav>
 
-      {/* Announce the result count to screen readers as the search changes. */}
       <p className="sr-only" role="status">
         {query ? `${shown.length} pokemon match ${query}` : ''}
       </p>

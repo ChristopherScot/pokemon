@@ -20,8 +20,6 @@ const tokens = {
 const { id } = await call('POST', '/battles', tokens.ash, { team: ['rattata', 'pikachu', 'onix'] })
 await call('POST', `/battles/${id}/join`, tokens.misty, { team: ['weedle', 'psyduck', 'caterpie'] })
 
-// Aim the first available attacker's highest-power move at the lead.
-// If it has fainted, aim at the last remaining target.
 for (let turn = 0; turn < 40; turn++) {
   const b = await call('GET', `/battles/${id}`)
   if (b.status !== 'active') break

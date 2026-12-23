@@ -138,8 +138,6 @@ func TestStatusForTellsTheTwoIdentityFailuresApart(t *testing.T) {
 	if never == stale {
 		t.Fatalf("both identity failures say the same thing: %q", never)
 	}
-	// Distinguish a missing trainer from a rejected token without matching
-	// the full error message.
 	if !strings.Contains(never, "no trainer") {
 		t.Errorf("a player who never registered was not told so: %q", never)
 	}

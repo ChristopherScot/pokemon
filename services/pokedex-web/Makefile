@@ -1,7 +1,3 @@
-# pokedex-web
-#
-# Put local targets in Makefile.local.
-
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
@@ -24,14 +20,12 @@ endif
 
 .PHONY: deps
 deps: client node_modules
-# Even under make -j, finish building the client before npm install.
 node_modules: package.json | client
 	npm install
 	@touch node_modules
 
-# The local client package points to dist/. Build it even when CI has
-# already installed this service's node_modules. Use the client's lockfile
-# and stop on the first failure so a later build can't mask it.
+# npm links this package without compiling it. Build dist/ even if
+# node_modules already exists.
 .PHONY: client
 client:
 	@for c in ./clients/ts ../*/clients/ts; do \
@@ -52,10 +46,8 @@ test: deps
 run: deps
 	npm start
 
-# Mirror the files the Dockerfile copies into the image (server.js and assets/).
-# Run in a temporary directory to catch reads from the source tree.
-# Bash handles signals during wait. Run Node in the background so the
-# trap can stop it before the EXIT trap removes the directory.
+# Mirror the Dockerfile COPY list outside the source tree. Background Node so
+# Bash can handle signals during wait and stop the server before cleanup.
 .PHONY: run-dist
 run-dist: build
 	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \

@@ -17,11 +17,8 @@ const drainPerFrame = 4
 type frameMsg time.Time
 
 type battleMsg struct {
-	// Only a poll reply should schedule another poll. Attacks also return
-	// battleMsg and would add a polling loop on each turn.
 	polled bool
 
-	// id lets Update discard late replies after a player switches battles.
 	id string
 
 	battle *api.Battle
@@ -46,17 +43,15 @@ type battleState struct {
 	battle *api.Battle
 	err    error
 
-	// misses counts failed polls since the last successful poll or turn.
-	// Failed turns leave the count unchanged.
+	// Failed turns leave the poll count unchanged. Any successful reply
+	// resets it.
 	misses int
 
 	// shown holds the HP on screen while the bars drain to the server values.
 	shown map[slot]int
 
-	// floats show damage for a few frames after a hit.
 	floats []damageFloat
 
-	// impacts track how long each hit row should flash and shake.
 	impacts map[slot]*impact
 
 	bannerPulse int
@@ -80,8 +75,7 @@ const (
 type damageFloat struct {
 	slot   slot
 	amount int
-	// kind gives damage text and the hit animation the same classification.
-	kind battletext.EventKind
+	kind   battletext.EventKind
 	// life counts down the frames until the damage text disappears.
 	life int
 }
@@ -157,8 +151,8 @@ func (bs *battleState) applyBattle(b *api.Battle) {
 				continue
 			}
 			if k, found := bs.findSlot(target); found {
-				// Use the longer flash only if the damage event itself
-				// carries the faint flag. The API sends them separately.
+				// The API sends damage and fainting separately. Only a
+				// combined event gets the longer flash.
 				kind := battletext.Classify(ev)
 				bs.floats = append(bs.floats, damageFloat{
 					slot:   k,
@@ -228,7 +222,6 @@ func (bs *battleState) advance() bool {
 			delete(bs.impacts, k)
 			continue
 		}
-		// An expired impact doesn't need another frame.
 		moving = true
 	}
 
@@ -268,8 +261,7 @@ func (bs *battleState) clampCursors() {
 	}
 }
 
-// clampPick keeps a valid selection or picks the first available slot.
-// It returns zero if no slot qualifies.
+// clampPick returns zero when no slot qualifies.
 func clampPick(team []api.BattlePokemon, i int, selectable func(api.BattlePokemon) bool) int {
 	if len(team) == 0 {
 		return 0

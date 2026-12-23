@@ -1,8 +1,8 @@
 (function () {
   'use strict'
 
-  // The browser test waits for data-busy to clear. Count requests because
-  // several htmx requests can overlap.
+  // Overlapping requests share the data-busy counter used by the browser
+  // test.
   var pending = 0
   var mark = function (n) {
     pending = Math.max(0, pending + n)
@@ -14,7 +14,6 @@
   // body. Count completions at afterRequest so the page can become idle.
   document.body.addEventListener('htmx:afterRequest', function () { mark(-1) })
 
-  // Search the cards already on the page, within the current type filter.
   var search = document.getElementById('search')
   var count = document.getElementById('count')
 
@@ -33,14 +32,12 @@
       empty.hidden = !(q && shown === 0)
       document.getElementById('no-match-q').textContent = search.value
     }
-    // Announce the result count to screen readers.
     count.textContent = q ? shown + ' pokemon match ' + search.value : ''
   }
 
   if (search) {
     search.addEventListener('input', filter)
-    // A team change also updates the grid out of band. Reapply the name
-    // filter once the swaps have settled.
+    // An out-of-band swap can replace the grid under the active filter.
     document.body.addEventListener('htmx:afterSettle', filter)
   }
 
@@ -56,8 +53,7 @@
     new ResizeObserver(publish).observe(bar)
   }
 
-  // The browser estimates the platform from client hints, WebGL or the
-  // user agent. The server uses that estimate to pick GitHub downloads.
+  // The footer uses this estimate to choose download links.
   window.platform = function () { return window.__plat || {} }
 
   function detect() {
@@ -88,7 +84,6 @@
     })
   }
 
-  // Trigger the footer request only for a recognised platform.
   var footer = document.getElementById('downloads')
   if (footer) {
     detect().then(function (plat) {

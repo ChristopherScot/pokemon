@@ -1,6 +1,6 @@
 # pokedex-mobile
 
-Owned by me-myself-and-i.
+The `me-myself-and-i` team maintains the Android app and its desktop build.
 
 ## Play on Android
 
@@ -11,11 +11,13 @@ open it and allow Android to install from that source if prompted.
 The phone needs access to
 `https://pokemon.home.chrisscotmartin.com/api`.
 
-Each CI release uses a new debug key. Android refuses to upgrade an
-app signed with a different key. To switch releases, uninstall the old
-app first. This deletes your trainer token. The server issues it only
-once, so register with a new name. The server can free the old name
-after seven days of inactivity if no battles still refer to it.
+CI signs APKs with a debug key that can change between releases.
+Android requires the same key for an in-place upgrade. If the keys
+differ, uninstalling the old app lets you install the new one, but
+**uninstalling deletes your trainer token**. The server issues it
+only once. Register a new name or wait for the old one to expire.
+The server can free a name after seven days of inactivity if no
+battles still refer to it.
 
 Register a trainer if the app asks for a name. On the **Pokedex** tab,
 search by name or type and tap three Pokémon in team order. Tap a
@@ -31,10 +33,10 @@ Open **Lobby** and choose a battle.
 On your turn, tap a Pokémon, a move and a target. If there's only one
 target, tapping the move sends the turn.
 
-When Android sends Back to the app, it returns you from the lobby
-or team screen to the Pokédex. In battle, Back first undoes your
-current selection. With no selection left, press Back twice to
-leave an active battle.
+If Android sends the Back press to the app, Back takes you from the
+lobby or team screen to the Pokédex. In battle, Back first undoes your
+selection. With no selection left, press Back twice to leave an active
+battle.
 
 ## Run on desktop
 
@@ -78,9 +80,9 @@ make apk-check         # check the SDK layout, Java compiler and runtime, and Py
 make apk               # install gogio if needed and build pokedex-mobile.apk
 ```
 
-The check looks for `javac` in `$JAVA_HOME/bin` if set, or on `PATH`
-otherwise. It reports whether `gogio` is installed. During the build,
-`gogio` checks for the NDK.
+`make apk-check` looks for `javac` in `$JAVA_HOME/bin` if set or on `PATH`
+otherwise. It reports a missing `gogio` without failing. The build
+installs `gogio`, which checks for the NDK.
 
 Local builds create `~/.android/debug.keystore` if missing and reuse it
 for later builds. Android rejects a downgrade even with the same key.

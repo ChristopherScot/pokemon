@@ -18,7 +18,6 @@ export function waitingRows(waiting: WaitingBattle[]): string {
         `</div>`).join('')
 }
 
-// Rows and container are separate so the poll route can send the rows alone.
 export function waitingList(waiting: WaitingBattle[]): string {
   return `<div id="waiting" hx-get="/battle/waiting" hx-trigger="every 3s [!document.hidden]"` +
     ` hx-sync="this:replace" hx-target="this" hx-swap="morph:innerHTML">` +
