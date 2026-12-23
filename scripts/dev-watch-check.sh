@@ -13,7 +13,8 @@
 # restarted the server on it.
 #
 # Needs `make deps` in each front end first, and port 19101 free
-# (DEV_WATCH_PORT overrides). The servers are not given an API: the
+# (DEV_WATCH_PORT overrides). Each wait gives up after 60 seconds
+# (DEV_WATCH_TIMEOUT overrides). The servers are not given an API: the
 # check reads /metrics, which needs none.
 #
 # CI does not run it. Run it before merging a change to a front end's
@@ -27,6 +28,7 @@ services=${*:-pokedex-web pokedex-htmx}
 logs=$(mktemp -d)
 pid=""
 failed=""
+passed=""
 
 stop() {
 	if [ -n "$pid" ]; then
@@ -35,7 +37,27 @@ stop() {
 		pid=""
 	fi
 }
-trap stop EXIT
+
+cleanup() {
+	stop
+	if [ -n "$passed" ]; then
+		rm -rf "$logs"
+	else
+		echo "logs kept in $logs" >&2
+	fi
+}
+trap cleanup EXIT
+
+# Ends the run, with the tail of log $2 when there is one: a step every
+# later case depends on failed, so none of them could be trusted.
+fail() {
+	echo "FAIL  $1" >&2
+	if [ -n "${2:-}" ] && [ -f "$2" ]; then
+		echo "--- last lines of $2" >&2
+		tail -n 20 "$2" >&2
+	fi
+	exit 1
+}
 
 # The start time of the process answering on $port, from prom-client's
 # default metrics. Empty while nothing answers.
@@ -80,8 +102,12 @@ check() {
 	# `npm run dev` starts the server on whatever bundles are already
 	# there: pokedex-web's browser bundle, which it never builds, and a
 	# server bundle for node to start on before the watcher writes one.
-	npm run --if-present build:client >"$log.setup" 2>&1
-	npx vite build >>"$log.setup" 2>&1
+	# --no: fail rather than offer to install vite when `make deps` has
+	# not run, a prompt nobody would see.
+	npm run --if-present build:client >"$log.setup" 2>&1 ||
+		fail "$svc: npm run build:client" "$log.setup"
+	npm exec --no -- vite build >>"$log.setup" 2>&1 ||
+		fail "$svc: vite build (has \`make deps\` run here?)" "$log.setup"
 
 	# Its own process group, so stopping it stops the watcher and the
 	# server it runs.
@@ -105,7 +131,8 @@ check() {
 		stop
 		return
 	fi
-	make --no-print-directory client >"$log.client" 2>&1
+	make --no-print-directory client >"$log.client" 2>&1 ||
+		fail "$svc: make client" "$log.client"
 	if settled_start_other_than "$first" >/dev/null; then
 		echo "ok    $svc: npm run $script restarted on the rebuilt client"
 	else
@@ -122,8 +149,7 @@ for svc in $services; do
 done
 
 if [ -n "$failed" ]; then
-	echo "logs kept in $logs" >&2
 	exit 1
 fi
-rm -rf "$logs"
+passed=1
 echo "PASS"
