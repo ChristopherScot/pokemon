@@ -303,12 +303,17 @@ function spectating(b: Battle, floats: Float[], prefix: (si: number) => string):
 // into a focused input. Polling control lives inside the fragment it swaps,
 // so a board that should stop polling simply comes back without it.
 
+// How long the server may spend answering for the board or a turn, every API
+// call and retry included: routes.ts gives each request this deadline, then
+// renders a board that says it is retrying. Long enough for the API client's
+// retries against an API that refuses connections, which take about 3s.
+export const ANSWER_WITHIN_MS = 10_000
+
 // Because the poll yields to whatever is in flight, a request that is never
 // answered would hold back every poll after it. So each gives up, though not
-// before the server's own slowest answer: with the API hanging, the server
-// spends its client's timeouts and retries and answers that it is unreachable
-// after about 33s for the board and 38s for a turn.
-const GIVE_UP = ` hx-request='{"timeout":45000}'`
+// before the server's answer: the browser waits out the server's deadline and
+// a margin for the answer to arrive.
+const GIVE_UP = ` hx-request='{"timeout":${ANSWER_WITHIN_MS + 5_000}}'`
 
 // How an answer becomes the board. htmx finds the morph extension from the
 // element that made the request, so each requester names it.

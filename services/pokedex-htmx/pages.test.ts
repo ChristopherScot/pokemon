@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 import { app } from './server.ts'
-import { board, battlePage } from './battle.ts'
+import { ANSWER_WITHIN_MS, board, battlePage } from './battle.ts'
 import { downloadsFooter, pickLinks } from './downloads.ts'
 import { lobbyPage, waitingList } from './lobby.ts'
 import { turnRadios } from './testing.ts'
@@ -128,6 +128,9 @@ test('the board polls with the morph swap, and pauses on a hidden tab', () => {
 // The opening tag of the element with this id.
 const tag = (html: string, id: string) => html.match(new RegExp(`<[^>]*\\sid="${id}"[^>]*>`))?.[0] ?? ''
 
+// How long a requester's browser waits for an answer, in ms; 0 for never.
+const givesUpAfter = (t: string) => Number(t.match(/hx-request='\{"timeout":(\d+)\}'/)?.[1] ?? 0)
+
 // The races themselves are e2e/journey.js's; this pins the markup they need.
 test('a choice replaces any board request in flight, and the poll yields to it', () => {
   const html = board({ b: battle(), me: 'ash', sel: ZERO, rejected: '' })
@@ -143,7 +146,10 @@ test('a choice replaces any board request in flight, and the poll yields to it',
     assert.match(t, /hx-ext="morph"/, `${who} names the morph extension`)
     assert.match(t, /hx-include="#turn"/, `${who} sends the selection`)
   }
-  assert.match(own, /hx-request='\{"timeout":\d+\}'/, 'a request that never answers gives up')
+  for (const [who, t] of [['the board', own], ['the poll', poll]]) {
+    assert.ok(givesUpAfter(t) > ANSWER_WITHIN_MS,
+      `${who} gives up on an answer, but only after the server's deadline: ${givesUpAfter(t)}ms`)
+  }
 })
 
 test('the turn replaces any board request in flight, and morphs the board', () => {
@@ -151,7 +157,7 @@ test('the turn replaces any board request in flight, and morphs the board', () =
   assert.match(form, /hx-sync="#board:replace"/)
   assert.match(form, /hx-disabled-elt="\[form=turn\]"/)
   assert.match(form, /hx-ext="morph"/, 'without it the swap falls back to innerHTML')
-  assert.match(form, /hx-request='\{"timeout":\d+\}'/)
+  assert.ok(givesUpAfter(form) > ANSWER_WITHIN_MS, `gives up after ${givesUpAfter(form)}ms`)
 })
 
 test('a finished battle stops polling by not rendering the trigger', () => {

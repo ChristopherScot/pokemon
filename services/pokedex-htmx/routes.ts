@@ -14,7 +14,9 @@ import {
   takeTurn,
 } from '@christopherscot/pokedex-client'
 import { byURL } from './assets.ts'
-import { board, battlePage, goneBoard, retryingBoard, sideFor, type Turn } from './battle.ts'
+import {
+  ANSWER_WITHIN_MS, board, battlePage, goneBoard, retryingBoard, sideFor, type Turn,
+} from './battle.ts'
 import { downloadsFooter } from './downloads.ts'
 import { lobbyPage, registerRow, waitingRows, type Trainer } from './lobby.ts'
 import { filters, grid, page, teamSlots, url, type Ctx } from './pokedex.ts'
@@ -335,7 +337,7 @@ export function register(app: FastifyInstance, client: PokedexClient) {
     const me = readTrainer(request)
     if (!me) return reply.redirect('/battle')
 
-    const first = await boardFor(request, request.params.id, me.name, ZERO, '')
+    const first = await boardFor(request, request.params.id, me.name, ZERO, '', deadline())
     return reply
       .header('set-cookie',
         `battle=${encodeURIComponent(request.params.id)}; ${COOKIE_FLAGS}; Max-Age=86400`)
@@ -349,13 +351,15 @@ export function register(app: FastifyInstance, client: PokedexClient) {
     const me = readTrainer(request)
     const q = request.query as Record<string, unknown>
     return reply.type('text/html').send(
-      await boardFor(request, request.params.id, me?.name ?? '', readTurn(q), ''))
+      await boardFor(request, request.params.id, me?.name ?? '', readTurn(q), '', deadline()))
   })
 
   app.post<{ Params: { id: string } }>('/battle/:id/turn', async (request, reply) => {
     const me = readTrainer(request)
     if (!me) return reply.type('text/html').send(goneBoard('register first'))
     const sel = readTurn((request.body ?? {}) as Record<string, unknown>)
+    // One deadline for the turn and the board after it.
+    const by = deadline()
 
     let why = ''
     try {
@@ -364,6 +368,7 @@ export function register(app: FastifyInstance, client: PokedexClient) {
         path: { id: request.params.id },
         headers: { 'X-Trainer-Token': me.token },
         body: sel,
+        signal: by,
       })
       if (error) {
         why = String((error as { message?: string }).message ?? 'that move was rejected')
@@ -374,16 +379,21 @@ export function register(app: FastifyInstance, client: PokedexClient) {
       why = 'the server is unreachable'
     }
     return reply.type('text/html').send(
-      await boardFor(request, request.params.id, me.name, sel, why))
+      await boardFor(request, request.params.id, me.name, sel, why, by))
   })
+
+  // A request for the board is answered within ANSWER_WITHIN_MS, API calls
+  // and their retries included, so the browser never gives up on it first.
+  const deadline = () => AbortSignal.timeout(ANSWER_WITHIN_MS)
 
   async function boardFor(
     request: FastifyRequest, id: string, me: string, sel: Turn, rejected: string,
+    by: AbortSignal,
   ): Promise<string> {
     // Only the API saying the battle is gone ends the board. Anything else,
     // an error status or no answer at all, may pass, so the board retries.
     try {
-      const { data, response } = await getBattle({ client, path: { id } })
+      const { data, response } = await getBattle({ client, path: { id }, signal: by })
       if (data) return board({ b: data, me, sel, rejected })
       if (response?.status === 404) {
         return goneBoard('this battle is over — the server restarted, or it expired')
