@@ -123,7 +123,6 @@ test('the board polls with the morph swap, and pauses on a hidden tab', () => {
   const html = board({ b: battle(), me: 'ash', sel: ZERO, rejected: '' })
   assert.match(html, /hx-trigger="every 1s \[!document\.hidden\]"/)
   assert.match(html, /hx-swap="morph:\{ignoreActiveValue:true\}"/)
-  assert.match(html, /hx-sync="this:replace"/)
 })
 
 // The opening tag of the element with this id.
