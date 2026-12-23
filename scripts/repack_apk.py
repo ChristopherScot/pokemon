@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Store native libraries uncompressed on 16 KiB boundaries in a new APK.
+"""Store native libraries uncompressed on 16 KiB boundaries.
 
-Android loads these libraries directly from the APK. gogio can compress
-them, and zipalign skips compressed entries. Rewrite each .so as STORED
-and pad its local ZIP header. Sign the resulting APK before installing it.
+zipalign skips libraries that gogio compresses. Sign the new APK
+after repacking.
 """
 import shutil
 import struct
@@ -19,8 +18,7 @@ def repack(src_path, dst_path):
     with zipfile.ZipFile(dst_path, "w") as out:
         for info in src.infolist():
             base = info.filename.rsplit("/", 1)[-1]
-            # Repacking invalidates the old v1 signature. Drop its files
-            # before the caller signs the new archive.
+            # Repacking invalidates the v1 signature.
             if info.filename.startswith("META-INF/") and (
                 base == "MANIFEST.MF"
                 or base.endswith(".SF")
@@ -37,8 +35,7 @@ def repack(src_path, dst_path):
 
             if info.filename.endswith(".so"):
                 zi.compress_type = zipfile.ZIP_STORED
-                # Pad the local header so the first byte of library data
-                # lands on a 16 KiB boundary.
+                # The fixed part of the local ZIP header takes 30 bytes.
                 header = out.fp.tell() + 30 + len(zi.filename.encode())
                 zi.extra = b"\0" * ((-header) % PAGE)
                 stored += 1

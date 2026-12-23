@@ -1,15 +1,10 @@
-# Build and test the desktop app on Linux. Publish only the Android
-# APK and its checksums when the tip commit on main changes VERSION.
-# An iOS release would also need a macOS runner and Apple signing
-# credentials with a provisioning profile.
 name: pokedex-mobile
 
 on:
   push:
     branches: [main]
-    # Keep push and PR paths in sync so workflow edits run before merge.
-    # go.mod replaces the API module with ../pokedex. Changes anywhere
-    # in that module can break this client, including outside api/.
+    # go.mod replaces the API module with ../pokedex, including packages
+    # outside api/.
     paths: ['services/pokedex-mobile/**', 'services/pokedex/**',
             '.github/workflows/pokedex-mobile.yaml']
   pull_request:
@@ -34,8 +29,7 @@ jobs:
           cache: true
           cache-dependency-path: services/pokedex-mobile/go.sum
 
-      # Gio's desktop build needs the X11, Wayland and graphics headers
-      # even when the tests run headless.
+      # Gio needs desktop headers even for headless tests.
       - name: Install Gio's desktop build dependencies
         run: |
           sudo apt-get update
@@ -44,9 +38,7 @@ jobs:
             libxkbcommon-dev libxkbcommon-x11-dev libgles2-mesa-dev \
             libegl1-mesa-dev libffi-dev libxcursor-dev libvulkan-dev
 
-      # Use the service's local test target so CI follows Makefile changes.
       - name: Test
-        # Mesa can render the screen tests without a display on the runner.
         env:
           EGL_PLATFORM: surfaceless
         run: make test
@@ -55,7 +47,6 @@ jobs:
         run: make build
 
   release:
-    # On a push to main, the next check compares VERSION with HEAD~1.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: test
     runs-on: ubuntu-latest
@@ -82,18 +73,15 @@ jobs:
           cache: true
           cache-dependency-path: services/pokedex-mobile/go.sum
 
-      # sdkmanager needs Java 17. JDK 8 also fails to load d8's class
-      # files (version 55). gogio sets javac's source and target to 1.8
-      # separately from the JDK that runs the tools.
+      # sdkmanager needs Java 17 even though gogio targets Java 8.
       - uses: actions/setup-java@v4
         if: steps.gate.outputs.go == 'true'
         with:
           distribution: temurin
           java-version: "17"
 
-      # The NDK supplies Android's cross-compiler. These packages add to
-      # the runner's SDK. gogio picks the newest installed platform and
-      # build tools, which may be newer than the versions listed here.
+      # gogio uses the newest installed SDK and build tools, including any
+      # newer versions on the runner.
       - uses: android-actions/setup-android@v3
         if: steps.gate.outputs.go == 'true'
         with:
@@ -104,13 +92,8 @@ jobs:
         id: v
         run: echo "version=$(head -n1 services/pokedex-mobile/VERSION)" >> $GITHUB_OUTPUT
 
-      # The Makefile appends Android's integer versionCode to the three
-      # version components that come from VERSION. A new workflow run
-      # increments the code. Re-running the same run keeps its number.
-      #
-      # The same target repacks the native libraries and signs the APK.
-      # A fresh runner can generate a different debug key each time.
-      # In-place upgrades need a persistent signing key.
+      # Reruns keep the same versionCode. A new run increments it, but Android
+      # also requires the same signing key for in-place upgrades.
       - name: Build the APK
         if: steps.gate.outputs.go == 'true'
         working-directory: services/pokedex-mobile
@@ -124,10 +107,8 @@ jobs:
       - uses: softprops/action-gh-release@v2
         if: steps.gate.outputs.go == 'true'
         with:
-          # GitHub releases share a tag namespace. Prefix the tag so clients
-          # can find their own releases and two services at the same version
-          # can't overwrite each other's checksums.txt, as happened to the
-          # TUI at v0.1.0.
+          # Keep the service prefix. Two releases with the same tag share one
+          # checksums.txt.
           tag_name: pokedex-mobile/${{ steps.v.outputs.version }}
           files: |
             services/pokedex-mobile/pokedex-mobile.apk
