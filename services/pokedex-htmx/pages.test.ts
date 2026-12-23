@@ -149,7 +149,7 @@ test('a choice replaces any board request in flight, and the poll yields to it',
 test('the turn replaces any board request in flight, and morphs the board', () => {
   const form = tag(battlePage({ id: 'b1', trainer: 'ash', first: '' }), 'turn')
   assert.match(form, /hx-sync="#board:replace"/)
-  assert.match(form, /hx-disabled-elt="input\[form=turn\], #go"/)
+  assert.match(form, /hx-disabled-elt="\[form=turn\]"/)
   assert.match(form, /hx-ext="morph"/, 'without it the swap falls back to innerHTML')
   assert.match(form, /hx-request='\{"timeout":\d+\}'/)
 })

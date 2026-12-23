@@ -371,7 +371,7 @@ export function battlePage(
   <p class="sub">you are <strong>${esc(trainer)}</strong> · battle <code>${esc(id)}</code> ·
      <a href="/">back to the pokedex</a></p>
   <form id="turn" hx-post="/battle/${encodeURIComponent(id)}/turn"
-        hx-sync="#board:replace" hx-disabled-elt="input[form=turn], #go"${INTO_BOARD}></form>
+        hx-sync="#board:replace" hx-disabled-elt="[form=turn]"${INTO_BOARD}></form>
   ${first}
 <script src="${HTMX.url}"></script>
 <script src="${MORPH.url}"></script>
