@@ -16,14 +16,14 @@ func completionInstallCmd(binary string) *cobra.Command {
 	var file string
 	cmd := &cobra.Command{
 		Use:       "install [bash|zsh|fish]",
-		Short:     "add shell completion to your shell config",
+		Short:     "install Bash or Zsh completion, or show the fish setup command",
 		Args:      cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
 		ValidArgs: []string{"bash", "zsh", "fish"},
 		RunE: func(_ *cobra.Command, args []string) error {
 			return installCompletion(binary, args[0], file)
 		},
 	}
-	cmd.Flags().StringVar(&file, "file", "", "append to this file instead of the shell's default rc")
+	cmd.Flags().StringVar(&file, "file", "", "shell startup file (fish uses only its directory)")
 	return cmd
 }
 

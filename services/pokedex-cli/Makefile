@@ -13,7 +13,7 @@ help:
 	@echo "pokedex-cli"
 	@echo
 	@echo "  make build      compile"
-	@echo "  make test       vet and tests (what CI runs)"
+	@echo "  make test       run vet and race tests (see README to protect your saved trainer)"
 	@echo "  make run        run it (make run ARGS='--help')"
 	@echo "  make regen      tidy go.mod and go.sum"
 	@echo "  make clean      remove build output"

@@ -13,7 +13,7 @@ var Version = "dev"
 func rootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "pokedex-cli",
-		Short:         "pokedex-cli",
+		Short:         "look up Pokémon and play battles from the shell",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}

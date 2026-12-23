@@ -13,7 +13,7 @@ help:
 	@echo "pokedex-mobile"
 	@echo
 	@echo "  make build      compile for the desktop (TARGET=apk for Android)"
-	@echo "  make test       vet and tests (what CI runs)"
+	@echo "  make test       run vet and race tests (see README to protect your saved trainer)"
 	@echo "  make run        run it in a window"
 	@echo "  make apk        build an installable Android APK"
 	@echo "  make apk-check  check the tools make apk needs, except the NDK"

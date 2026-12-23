@@ -37,7 +37,7 @@ func pokemonCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "pokemon",
-		Short: "list pokemon, optionally filtered by type",
+		Short: "list Pokémon, optionally filtered by type",
 		Args:  cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			c, err := client()
@@ -79,7 +79,7 @@ func pokemonCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&typ, "type", "", "only pokemon of this type, e.g. fire")
+	cmd.Flags().StringVar(&typ, "type", "", "show only Pokémon of this type, such as fire")
 	cmd.Flags().IntVar(&limit, "limit", 0, "print at most this many (0 = all)")
 	_ = cmd.RegisterFlagCompletionFunc("type", func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
 		names, err := typeNames()
@@ -94,7 +94,7 @@ func pokemonCmd() *cobra.Command {
 func showCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "show <name>",
-		Short: "show one pokemon in detail",
+		Short: "show details for one Pokémon",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			c, err := client()
@@ -126,7 +126,7 @@ func showCmd() *cobra.Command {
 func typesCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "types",
-		Short: "list every type in the pokedex",
+		Short: "count Pokémon by type",
 		Args:  cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			c, err := client()

@@ -19,7 +19,7 @@ func rootCmd() *cobra.Command {
 
 	root := &cobra.Command{
 		Use:          "pokedex-tui",
-		Short:        "pokedex-tui",
+		Short:        "browse the Pokédex and play battles in the terminal",
 		SilenceUsage: true,
 		Args:         cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {

@@ -12,11 +12,11 @@ export PORT
 help:
 	@echo "pokedex-web"
 	@echo
-	@echo "  make deps       install dependencies"
-	@echo "  make build      the production bundle"
+	@echo "  make deps       build the linked API client and install dependencies"
+	@echo "  make build      build the production bundle"
 	@echo "  make test       typecheck and tests (what CI runs)"
 	@echo "  make run        start it on :$(PORT)"
-	@echo "  make regen      regenerate code derived from the spec"
+	@echo "  make regen      run homelabctl regen (skips this service with spec disabled)"
 	@echo "  make clean      remove build output"
 ifneq (,$(wildcard Makefile.local))
 	@$(MAKE) --no-print-directory help-local 2>/dev/null || true

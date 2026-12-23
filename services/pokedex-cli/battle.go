@@ -24,7 +24,7 @@ func battleClient() (*battleclient.Client, error) {
 func registerCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "register <trainer-name>",
-		Short: "claim a trainer name so other trainers can find you",
+		Short: "register a trainer and replace the saved trainer on this device",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			ctx, cancel := withTimeout()
@@ -44,7 +44,7 @@ func registerCmd() *cobra.Command {
 func lobbyCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "lobby",
-		Short: "trainers waiting for an opponent",
+		Short: "list trainers waiting for an opponent",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			c, err := battleClient()
@@ -76,10 +76,10 @@ const teamSize = battleclient.TeamSize
 func openCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "open [pokemon pokemon pokemon]",
-		Short: "open a battle and wait for an opponent",
-		Long: "Names up to three Pokemon. The server fills whatever you " +
-			"leave out, so naming none at all is the fastest way into a " +
-			"battle and naming one is a perfectly good way to start.",
+		Short: "open a battle and print its ID",
+		Long: "Choose up to three Pokémon. The server fills empty slots at random. " +
+			"Share the battle ID with your opponent. " +
+			"Use watch to wait for your turn.",
 		Args: cobra.RangeArgs(0, teamSize),
 		RunE: func(_ *cobra.Command, args []string) error {
 			c, err := battleClient()
@@ -107,7 +107,7 @@ func joinCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "join <battle-id> [pokemon pokemon pokemon]",
 		Short: "join a waiting battle",
-		Long:  "Names up to three Pokemon; the server fills the rest.",
+		Long:  "Choose up to three Pokémon. The server fills empty slots at random.",
 		Args:  cobra.RangeArgs(1, teamSize+1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			c, err := battleClient()
@@ -156,9 +156,9 @@ func showBattleCmd() *cobra.Command {
 func watchCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "watch <battle-id>",
-		Short: "block until it is your turn, printing what happens",
-		Long: "Polls the battle and prints each new event as it lands, " +
-			"returning when it is your move or the battle ends.",
+		Short: "show events until your turn or the end of the battle",
+		Long: "Poll the battle for up to 30 minutes. Print new events and " +
+			"stop when it is your turn or the battle ends.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			c, err := battleClient()
@@ -198,10 +198,10 @@ func watchCmd() *cobra.Command {
 func attackCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "attack <battle-id> <my-pokemon> <move> <their-pokemon>",
-		Short: "attack, naming your pokemon, its move and the target",
-		Long: "Positions are 1-based, as `battle` prints them: " +
-			"`attack abc123 1 2 3` is your first Pokemon using its second " +
-			"move on their third.\n\n" +
+		Short: "attack using the positions shown by the battle command",
+		Long: "Positions start at 1. For example, " +
+			"`attack abc123 1 2 3` uses your first Pokémon’s second " +
+			"move on the opponent's third Pokémon.\n\n" +
 			"A move shown as (disabled) cannot be used this turn.",
 		Args: cobra.ExactArgs(4),
 		RunE: func(_ *cobra.Command, args []string) error {
