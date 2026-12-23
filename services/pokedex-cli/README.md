@@ -98,8 +98,8 @@ client in `../pokedex`, run `make regen` from the repository root.
 
 ## Releases
 
-A change to this directory's `VERSION` on `main` triggers a release
-after tests pass. CI publishes archives for macOS and Linux on
+After tests pass, CI releases a build if the tip commit on `main`
+changes this directory's `VERSION`. Find the macOS and Linux archives on
 [GitHub Releases](https://github.com/ChristopherScot/pokemon/releases).
 
 Once you have a release that recognizes `pokedex-cli/` tags, use

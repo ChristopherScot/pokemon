@@ -276,7 +276,7 @@ func statusFor(err error) string {
 	}
 	msg := err.Error()
 
-	// Prefer typed errors. A battle ID can also contain the digits 401.
+	// Prefer typed errors. A trainer name in another error can contain 401.
 	if advice := battleclient.IdentityAdvice(err); advice != "" {
 		return advice
 	}

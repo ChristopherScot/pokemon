@@ -85,5 +85,5 @@ otherwise. It reports whether `gogio` is installed. During the build,
 Local builds create `~/.android/debug.keystore` if missing and reuse it
 for later builds. Android rejects a downgrade even with the same key.
 `VERSION_CODE` defaults to 1 locally. CI uses the workflow run number.
-After tests pass on `main`, a change to this directory's `VERSION`
-triggers a GitHub release with the APK and its checksum.
+After tests pass, CI publishes the APK and its checksum if the tip
+commit on `main` changes this directory's `VERSION`.

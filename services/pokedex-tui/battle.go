@@ -157,7 +157,8 @@ func (bs *battleState) applyBattle(b *api.Battle) {
 				continue
 			}
 			if k, found := bs.findSlot(target); found {
-				// Faints get a longer flash, even on super-effective hits.
+				// Use the longer flash only if the damage event itself
+				// carries the faint flag. The API sends them separately.
 				kind := battletext.Classify(ev)
 				bs.floats = append(bs.floats, damageFloat{
 					slot:   k,

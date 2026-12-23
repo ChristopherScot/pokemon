@@ -67,8 +67,8 @@ func TestTheAttackerCursorUsesCanAct(t *testing.T) {
 	}
 }
 
-// A faint should take precedence over the move's effectiveness in both
-// the log icon and the flash on the target's row.
+// Combine damage and fainting in one synthetic event to check which
+// style wins. The server sends them as separate events.
 func TestAKillingBlowIsStyledAsAFaintNotAsSuperEffective(t *testing.T) {
 	ev := api.BattleEvent{
 		Text:          "Charmander used Ember on Bulbasaur!",

@@ -31,8 +31,8 @@ var (
 	weakStyle  = lipgloss.NewStyle().Faint(true)
 )
 
-// impactStyle uses the same event kind as the log icon. A faint takes
-// priority over move effectiveness.
+// impactStyle uses the same event kind as the log icon. If one event
+// carries both flags, a faint takes priority over move effectiveness.
 func impactStyle(kind battletext.EventKind) lipgloss.Style {
 	switch kind {
 	case battletext.EventFainted:

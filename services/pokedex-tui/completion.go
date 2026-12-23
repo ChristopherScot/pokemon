@@ -10,7 +10,8 @@ import (
 )
 
 // completionInstallCmd adds a missing hook to the Bash or Zsh rc file.
-// For fish it prints the command to generate a completion file.
+// For fish it creates the directory and returns an error with the command
+// to generate a completion file.
 func completionInstallCmd(binary string) *cobra.Command {
 	var file string
 	cmd := &cobra.Command{

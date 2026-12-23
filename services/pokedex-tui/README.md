@@ -34,12 +34,17 @@ first. The TUI reads
 `pokedex/trainer.json` in your user config directory at startup.
 
 Both programs use the deployed API by default. To play against a
-local API, point both at the same server and choose an unused name.
+local API, start it on port 3000 and choose an unused name. Registering
+replaces the trainer shared with the CLI and desktop app. Use a temporary
+profile for both commands to keep your usual trainer.
 
 ```sh
-export POKEDEX_URL=http://127.0.0.1:3000
-pokedex-cli register ash
-pokedex-tui
+(
+  tmp=$(mktemp -d) || exit 1
+  export HOME="$tmp" XDG_CONFIG_HOME="$tmp"
+  export POKEDEX_URL=http://127.0.0.1:3000
+  pokedex-cli register ash && pokedex-tui
+)
 ```
 
 ### Controls
@@ -93,8 +98,8 @@ client in `../pokedex`, run `make regen` from the repository root.
 
 ## Releases
 
-A change to this directory's `VERSION` on `main` triggers a release
-after tests pass. CI publishes archives for macOS and Linux on
+After tests pass, CI releases a build if the tip commit on `main`
+changes this directory's `VERSION`. Find the macOS and Linux archives on
 [GitHub Releases](https://github.com/ChristopherScot/pokemon/releases).
 
 Use `pokedex-tui update --check` to check for an update and

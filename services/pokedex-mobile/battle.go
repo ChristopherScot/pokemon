@@ -90,7 +90,7 @@ func (a *ui) waitingForOpponent(gtx layout.Context, th *material.Theme, b *api.B
 }
 
 // leaveBattle keeps a waiting battle available on the Battle tab.
-// The server allows one per trainer and has no way to cancel it.
+// The API has no operation to cancel an invitation.
 func (a *ui) leaveBattle() {
 	if a.battle == nil || a.battle.Status != api.BattleStatusWaiting {
 		a.battle = nil
