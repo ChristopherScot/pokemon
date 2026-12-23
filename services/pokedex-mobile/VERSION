@@ -1,5 +1,6 @@
-v0.3.4
+v0.3.5
 
+v0.3.5 back on the Pokedex leaves the app, as on any Android app's first screen
 v0.3.4 the Pokedex loads: limit=200 was a 400 every time, and errors are readable now
 v0.3.3 the repack actually decompresses: zipalign -p alone left them Defl
 v0.3.2 the APK actually installs: native libs stored and page-aligned

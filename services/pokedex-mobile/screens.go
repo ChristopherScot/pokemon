@@ -404,38 +404,62 @@ func (a *ui) handleNav(gtx layout.Context) {
 	}
 }
 
-func (a *ui) handleBack(gtx layout.Context) bool {
+// backLeavesApp reports whether back on this screen belongs to Android,
+// which takes the app off screen, as it does for any app's first screen.
+func (a *ui) backLeavesApp() bool {
+	return a.screen == screenBrowse || a.screen == screenRegister
+}
+
+// handleBack takes one step back inside the app, and does nothing where
+// back belongs to Android.
+func (a *ui) handleBack() {
+	if a.backLeavesApp() {
+		return
+	}
 	if a.screen == screenBattle && a.sel.canGoBack() {
 		a.sel.back()
-		return true
+		return
 	}
 	switch a.screen {
-	case screenBrowse, screenRegister:
-		return false // root: let Android close the app
 	case screenBattle:
 		// A live battle needs one back to arm and a second to leave. A
 		// waiting one is kept when you leave it, so there is nothing to confirm.
 		if a.battle != nil && a.battle.Status == api.BattleStatusActive && !a.confirmLeave {
 			a.confirmLeave = true
 			a.status = "Press back again to leave the battle"
-			return true
+			return
 		}
 		a.leaveBattle()
-		return true
 	default:
 		a.screen = screenBrowse
-		return true
 	}
 }
 
-func (a *ui) readKeys(gtx layout.Context) {
+// claimBack takes the back key from Android on every screen that keeps it
+// in the app, and handles its presses. Call it after everything else in the
+// frame, so it claims back for the screen the frame ends on.
+func (a *ui) claimBack(gtx layout.Context) {
+	// Gio answers Android's "was back handled?" before the app sees the
+	// press, from whether the previous frame asked for the key, so asking
+	// here would keep the app open for good. For the same reason, a press
+	// arriving within a frame of any move here, whether by back, a tap or
+	// a server's answer, was already kept for the screen before, and is
+	// lost: nothing reads it here. Gio's answer reaches Android only while
+	// it calls GioActivity.onBackPressed: an app targeting SDK 36 gets
+	// predictive back on Android 16, which no longer calls it.
+	if a.backLeavesApp() {
+		return
+	}
 	for {
 		ev, ok := gtx.Event(key.Filter{Name: key.NameBack})
 		if !ok {
 			return
 		}
 		if ke, isKey := ev.(key.Event); isKey && ke.State == key.Press {
-			a.handleBack(gtx)
+			a.handleBack()
+			// Another frame draws where back went and, if back now belongs
+			// to Android, stops asking for it.
+			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
 }

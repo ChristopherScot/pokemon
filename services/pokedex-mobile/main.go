@@ -355,7 +355,6 @@ const tapTarget = unit.Dp(48)
 
 func (a *ui) layout(gtx layout.Context, th *material.Theme) layout.Dimensions {
 	a.handleNav(gtx)
-	a.readKeys(gtx)
 	// A battle nobody has joined is kept when the opener leaves its screen,
 	// so it is watched from every screen: the join takes them to it,
 	// however long they waited and wherever they waited.
@@ -364,7 +363,7 @@ func (a *ui) layout(gtx layout.Context, th *material.Theme) layout.Dimensions {
 	}
 	paint.Fill(gtx.Ops, m3.surface)
 
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		rigid(func(gtx layout.Context) layout.Dimensions {
 			return a.header(gtx, th)
 		}),
@@ -396,6 +395,9 @@ func (a *ui) layout(gtx layout.Context, th *material.Theme) layout.Dimensions {
 			return a.navBar(gtx, th)
 		}),
 	)
+	// Last, once every tap in this frame has moved the screen it is going to.
+	a.claimBack(gtx)
+	return dims
 }
 
 func (a *ui) header(gtx layout.Context, th *material.Theme) layout.Dimensions {
