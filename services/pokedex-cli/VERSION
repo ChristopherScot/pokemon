@@ -1,4 +1,9 @@
-v0.1.2
+v0.1.3
+
+v0.1.3 Ships golang.org/x/net v0.64.0, which fixes CVE-2026-97044 and
+       CVE-2026-97047 (#84), and every CLI change merged since v0.1.2:
+       none of them bumped this file, so the release gate never opened.
+       The first CLI release under the pokedex-cli/ tag prefix.
 
 v0.1.2 First release. The CLI has been buildable since it was
        scaffolded but never had its VERSION bumped, so the release
