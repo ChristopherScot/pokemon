@@ -174,12 +174,19 @@ func (h *harness) scroll(x, y, dy int) {
 
 // pressBack delivers Android's back key straight after the last frame and
 // reports whether the app kept it; when it did not, Android takes the app
-// off screen. It does what Gio v0.10.3's Android glue does, which no test
-// can run. GioActivity's onBackPressed calls super.onBackPressed, which
-// hands back to Android, only when GioView.onBack (app/os_android.go)
-// returns false. onBack queues key.Event{Name: key.NameBack} on the
-// window's input.Router and returns Window.processEvent's answer
-// (app/window.go): the router's WakeupTime flag right after the queue.
+// off screen. When the app kept it, pressBack also draws the frames that
+// handle the press, so the UI is where back went.
+//
+// It does what the Android glue of the Gio named by pressBackCopiesGio
+// does, which no test can run. GioActivity.onBackPressed calls
+// super.onBackPressed, which hands back to Android, only when
+// GioView.backPressed (app/GioView.java) returns false. That calls the
+// native onBack (app/os_android.go), which queues key.Event{Name:
+// key.NameBack} on the window's input.Router and returns
+// Window.processEvent's answer (app/window.go): the router's WakeupTime
+// flag right after the queue. The router (io/input/router.go) matches the
+// press against the key filters the last frame asked for, which Frame
+// swaps in.
 //
 // After every frame the window takes the router's wakeup request to
 // schedule the next frame (Window.updateState), so a ripple or a caret
@@ -219,7 +226,7 @@ func TestPressBackCopiesTheGioInUse(t *testing.T) {
 			got += " replaced by " + d.Replace.Path + " " + d.Replace.Version
 		}
 		if d.Version != pressBackCopiesGio || d.Replace != nil {
-			t.Fatalf("gioui.org is %s, but pressBack copies %s's Android glue: re-read app/os_android.go, app/GioActivity.java and app/window.go in the new Gio, update pressBack to match, then pressBackCopiesGio", got, pressBackCopiesGio)
+			t.Fatalf("gioui.org is %s, but pressBack copies %s's Android glue: re-read app/GioActivity.java, app/GioView.java, app/os_android.go, app/window.go and io/input/router.go in the new Gio, update pressBack to match, then pressBackCopiesGio", got, pressBackCopiesGio)
 		}
 		return
 	}
