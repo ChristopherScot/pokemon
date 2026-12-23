@@ -17,18 +17,16 @@ func (s *ErrorStatusCode) Error() string {
 type Battle struct {
 	ID     string       `json:"id"`
 	Status BattleStatus `json:"status"`
-	// Increases on every change. A client that has rendered version N can skip re-rendering until it sees
-	// something higher, which is what makes polling cheap.
+	// Increases when a trainer joins or completes a turn.
 	Version int `json:"version"`
 	// Name of the trainer whose turn it is. Absent while waiting and once finished.
 	Turn OptString `json:"turn"`
-	// Set when status is finished, and always set then: a battle ends only when one team is wiped out, so
-	// there are no draws.
+	// Name of the winning trainer. Present once a team has lost all its Pokemon and the battle has
+	// finished.
 	Winner OptString `json:"winner"`
-	// Always two once active; one while waiting.
+	// One side while waiting and two after an opponent joins.
 	Sides []Side `json:"sides"`
-	// What happened, oldest first. Clients animate from this rather than recomputing events from state
-	// diffs.
+	// Battle events in chronological order. Use new entries to animate the turn.
 	Log []BattleEvent `json:"log"`
 }
 
@@ -110,13 +108,13 @@ func (*Battle) takeTurnRes()     {}
 // Ref: #/components/schemas/BattleEvent
 type BattleEvent struct {
 	TurnNumber int `json:"turnNumber"`
-	// Pre-rendered prose, so three clients narrate a battle identically instead of each inventing wording.
+	// Battle narration for clients to display.
 	Text     string    `json:"text"`
 	Attacker OptString `json:"attacker"`
 	Target   OptString `json:"target"`
 	Move     OptString `json:"move"`
 	Damage   OptInt    `json:"damage"`
-	// Type multiplier applied, e.g. 2 for super effective. Clients use it to colour or animate the hit.
+	// Type multiplier for the hit. A value of 2 means double damage.
 	Effectiveness OptFloat64 `json:"effectiveness"`
 	Fainted       OptBool    `json:"fainted"`
 }
@@ -211,22 +209,16 @@ type BattlePokemon struct {
 	Sprite  string        `json:"sprite"`
 	Moves   []Move        `json:"moves"`
 	Stages  OptStatStages `json:"stages"`
-	// A confused Pokemon can hit itself instead of attacking, so a client should say so before the player
-	// commits a turn.
+	// A confused Pokemon can hurt itself in place of its intended attack.
 	Confused OptBool `json:"confused"`
-	// Index of a move this Pokemon cannot currently use, or absent. Prefer usableMoves: this is the input
-	// the server used, and a client that reads it is re-deriving a conclusion the server has already
-	// drawn.
+	// Zero-based index of the disabled move, if any. Use usableMoves to decide which moves to offer.
 	DisabledMove OptInt `json:"disabledMove"`
-	// Whether this Pokemon can be chosen as the attacker right now. The server decides; a client that
-	// computes it from fainted, status and whose turn it is has a second copy of the rules that will
-	// drift.
+	// True for an unfainted Pokemon on the side whose turn it is.
 	CanAct OptBool `json:"canAct"`
-	// Whether this Pokemon is a legal target right now.
+	// During an active battle, true for an unfainted Pokemon on the side awaiting its turn.
 	CanBeTargeted OptBool `json:"canBeTargeted"`
-	// One entry per move, in the same order, saying whether it can be selected this turn. Only a move that
-	// Disable has switched off is false: battles do not track PP, so every other move can be used as often
-	// as you like. A client greys out the false ones and needs no rules of its own to do it.
+	// One flag per move in list order. Disable sets the affected flag to false. Check canAct separately to
+	// see whether this Pokemon can attack. Battles do not consume PP.
 	UsableMoves []bool `json:"usableMoves"`
 }
 
@@ -410,9 +402,8 @@ func (s *BattleStatus) UnmarshalText(data []byte) error {
 
 // Ref: #/components/schemas/CreateBattle
 type CreateBattle struct {
-	// Up to three Pokemon names. Anything you leave out is chosen at random, so a client can offer "pick
-	// the ones you care about" rather than all-or-nothing - and omitting the field entirely is a full
-	// random team, which makes "just start a battle" one click.
+	// Choose up to three Pokemon by name. The server fills empty slots at random. Omit team for a random
+	// team of three.
 	Team []string `json:"team"`
 }
 
@@ -565,7 +556,7 @@ func (s *Identity) SetVersion(val string) {
 
 // Ref: #/components/schemas/JoinBattle
 type JoinBattle struct {
-	// Up to three Pokemon names; anything left out is random.
+	// Choose up to three Pokemon by name. The server fills empty slots at random.
 	Team []string `json:"team"`
 }
 
@@ -599,18 +590,19 @@ func (*JoinBattleUnauthorized) joinBattleRes() {}
 type Move struct {
 	Name string `json:"name"`
 	Type string `json:"type"`
-	// Base power; 0 for status moves that deal no damage.
+	// Base power. The battle engine handles zero-power moves separately.
 	Power int `json:"power"`
-	// How the move looks, in the games' own words. Flattened to a single line.
+	// The game's English text for this move, on one line.
 	Description string `json:"description"`
-	// What the move does mechanically, where description says how it looks.
+	// PokeAPI's short description of the move's effect in the games.
 	Effect string `json:"effect"`
-	// Percent chance to hit. Omitted for moves that cannot miss, which is not the same as 100.
+	// Accuracy percentage from PokeAPI, including 100. The server omits this field when PokeAPI supplies a
+	// null accuracy.
 	Accuracy OptInt `json:"accuracy"`
-	// How many times the games let it be used. Battles here do not spend PP.
+	// Number of uses in the games. Battles here do not consume PP.
 	Pp int `json:"pp"`
-	// "physical", "special" or "status". Physical moves read attack and defense, special ones the special
-	// stats, and status moves deal no damage.
+	// PokeAPI classifies moves as physical, special or status. This battle engine uses attack and defense
+	// for all moves with positive power.
 	DamageClass string `json:"damageClass"`
 }
 
@@ -959,29 +951,27 @@ type Pokemon struct {
 	// National Pokedex number.
 	ID   int    `json:"id"`
 	Name string `json:"name"`
-	// The Pokedex entry, from the most recent game that has one. Flattened to a single line; the games
-	// break it for their own text box.
+	// English Pokedex text on a single line. The importer prefers newer games.
 	Description string `json:"description"`
 	// The one-line label the games give it, e.g. "Seed Pokemon".
 	Genus string `json:"genus"`
-	// Where it is found, e.g. "grassland". Empty for species the games never placed.
+	// Habitat, such as "grassland". The server omits this field if the data lacks a habitat.
 	Habitat OptString `json:"habitat"`
 	// One or two types, e.g. ["grass", "poison"].
 	Types []string `json:"types"`
-	// Decimetres, as the upstream Pokedex reports it.
+	// Height in decimetres.
 	Height int `json:"height"`
-	// Hectograms, as the upstream Pokedex reports it.
+	// Weight in hectograms.
 	Weight int `json:"weight"`
 	// Absolute URL to the front-facing sprite.
 	Sprite string `json:"sprite"`
-	// Absolute URL to the official artwork, which is several hundred pixels where sprite is 96.
+	// Absolute URL to the larger official artwork, when available.
 	Artwork OptString `json:"artwork"`
-	// Name of the Pokemon this evolves from; empty if it is a base form.
+	// Previous evolution. The server omits this field for base forms.
 	EvolvesFrom OptString `json:"evolvesFrom"`
 	// True for legendary and mythical Pokemon.
 	Legendary OptBool `json:"legendary"`
-	// The moves this Pokemon brings to a battle. Not everything it could learn - see GET
-	// /pokemon/{name}/moves for that.
+	// Up to six battle moves. GET /pokemon/{name}/moves lists the full learnable set.
 	Moves []Move `json:"moves"`
 }
 
@@ -1119,11 +1109,10 @@ func (*Pokemon) getPokemonRes() {}
 
 // Ref: #/components/schemas/PokemonList
 type PokemonList struct {
-	// How many are in THIS response, not how many match.
+	// Number of Pokemon on this page.
 	Count   int       `json:"count"`
 	Pokemon []Pokemon `json:"pokemon"`
-	// Pass back as `after` for the next page. Absent on the last page. A client that ignores it reads the
-	// first page and stops, which is not an error and shows up nowhere else.
+	// Pass this value as `after` for the next page. The last page omits it.
 	NextCursor OptString `json:"nextCursor"`
 }
 
@@ -1159,7 +1148,7 @@ func (s *PokemonList) SetNextCursor(val OptString) {
 
 // Ref: #/components/schemas/RegisterTrainer
 type RegisterTrainer struct {
-	// Displayed to other trainers in the lobby. Surrounding whitespace is trimmed.
+	// Other trainers see this name in the lobby. The server trims surrounding whitespace.
 	//
 	// minLength: 1, maxLength: 32.
 	Name string `json:"name"`
@@ -1201,8 +1190,7 @@ func (s *Side) SetTeam(val []BattlePokemon) {
 	s.Team = val
 }
 
-// Stat changes accumulated this battle, -6 to +6. Zero everywhere is the normal state, so a client can
-// skip drawing any of it until something moves.
+// Stat changes for this battle range from -6 to +6. The server omits stages when all values are zero.
 // Ref: #/components/schemas/StatStages
 type StatStages struct {
 	Attack   OptInt `json:"attack"`
@@ -1255,7 +1243,7 @@ func (s *StatStages) SetAccuracy(val OptInt) {
 type TakeTurn struct {
 	// Index into your own team, 0-2.
 	Attacker int `json:"attacker"`
-	// Index into that Pokemon's moves.
+	// Zero-based index into the attacker's moves.
 	Move int `json:"move"`
 	// Index into the opponent's team, 0-2.
 	Target int `json:"target"`
@@ -1306,7 +1294,7 @@ func (*TakeTurnUnauthorized) takeTurnRes() {}
 // Ref: #/components/schemas/Trainer
 type Trainer struct {
 	Name string `json:"name"`
-	// Send as X-Trainer-Token. Returned once, at registration.
+	// Save this token at registration and send it in X-Trainer-Token.
 	Token string `json:"token"`
 }
 
@@ -1351,9 +1339,8 @@ func (s *TypeList) SetTypes(val []TypeSummary) {
 type TypeSummary struct {
 	Name  string `json:"name"`
 	Count int    `json:"count"`
-	// Types this one deals double damage to. Served here so the clients do not each carry a copy of the
-	// chart the server computes damage from - three copies is three chances to disagree with the server,
-	// and the server is what decides.
+	// Defending types that take double damage from this type. The battle engine uses the same matchup
+	// chart.
 	StrongAgainst []string `json:"strongAgainst"`
 	// Types this one deals half damage to.
 	WeakAgainst []string `json:"weakAgainst"`
@@ -1415,7 +1402,7 @@ func (s *TypeSummary) SetNoEffectAgainst(val []string) {
 type WaitingBattle struct {
 	BattleId string `json:"battleId"`
 	Trainer  string `json:"trainer"`
-	// Who they are bringing, so you can pick a counter.
+	// Names of the Pokemon on the inviting trainer's team.
 	Team      []string  `json:"team"`
 	CreatedAt time.Time `json:"createdAt"`
 }

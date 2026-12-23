@@ -9,10 +9,8 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/battleclient"
 )
 
-// A name that is all whitespace passes the spec's minLength but is
-// blank once trimmed. That is a bad request: the spec's 409 means the
-// name is taken, which would send a client off to pick another name
-// when the problem is that it sent none.
+// Whitespace passes minLength. A name that trims to an empty string
+// should return 400. A taken name returns 409.
 func TestABlankTrainerNameIsABadRequest(t *testing.T) {
 	h := newHandler(t)
 	for _, tc := range []struct{ desc, name string }{
@@ -53,13 +51,10 @@ func TestATakenTrainerNameIsStillAConflict(t *testing.T) {
 	}
 }
 
-// The blank-name 400 comes back through the spec's default response,
-// which the generated Go client returns as an error rather than a typed
-// response. battleclient.Register is what the CLI shows a player, so it
-// must hand back the server's own message, not ogen's wrapping of it.
+// The generated client delivers the blank-name 400 as a default error.
+// Register should return the server's message to the player unchanged.
 func TestABlankNameReachesAGoClientAsTheServersMessage(t *testing.T) {
-	// Register saves an identity on success. This test expects none, but
-	// a regression must not overwrite the developer's real trainer.json.
+	// Protect the user's trainer.json if registration succeeds by mistake.
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", home)

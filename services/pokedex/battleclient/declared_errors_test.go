@@ -17,10 +17,9 @@ import (
 	"github.com/ogen-go/ogen"
 )
 
-// declaredResponses maps every operationId in openapi.yml to the
-// response keys it declares, parsed by ogen as the generator parses it.
-// `default` is left out: the generated client returns it as an error, so
-// it never reaches a type switch here.
+// declaredResponses lists the response keys for each OpenAPI operation.
+// It skips default because ogen returns that response as an error before
+// the client reaches the type switch.
 func declaredResponses(t *testing.T) map[string][]string {
 	t.Helper()
 	b, err := os.ReadFile("../openapi.yml")
@@ -57,16 +56,12 @@ func declaredResponses(t *testing.T) map[string][]string {
 	return byOp
 }
 
-// The statuses come from the spec rather than a list in this file, so a
-// status openapi.yml gains for an operation in calls fails here until
-// battleclient maps it, and a 401 must also wrap ErrStaleIdentity. Only
-// operations in calls are checked: a method that wraps a new operation
-// needs its own entry. A type switch has no exhaustiveness check; an
-// unmapped response otherwise reaches the player as "unexpected
-// response <type>".
+// For each operation in calls, exercise the error statuses declared in
+// openapi.yml. A new status needs a case in the client's type switch.
+// Otherwise players see "unexpected response <type>". A 401 must also
+// wrap ErrStaleIdentity. Add an entry to calls for each new operation.
 func TestEveryErrorTheSpecDeclaresCarriesTheServersMessage(t *testing.T) {
-	// Register saves an identity on success. No response served here is
-	// a success, but a mistake must not overwrite the real trainer.json.
+	// Protect the user's trainer.json if registration succeeds by mistake.
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", home)
@@ -122,9 +117,8 @@ func TestEveryErrorTheSpecDeclaresCarriesTheServersMessage(t *testing.T) {
 			for _, key := range keys {
 				code, err := strconv.Atoi(key)
 				if err != nil {
-					// ogen generates a typed response for a range such as
-					// 4XX too, so skipping one would let it reach the
-					// switch's default branch unchecked.
+					// Ranges such as 4XX also produce typed responses in
+					// ogen. Fail until the test can serve them.
 					t.Errorf("openapi.yml declares response %q, which this test cannot serve; teach it to", key)
 					continue
 				}
@@ -136,8 +130,7 @@ func TestEveryErrorTheSpecDeclaresCarriesTheServersMessage(t *testing.T) {
 					srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 						w.Header().Set("Content-Type", "application/json")
 						w.WriteHeader(code)
-						// A failed write leaves the client nothing to decode,
-						// so the test fails anyway.
+						// An incomplete response fails the client assertion.
 						_ = json.NewEncoder(w).Encode(&api.Error{Message: msg})
 					}))
 					defer srv.Close()

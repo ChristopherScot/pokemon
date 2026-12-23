@@ -1,21 +1,11 @@
--- A partial index for the lobby.
+-- The lobby reads waiting battles in descending creation order.
+-- With 4,000 waiting out of 200,000 battles, the old index covered
+-- the whole table and took several MB. A bitmap heap scan followed
+-- by a sort took 17 ms in total. The 104 kB partial index
+-- returns rows in order. With LIMIT 100 the query took 0.1 ms.
 --
--- battles_waiting_idx was (status, created_at DESC), which indexes
--- every battle including the finished ones the lobby never reads.
--- Measured at 200k rows with 4k waiting: the planner chose a bitmap
--- heap scan and then an explicit sort - 17ms - and the index was
--- megabytes.
---
--- WHERE status = 'waiting' indexes only the rows the query wants, so
--- the scan is a plain index scan in index order with no sort, and the
--- index is 104 kB. With the LIMIT added to ListWaitingBattles the
--- same query measures 0.1ms.
---
--- Not CONCURRENTLY: the migration runner puts each file in a
--- transaction, and CREATE INDEX CONCURRENTLY cannot run in one. At
--- this table's size the brief lock is not worth the machinery; if
--- that changes, the runner needs to learn about non-transactional
--- migrations first.
+-- The runner wraps each migration in a transaction. Using CREATE INDEX
+-- CONCURRENTLY would require running this statement outside it.
 CREATE INDEX IF NOT EXISTS battles_waiting_partial_idx
     ON battles (created_at DESC)
     WHERE status = 'waiting';

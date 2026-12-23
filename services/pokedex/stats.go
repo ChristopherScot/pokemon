@@ -5,7 +5,7 @@ import (
 	"math"
 )
 
-// Stat stages are clamped to [-6, +6] in every generation.
+// Stat changes stop at these limits.
 const (
 	minStage = -6
 	maxStage = 6
@@ -18,8 +18,8 @@ type stages struct {
 	accuracy int
 }
 
-// Explicit JSON shape: unexported fields would round-trip as {} and
-// silently forget every buff and debuff.
+// encoding/json skips the unexported fields of stages. Store these
+// exported fields so stat changes survive a database round trip.
 type stagesJSON struct {
 	Attack   int `json:"attack"`
 	Defense  int `json:"defense"`
@@ -80,7 +80,7 @@ func (s *stages) add(stat string, delta int) (applied int) {
 }
 
 type effect struct {
-	// stat and delta describe a stat change; self decides whose.
+	// With self set, apply delta to the attacker. Otherwise use the target.
 	stat  string
 	delta int
 	self  bool

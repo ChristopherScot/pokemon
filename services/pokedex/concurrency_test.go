@@ -1,8 +1,7 @@
 package main
 
-// Concurrency tests run against Postgres so they exercise the
-// SERIALIZABLE transaction, isolation level and retry loop
-// production depends on; memStore's mutex would not catch those.
+// Postgres exercises serialization failures and retries. The in-memory
+// store serializes access with a mutex.
 
 import (
 	"context"
@@ -18,9 +17,8 @@ var n atomic.Int64
 
 func name() string { return fmt.Sprintf("t%d", n.Add(1)) }
 
-// The property the SERIALIZABLE-plus-retry design exists for: two
-// interleaved attacks would either lose a turn or take two from the
-// same trainer.
+// After one turn commits, competing attempts from the same trainer
+// must see that the opponent now has the turn.
 func TestOnlyOneSimultaneousTurnIsAccepted(t *testing.T) {
 	_, store, dex := freshPG(t)
 	s := service{dex: dex, battles: store, rng: rngFor(1)}
@@ -61,8 +59,7 @@ func TestOnlyOneSimultaneousTurnIsAccepted(t *testing.T) {
 	}
 }
 
-// A serialization failure the retry loop gives up on is a silently
-// lost turn.
+// Concurrent log entries should survive retries without lost writes.
 func TestNoWriteIsLostUnderContention(t *testing.T) {
 	_, store, dex := freshPG(t)
 	s := service{dex: dex, battles: store, rng: rngFor(1)}
@@ -144,7 +141,7 @@ func TestReadsSeeWholeTurnsOnly(t *testing.T) {
 			if i%2 == 1 {
 				tok = tokB
 			}
-			// Conflicts are expected and fine; a hard error is not.
+			// A typed conflict is valid here. A handler error fails the test.
 			if _, err := s.TakeTurn(context.Background(), &api.TakeTurn{},
 				api.TakeTurnParams{ID: b.ID, XTrainerToken: tok}); err != nil {
 				t.Errorf("turn failed: %v", err)

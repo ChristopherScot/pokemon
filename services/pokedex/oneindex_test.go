@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// The embedded and DB loaders share buildPokedex; this pins that.
+// Compare indexes built from embedded entries and simulated database rows.
 func TestBothSourcesBuildTheSameIndex(t *testing.T) {
 	var doc dataset
 	mustUnmarshalEmbedded(t, &doc)
@@ -16,8 +16,8 @@ func TestBothSourcesBuildTheSameIndex(t *testing.T) {
 		t.Fatalf("building from embedded rows: %v", err)
 	}
 
-	// Same data reshaped as the DB path delivers it (int32, pointer
-	// accuracy, moves via a join table).
+	// Copy the entries through the same integer conversions and nullable
+	// accuracy representation used by the database loader.
 	mons := make([]entry, 0, len(doc.Pokemon))
 	for _, e := range doc.Pokemon {
 		mons = append(mons, entry{

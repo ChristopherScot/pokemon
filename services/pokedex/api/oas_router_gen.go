@@ -761,7 +761,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 					switch method {
 					case "GET":
 						r.name = GetHealthzOperation
-						r.summary = "Liveness and readiness probe."
+						r.summary = "Liveness probe. Responds without querying the database."
 						r.operationID = "getHealthz"
 						r.operationGroup = ""
 						r.pathPattern = "/healthz"
@@ -932,7 +932,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 					switch method {
 					case "GET":
 						r.name = GetReadyzOperation
-						r.summary = "Readiness probe. Checks the database."
+						r.summary = "Readiness probe. Pings Postgres when configured."
 						r.operationID = "getReadyz"
 						r.operationGroup = ""
 						r.pathPattern = "/readyz"

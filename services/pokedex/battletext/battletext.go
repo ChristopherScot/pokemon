@@ -1,6 +1,5 @@
-// Package battletext is the wording every Go client narrates a battle with.
-// Classifying an event lives here; rendering it (glyph, drawable, CSS class)
-// lives in the client. EventKind is the seam.
+// Package battletext formats battle conditions and classifies events for
+// Go clients. Clients choose how to display each EventKind.
 package battletext
 
 import (
@@ -43,7 +42,7 @@ func Conditions(p api.BattlePokemon) []string {
 	return out
 }
 
-// EventKind is what happened, without saying how to show it.
+// EventKind identifies the event category returned by Classify.
 type EventKind int
 
 const (
@@ -79,8 +78,8 @@ func Classify(ev api.BattleEvent) EventKind {
 	return EventPlain
 }
 
-// EventIcon is the terminal rendering; non-terminal clients call Classify
-// and map the kind themselves.
+// EventIcon returns a terminal icon or an empty string for a plain event.
+// Other clients can map Classify's result to their own icons.
 func EventIcon(ev api.BattleEvent) string {
 	switch Classify(ev) {
 	case EventFainted:

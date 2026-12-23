@@ -7,13 +7,9 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// A dex built here rather than from pokedex.json: the embedded file
-// holds exactly 100, which is also the spec's maximum, so a test that
-// used it would walk one page and prove nothing about the second. It
-// would also change meaning the day someone edits that file.
-//
-// Every third one is water, so the type filter crosses page boundaries
-// too rather than landing on one.
+// dexOf builds a catalogue of a chosen size with water types at every
+// third ID. The tests can position page boundaries without depending on
+// the contents of pokedex.json.
 func dexOf(t *testing.T, n int) *pokedex {
 	t.Helper()
 	mons := make([]entry, 0, n)
@@ -35,8 +31,7 @@ func dexOf(t *testing.T, n int) *pokedex {
 	return p
 }
 
-// walk pages to exhaustion the way a client is meant to, and report
-// what it saw plus how many requests it took.
+// walk follows cursors until the last page and counts the pages read.
 func walk(t *testing.T, p *pokedex, typ string, limit int) (names []string, pages int) {
 	t.Helper()
 	after := ""
@@ -59,8 +54,8 @@ func walk(t *testing.T, p *pokedex, typ string, limit int) (names []string, page
 	}
 }
 
-// The bug this endpoint had: 101 pokemon behind a limit of 100 returned
-// 100 and said nothing about the hundred-and-first.
+// A missing cursor once hid the 101st entry. Exercise list directly
+// with the old limit of 100. The HTTP API now caps pages at 50.
 func TestAFullPageSaysThereIsMore(t *testing.T) {
 	p := dexOf(t, 101)
 
@@ -77,7 +72,7 @@ func TestAFullPageSaysThereIsMore(t *testing.T) {
 func TestTheLastPageSaysSo(t *testing.T) {
 	p := dexOf(t, 101)
 
-	// 101 in pages of 100: the second page holds the one left over.
+	// The second page holds the last entry.
 	_, next := p.list("", "", 100)
 	page, next := p.list("", next, 100)
 
@@ -89,10 +84,8 @@ func TestTheLastPageSaysSo(t *testing.T) {
 	}
 }
 
-// A page that is full AND final: the count divides exactly, so the last
-// page looks like every other one from the inside. Without a look ahead
-// the server hands back a cursor for a page that turns out to be empty,
-// and the client spends a round trip learning it was already finished.
+// Both pages are full. Returning a cursor on the second one would send
+// the client to an empty third page.
 func TestAFullFinalPageSaysNothingFollows(t *testing.T) {
 	p := dexOf(t, 20)
 
@@ -140,11 +133,8 @@ func TestWalkingReachesEveryoneOnce(t *testing.T) {
 	}
 }
 
-// The look ahead has to apply the filter too. 33 water in pages of 11
-// makes the third page full and final, with two normals trailing the
-// last water one - so a look ahead asking "is there anything after
-// this" rather than "anything MATCHING after this" hands back a cursor
-// for a page that comes back empty.
+// The 33 water types fill three pages. IDs 100 and 101 follow the last
+// match but fail the filter, so the third page needs no cursor.
 func TestAFullFinalFilteredPageSaysNothingFollows(t *testing.T) {
 	p := dexOf(t, 101)
 
@@ -160,8 +150,7 @@ func TestAFullFinalFilteredPageSaysNothingFollows(t *testing.T) {
 	}
 }
 
-// A cursor is a position in the filtered sequence, so the filter has to
-// still apply on the other side of it.
+// Each cursor advances by ID. Apply the filter again on the next page.
 func TestAFilteredWalkStaysFiltered(t *testing.T) {
 	p := dexOf(t, 101)
 
@@ -179,13 +168,12 @@ func TestAFilteredWalkStaysFiltered(t *testing.T) {
 			t.Errorf("%s is not water, so the filter was dropped after the first page", name)
 		}
 	}
-	if len(names) != 33 { // 3,6..99
+	if len(names) != 33 { // IDs 3, 6, ..., 99
 		t.Errorf("walked %d water pokemon, want 33", len(names))
 	}
 }
 
-// One at a time is a legal page size, and the narrowest: every page is
-// full, so the look ahead runs on every one of them.
+// A limit of one forces a lookahead on every page.
 func TestOneAtATime(t *testing.T) {
 	p := dexOf(t, 4)
 
@@ -199,8 +187,7 @@ func TestOneAtATime(t *testing.T) {
 	}
 }
 
-// type comes from a query string, where a human can put a space in it.
-// hasType compares with EqualFold, which does not ignore one.
+// Trim query values before comparing them with EqualFold.
 func TestAPaddedTypeStillFilters(t *testing.T) {
 	p := dexOf(t, 101)
 
@@ -214,8 +201,8 @@ func TestAPaddedTypeStillFilters(t *testing.T) {
 	}
 }
 
-// Nothing to validate: a cursor the dex has never issued selects the
-// overlap rather than failing.
+// A cursor past the end yields an empty page. An unreadable cursor
+// starts at the beginning.
 func TestAnUnknownCursorIsNotAnError(t *testing.T) {
 	p := dexOf(t, 101)
 
@@ -230,8 +217,7 @@ func TestAnUnknownCursorIsNotAnError(t *testing.T) {
 	}
 }
 
-// mustListAll is the whole dex, for tests that are about something
-// else. Limit 0 means no limit, so the cursor is always empty here.
+// mustListAll bypasses pagination by passing zero to list.
 func mustListAll(p *pokedex) []api.Pokemon {
 	all, _ := p.list("", "", 0)
 	return all

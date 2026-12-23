@@ -10,11 +10,9 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// newHandler builds the server on its in-memory store, whatever the
-// caller's environment says. handler() reads DATABASE_URL, so without
-// this a variable left in the shell would point these tests at that
-// database, migrate it outside the per-run test schema, and make them
-// pass or fail on whether it happens to be seeded.
+// newHandler clears DATABASE_URL to use the in-memory store. Otherwise
+// handler could migrate a developer's database outside the test schema
+// and depend on its seed data.
 func newHandler(t *testing.T) http.Handler {
 	t.Helper()
 	t.Setenv("DATABASE_URL", "")
@@ -32,9 +30,8 @@ func get(t *testing.T, h http.Handler, path string) *httptest.ResponseRecorder {
 	return w
 }
 
-// post sends a JSON body with exactly the headers given, so a test can
-// leave a header out entirely - which is not the same as sending it
-// empty.
+// post sets the JSON content type and adds the supplied headers. Tests
+// can distinguish an absent header from an empty one.
 func post(t *testing.T, h http.Handler, path, body string, header http.Header) *httptest.ResponseRecorder {
 	t.Helper()
 	r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
@@ -49,9 +46,7 @@ func post(t *testing.T, h http.Handler, path, body string, header http.Header) *
 	return w
 }
 
-// errorMessage decodes a response body as the spec's Error schema. A
-// body of any other shape is an error, for the test to report with
-// the request that produced it.
+// errorMessage decodes the API error and includes the body on failure.
 func errorMessage(body []byte) (string, error) {
 	var e api.Error
 	if err := e.UnmarshalJSON(body); err != nil {

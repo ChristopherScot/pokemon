@@ -7,8 +7,8 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/battleclient"
 )
 
-// Clients must obey CanAct/UsableMoves, even when fainted and
-// DisabledMove alone would say otherwise.
+// CanAct and UsableMoves take precedence over the client's fallback
+// checks for Fainted and DisabledMove.
 func TestClientObeysTheServerNotItsOwnRules(t *testing.T) {
 	mon := api.BattlePokemon{
 		Name: "pikachu", Hp: 20, MaxHp: 20, Fainted: false,

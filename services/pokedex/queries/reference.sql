@@ -1,10 +1,5 @@
--- Reference data: the Pokedex itself.
---
--- Read at startup and held in memory. It is 100 Pokemon and 562 moves
--- that never change between deploys, so querying per request would buy
--- nothing and put the database on the path of every /pokemon call.
--- The database is the source of truth; this is a cache of it that
--- lives as long as the process.
+-- With DATABASE_URL set, the service loads the catalogue at startup.
+-- It serves requests from the in-memory index until the next restart.
 
 -- name: ListPokemon :many
 SELECT * FROM pokemon ORDER BY id;
@@ -13,9 +8,8 @@ SELECT * FROM pokemon ORDER BY id;
 SELECT * FROM moves ORDER BY name;
 
 -- name: ListPokemonMoves :many
--- Every Pokemon-to-move link, both kinds, in the order the upstream
--- Pokedex gave them. Loaded whole and grouped in Go rather than joined
--- per Pokemon: it is one query instead of a hundred.
+-- Read both sets of moves in one query. Group by Pokemon and kind in Go,
+-- keeping each set in PokeAPI's slot order.
 SELECT pokemon_id, move_name, kind, slot
 FROM pokemon_moves
 ORDER BY pokemon_id, kind, slot;
@@ -23,12 +17,8 @@ ORDER BY pokemon_id, kind, slot;
 -- name: CountPokemon :one
 SELECT count(*) FROM pokemon;
 
--- Seeding. Run once from pokedex.json when the tables are empty.
---
--- ON CONFLICT DO UPDATE rather than DO NOTHING: re-seeding after the
--- data file changes should update what is there, and a seed that
--- silently skips existing rows would leave the database on an old
--- version of the Pokedex with no sign of it.
+-- The seed command upserts rows from pokedex.json. Rerun it to refresh
+-- existing entries after a data change.
 
 -- name: UpsertPokemon :exec
 INSERT INTO pokemon (
@@ -73,8 +63,7 @@ ON CONFLICT (name) DO UPDATE SET
     damage_class = EXCLUDED.damage_class;
 
 -- name: UpsertPokemonMoves :exec
--- Every link in one statement. unnest turns four parallel arrays into
--- rows, so seeding is one round trip instead of ~9,000.
+-- Unnest parallel arrays to insert all the move links in one round trip.
 INSERT INTO pokemon_moves (pokemon_id, move_name, kind, slot)
 SELECT
     unnest(@pokemon_ids::int[]),
@@ -85,8 +74,5 @@ ON CONFLICT (pokemon_id, move_name, kind) DO UPDATE SET
     slot = EXCLUDED.slot;
 
 -- name: DeletePokemonMovesFor :exec
--- Clears a Pokemon's links before re-seeding them, so a move dropped
--- upstream does not linger. Scoped to one Pokemon rather than
--- truncating the table, which would break the foreign key for every
--- other row mid-seed.
+-- Clear this Pokemon's links before seeding so removed moves disappear.
 DELETE FROM pokemon_moves WHERE pokemon_id = $1;

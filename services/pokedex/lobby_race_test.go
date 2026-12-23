@@ -9,8 +9,8 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// Sequential cap tests never overlap the count-then-insert window
-// that races can drive through; this one does.
+// Start all requests together so multiple creates can reach the count
+// check before the first insert commits.
 func TestTheLobbyCapHoldsUnderConcurrentCreates(t *testing.T) {
 	_, store, dex := freshPG(t)
 	s := service{dex: dex, battles: store, rng: rngFor(1)}

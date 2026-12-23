@@ -13,8 +13,7 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// The header is whatever the caller chose to send, so these are the
-// shapes a caller can put in this service's logs.
+// Callers control the headers that supply these log fields.
 func TestCallerField(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -24,20 +23,17 @@ func TestCallerField(t *testing.T) {
 	}{
 		{name: "a named caller", set: true, sent: "pokedex-web", want: "pokedex-web"},
 		{name: "no header at all", want: "unknown"},
-		// A hand-rolled caller can send the header empty; the generated
-		// client omits it. Both mean the same thing here.
+		// Empty and missing headers should both log as "unknown".
 		{name: "the header sent empty", set: true, want: "unknown"},
 		{name: "a newline would split the line in a log reader", set: true,
 			sent: "web\nlevel=ERROR", want: "weblevel=ERROR"},
 		{name: "a carriage return does the same", set: true, sent: "web\r\nx", want: "webx"},
 		{name: "control characters go", set: true, sent: "web\x00\x1b[31m", want: "web[31m"},
-		// U+009B is the escape-sequence introducer, invisible and not
-		// below U+0020.
+		// A filter limited to characters below U+0020 would miss U+009B.
 		{name: "and so do the C1 controls", set: true, sent: "web\u0085\u009bX", want: "webX"},
 		{name: "a value of only control characters names nobody", set: true,
 			sent: "\n\r\x00", want: "unknown"},
-		// strings.Map gives U+FFFD for free; pinned so a byte-wise
-		// filter cannot quietly pass invalid UTF-8 to the encoder.
+		// strings.Map replaces invalid UTF-8 with U+FFFD.
 		{name: "invalid utf-8 is replaced, not passed through", set: true,
 			sent: "web\xff\xfebad", want: "web\ufffd\ufffdbad"},
 		{name: "an overlong value is cut", set: true,
@@ -60,13 +56,9 @@ func TestCallerField(t *testing.T) {
 	}
 }
 
-// The sanitiser being right is not the feature: the feature is that a
-// name a caller sent reaches the log. Deleting the two fields from
-// observe leaves every case above passing, so this drives the
-// middleware and reads what came out.
-//
-// Asserts the VALUE, not the key. What the field is called is for
-// whoever greps it, and renaming it should not fail a test.
+// Check the middleware's output as well as callerField. Look for the
+// name and version values so a field rename can pass, but a missing
+// value fails the test.
 func TestTheCallersNameReachesTheLog(t *testing.T) {
 	var out bytes.Buffer
 	prev := slog.Default()

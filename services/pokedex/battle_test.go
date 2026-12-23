@@ -66,7 +66,7 @@ func TestTypeMultipliers(t *testing.T) {
 		{"electric", []string{"water", "flying"}, 4},
 		{"grass", []string{"fire", "flying"}, 0.25},
 		{"fire", []string{"normal"}, 1},
-		// Unknown type defaults to 1x, must not panic.
+		// An unknown type has a neutral multiplier.
 		{"mystery", []string{"fire"}, 1},
 	} {
 		if got := multiplier(tc.move, tc.types); got != tc.want {
@@ -386,9 +386,8 @@ func TestCreateWithNoTeamPicksOne(t *testing.T) {
 	}
 }
 
-// Tokens come from crypto/rand: two stores must mint different
-// tokens even if built the same way, or trainer identity is
-// guessable.
+// Check that independent stores and repeated registrations in one
+// store receive distinct tokens.
 func TestTokensAreUnpredictableAndUnique(t *testing.T) {
 	a := newMemStore()
 	b := newMemStore()

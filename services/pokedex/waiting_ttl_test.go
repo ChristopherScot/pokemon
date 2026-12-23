@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// A waiting battle's touched_at never advances (a join is its first
-// update), so it must use waitingBattleTTL, not battleTTL.
+// The first update to a waiting battle is a join. Lobby polling leaves
+// touched_at unchanged, so the sweep must use waitingBattleTTL.
 func TestAWaitingBattleOutlivesTheActiveTTL(t *testing.T) {
 	pool, store, dex := freshPG(t)
 	s := service{dex: dex, battles: store, rng: rngFor(1)}

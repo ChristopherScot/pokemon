@@ -10,9 +10,8 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// Kubelet only fails a readiness probe on a non-2xx, so this asserts
-// the status code, not the body: how api.Error renders is a property
-// of the generated server.
+// The readiness probe checks the HTTP status. Exercise the generated
+// server to verify that a failed ping reaches the probe as 503.
 func TestReadyzReturns503WhenTheDatabaseIsUnreachable(t *testing.T) {
 	s := service{
 		dex:     &pokedex{},

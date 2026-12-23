@@ -42,7 +42,7 @@ func TestPGRegisterTrainer(t *testing.T) {
 		t.Fatalf("trainerByToken = %q, %v; want Ash, nil", name, lookupErr)
 	}
 
-	// Case-insensitive, matching memStore.
+	// Name claims ignore case in both stores.
 	if _, err := store.registerTrainer(context.Background(), "ash"); !errors.Is(err, errNameTaken) {
 		t.Errorf("registering ash after Ash = %v, want errNameTaken", err)
 	}
@@ -226,7 +226,7 @@ func TestPGWaitingLists(t *testing.T) {
 	}
 }
 
-// newTestBattle builds a one-sided battle, the shape create() takes.
+// newTestBattle builds the one-sided battle that create expects.
 func newTestBattle(t *testing.T, dex *pokedex, trainer, token string) *battle {
 	t.Helper()
 	rng := rand.New(rand.NewSource(1))

@@ -1,33 +1,15 @@
--- One waiting battle per trainer, enforced where the concurrency is.
+-- A trainer can have one open invitation. In a production test, eight
+-- of twelve concurrent requests with the same token passed the old
+-- count-then-insert check and created battles.
 --
--- The cap was a Go check: count the trainer's open battles, then
--- insert. Two round-trips with nothing held between them, so
--- concurrent requests all read the same count and all proceed.
--- Reproduced against production: 12 parallel creates from one token
--- against a cap of 1 gave 8 successes, and that trainer then held the
--- entire lobby - exactly the abuse the cap was added to stop, just
--- committed in parallel rather than in sequence. The sequential test
--- passed throughout, because it never overlapped the window.
---
--- This is the same move RegisterTrainer already uses for names: make
--- the database refuse it, and map the violation to the 409 the
--- handler already returns. A read-then-write check lets both through;
--- a unique index lets exactly one.
---
--- Partial, on side 0 only: side 0 is the trainer who OPENED the
--- battle, and a joiner is side 1 by which point the battle is no
--- longer waiting. Keyed on the token rather than the name so a
--- reclaimed name cannot inherit the old holder's slot.
---
--- Postgres cannot put a unique index across two tables, so the
--- trainer's token is denormalised onto battles for the waiting rows
--- that need it. NULL everywhere else, and a unique index ignores
--- NULLs, so only waiting battles are constrained.
+-- Postgres needs the opener's token on the battles row to enforce
+-- uniqueness across invitations. Copy it from side 0 while waiting.
+-- A join clears the token, freeing the trainer to open another battle.
+-- A new trainer who reclaims the name gets a different token.
 ALTER TABLE battles ADD COLUMN IF NOT EXISTS waiting_for_token text;
 
--- Backfill: existing waiting battles get their opener's token. If two
--- already share one - which the race allowed - only the oldest keeps
--- it, because the index below would reject the rest.
+-- Backfill the oldest waiting battle for each opener. The unique
+-- index would reject a second row with the same token.
 UPDATE battles b
 SET waiting_for_token = s.trainer_token
 FROM battle_sides s
@@ -43,9 +25,9 @@ WHERE s.battle_id = b.id
       LIMIT 1
   );
 
--- Anything left over is a duplicate the old race let through; it has
--- no token set, so it is unconstrained rather than deleted. Its owner
--- simply cannot open another until it expires.
+-- Leave duplicate invitations in place with NULL tokens. The index skips
+-- them, but CountOpenBattlesFor still counts them until someone joins
+-- or the sweep deletes them.
 CREATE UNIQUE INDEX IF NOT EXISTS battles_one_waiting_per_trainer
     ON battles (waiting_for_token)
     WHERE waiting_for_token IS NOT NULL;

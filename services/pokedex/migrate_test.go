@@ -14,30 +14,21 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// TestMain owns the run's schema: created before any test, dropped
-// after the last one, so a run leaves the database as it found it.
-//
-// Here rather than in testPool because a failure to set up is not a
-// test failure - there is no test to fail yet, and t.Fatalf inside a
-// sync.Once marks it done, so every later test would run against a
-// schema that was never created and report something unrelated.
+// With a test DSN, TestMain creates a schema before the first test
+// and tries to drop it after the last. Calling t.Fatalf during setup
+// inside sync.Once would leave later tests using a missing schema.
 func TestMain(m *testing.M) {
 	dsn := os.Getenv("POKEDEX_TEST_DSN")
 	if dsn == "" {
-		// In CI nobody reads the skips, and without a DSN every
-		// database test - the whole-game one included - skips while
-		// the run still passes. So there, a missing DSN fails the run.
-		// It is checked in the test binary rather than in the workflow
-		// or a Makefile, so a regenerated workflow or a missing
-		// Makefile.local cannot turn it off. It covers this package's
-		// database tests, which all get their pool from testPool below.
+		// Fail here in CI so a change to a workflow or Makefile cannot
+		// turn all database tests into skips.
 		if os.Getenv("CI") != "" {
 			fmt.Fprintln(os.Stderr, "POKEDEX_TEST_DSN is not set: in CI that fails the run, "+
 				"because every database test would skip and a skip reads as a pass. "+
 				"`make test` sets it and starts postgres from compose.yaml.")
 			os.Exit(1)
 		}
-		// No database, so the database tests skip and create nothing.
+		// Outside CI, testPool skips the tests that need Postgres.
 		os.Exit(m.Run())
 	}
 
@@ -58,8 +49,7 @@ func TestMain(m *testing.M) {
 
 	code := m.Run()
 
-	// Best effort: the run's result is what matters, and a schema left
-	// behind is visible and harmless.
+	// Preserve the test result even if cleanup fails.
 	dropCtx, dropCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	_, _ = admin.Exec(dropCtx, "DROP SCHEMA IF EXISTS "+runSchema+" CASCADE")
 	dropCancel()
@@ -67,13 +57,8 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// runSchema is this process's own schema, so a run neither sees nor
-// disturbs anything outside itself. Every database test drops and
-// recreates the tables it needs; against one shared schema, two runs
-// tear down each other's tables halfway through.
-//
-// Named per process and created once: the tests share it within a run,
-// which is what they expect, and nothing else can reach it.
+// Tests share one schema per process. Concurrent runs need separate
+// schemas because each run drops and recreates tables.
 var runSchema = fmt.Sprintf("test_%d_%d", os.Getpid(), time.Now().UnixNano()%1e6)
 
 func testPool(t *testing.T) *pgxpool.Pool {
@@ -89,9 +74,7 @@ func testPool(t *testing.T) *pgxpool.Pool {
 	if err != nil {
 		t.Fatalf("parsing POKEDEX_TEST_DSN: %v", err)
 	}
-	// Nothing in the service qualifies a table name, so pointing the
-	// search_path at our own schema is enough to redirect every query
-	// in it without the tests or the migrations knowing.
+	// Unqualified table names resolve inside the test schema.
 	cfg.ConnConfig.RuntimeParams["search_path"] = runSchema
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
@@ -105,11 +88,8 @@ func testPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// emptyPool hands back a pool against a schema with none of the
-// service's tables in it. Acquiring and emptying are one step because
-// the tests share the run's schema: a test that acquired without
-// emptying would read whatever the previous one left, which is a
-// quiet wrong answer rather than a failure.
+// emptyPool drops the service tables so the next test cannot pick up
+// data left by an earlier test in this run.
 func emptyPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := testPool(t)
@@ -134,10 +114,8 @@ func TestMigrateCreatesSchema(t *testing.T) {
 		"pokemon", "moves", "pokemon_moves", "trainers", "battles", "battle_sides",
 	} {
 		var exists bool
-		// to_regclass, not information_schema: that catalog spans every
-		// schema the connection can see, so it answers yes for a table
-		// in someone else's. This resolves through search_path, which
-		// is what points at the run's own schema.
+		// to_regclass follows search_path. An unfiltered catalog query
+		// could find a matching table in another schema.
 		err := pool.QueryRow(ctx,
 			`SELECT to_regclass($1) IS NOT NULL`, table).Scan(&exists)
 		if err != nil {
@@ -160,8 +138,7 @@ func TestMigrateIsIdempotent(t *testing.T) {
 		t.Fatalf("second migrate: %v", err)
 	}
 
-	// Derived from disk, not a hardcoded number: new migrations must
-	// not break this test.
+	// Count the embedded files so new migrations join this check.
 	files, err := migrationFS.ReadDir("migrations")
 	if err != nil {
 		t.Fatalf("listing migrations: %v", err)
@@ -214,11 +191,8 @@ func TestMigrateConcurrentReplicas(t *testing.T) {
 	}
 }
 
-// Per-run isolation works by pointing search_path at the run's own
-// schema, which only redirects a query that names no schema itself. A
-// migration saying "public.battles" would write to the developer's own
-// data instead, and the suite would go back to destroying it - quietly,
-// because every test would still pass.
+// A qualified table name such as public.battles bypasses search_path
+// and can send a test migration to the developer's own tables.
 func TestMigrationsNameNoSchema(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join("migrations", "*.sql"))
 	if err != nil {
@@ -234,8 +208,7 @@ func TestMigrationsNameNoSchema(t *testing.T) {
 			t.Fatal(err)
 		}
 		for i, line := range strings.Split(string(body), "\n") {
-			// A -- comment can name a schema while talking about one;
-			// only SQL can send a write to it.
+			// Ignore schema names in SQL line comments.
 			if sql, _, _ := strings.Cut(line, "--"); qualified.MatchString(sql) {
 				t.Errorf("%s:%d names a schema, which search_path cannot redirect: %s",
 					f, i+1, strings.TrimSpace(line))

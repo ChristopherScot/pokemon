@@ -1,26 +1,16 @@
--- The pokedex schema, in two halves that behave differently.
+-- Keep table names unqualified. Each test run sets search_path to its
+-- own schema. A name like public.battles bypasses that protection.
 --
--- Never qualify a table name here. The tests give each run its own
--- schema and reach it with search_path, which redirects an unqualified
--- name and cannot redirect "public.battles" - so a qualified name sends
--- the suite back to dropping whatever the DSN points at, usually a
--- developer's own data, with every test still green.
---
--- Reference data (pokemon, moves, pokemon_moves) is read-only at
--- runtime and seeded from pokedex.json. Game state (trainers, battles)
--- is written on every request and is what multiple replicas must agree
--- about.
---
--- Applied by the service at startup, in one transaction, guarded by
--- schema_migrations. Two replicas starting together is the normal case,
--- so this has to be safe to run concurrently - see migrate.go.
+-- The service loads the catalogue at startup and shares battle state
+-- through Postgres. migrate.go applies each file in a transaction and
+-- serializes concurrent startups with an advisory lock.
 
 CREATE TABLE IF NOT EXISTS schema_migrations (
     version    INTEGER PRIMARY KEY,
     applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- ---------------------------------------------------------------- reference
+-- Reference data
 
 CREATE TABLE IF NOT EXISTS pokemon (
     id                   INTEGER PRIMARY KEY,
@@ -28,9 +18,7 @@ CREATE TABLE IF NOT EXISTS pokemon (
     description          TEXT NOT NULL DEFAULT '',
     genus                TEXT NOT NULL DEFAULT '',
     habitat              TEXT NOT NULL DEFAULT '',
-    -- One or two entries. An array rather than a join table: nothing
-    -- joins on type, and the only query is "does this Pokemon have
-    -- type X", which a GIN index answers.
+    -- Each Pokemon has one or two types. The API filters them in memory.
     types                TEXT[] NOT NULL,
     height               INTEGER NOT NULL,
     weight               INTEGER NOT NULL,
@@ -38,9 +26,8 @@ CREATE TABLE IF NOT EXISTS pokemon (
     artwork              TEXT NOT NULL DEFAULT '',
     evolves_from         TEXT NOT NULL DEFAULT '',
     legendary            BOOLEAN NOT NULL DEFAULT false,
-    -- The battle formula's inputs. Checked non-zero because a missing
-    -- base stat gives every Pokemon identical HP, which is invisible
-    -- until someone notices the numbers never differ.
+    -- Reject missing base stats during seeding. The damage formula
+    -- divides by the defender's defense.
     base_hp              INTEGER NOT NULL CHECK (base_hp > 0),
     base_attack          INTEGER NOT NULL CHECK (base_attack > 0),
     base_defense         INTEGER NOT NULL CHECK (base_defense > 0),
@@ -57,21 +44,15 @@ CREATE TABLE IF NOT EXISTS moves (
     power        INTEGER NOT NULL DEFAULT 0,
     description  TEXT NOT NULL DEFAULT '',
     effect       TEXT NOT NULL DEFAULT '',
-    -- NULL means the move cannot miss, which is not the same as 100.
+    -- PokeAPI uses NULL for a move that skips the accuracy check.
     accuracy     INTEGER,
     pp           INTEGER NOT NULL DEFAULT 0,
     damage_class TEXT NOT NULL DEFAULT 'status'
 );
 
--- Which Pokemon knows which move, and in what capacity.
---
--- One table with a `kind` rather than two: the six battle moves are a
--- subset of the learnable set, and splitting them would mean writing
--- the same pair twice.
---
--- `slot` preserves the order the upstream Pokedex returns. That order
--- is not cosmetic - a Pokemon's battle moves are the first six, and
--- sorting them would silently rewrite every moveset.
+-- A move can appear in both the battle and learnable sets. The kind
+-- distinguishes the two rows. Keep PokeAPI's order in slot because
+-- the first six moves, or fewer if necessary, form the battle set.
 CREATE TABLE IF NOT EXISTS pokemon_moves (
     pokemon_id INTEGER NOT NULL REFERENCES pokemon(id) ON DELETE CASCADE,
     move_name  TEXT NOT NULL REFERENCES moves(name) ON DELETE CASCADE,
@@ -83,15 +64,10 @@ CREATE TABLE IF NOT EXISTS pokemon_moves (
 CREATE INDEX IF NOT EXISTS pokemon_moves_lookup_idx
     ON pokemon_moves (pokemon_id, kind, slot);
 
--- ---------------------------------------------------------------- game state
+-- Game state
 
--- A trainer is a name and the token that proves you are them.
---
--- The token is the primary key because every authenticated request
--- arrives holding one and nothing else. name is UNIQUE because
--- registration races: two clients claiming "ash" at once used to be
--- settled by a mutex in one process, and is now settled here, which is
--- the only place that still works with two replicas.
+-- Authenticated requests identify a trainer by token. The name index
+-- below resolves competing registrations across replicas.
 CREATE TABLE IF NOT EXISTS trainers (
     token      TEXT PRIMARY KEY,
     name       TEXT NOT NULL,
@@ -99,21 +75,13 @@ CREATE TABLE IF NOT EXISTS trainers (
     last_seen  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Case-insensitive, matching the in-memory store's strings.ToLower.
--- "Ash" and "ash" are the same claim.
+-- "Ash" and "ash" claim the same name.
 CREATE UNIQUE INDEX IF NOT EXISTS trainers_name_key ON trainers (lower(name));
 
--- A battle: the columns anything queries or orders by, plus the rest as
--- one JSONB document.
---
--- Combatants, stat stages and the event log live in `state` rather than
--- their own tables because nothing reads them piecemeal - a battle is
--- always fetched whole by id, and a turn rewrites most of it. One row
--- UPDATE is also exactly the unit SERIALIZABLE needs to detect two
--- players moving at once.
---
--- What is NOT in the blob: status and touched_at, because the lobby
--- and the sweep query them; version, because it is the conflict check.
+-- Read and write the teams and event log together as JSONB. Keep
+-- status and timestamps in columns for the lobby and expiry queries.
+-- Clients poll the version. SERIALIZABLE transactions detect concurrent
+-- writes to the battle row.
 CREATE TABLE IF NOT EXISTS battles (
     id          TEXT PRIMARY KEY,
     status      TEXT NOT NULL,
@@ -126,18 +94,14 @@ CREATE TABLE IF NOT EXISTS battles (
     state       JSONB NOT NULL
 );
 
--- The lobby lists waiting battles newest first; the sweep deletes by
--- touched_at. Both are covered here.
+-- The lobby orders invitations by creation time. The sweep uses
+-- touched_at to find idle battles.
 CREATE INDEX IF NOT EXISTS battles_waiting_idx
     ON battles (status, created_at DESC);
 CREATE INDEX IF NOT EXISTS battles_touched_idx ON battles (touched_at);
 
--- Who is on which side, as rows rather than inside the blob.
---
--- This is the one part of a battle that is queried across battles:
--- "which battle is this trainer in" is how a reconnecting client finds
--- its game, and a JSONB scan of every row is the wrong way to answer
--- it.
+-- Index trainer membership separately so a token lookup can find
+-- battles without scanning their JSONB state.
 CREATE TABLE IF NOT EXISTS battle_sides (
     battle_id     TEXT NOT NULL REFERENCES battles(id) ON DELETE CASCADE,
     idx           INTEGER NOT NULL,

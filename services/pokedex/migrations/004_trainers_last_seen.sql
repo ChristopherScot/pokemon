@@ -1,10 +1,5 @@
--- SweepTrainers filters on last_seen and there was no index for it, so
--- every lobby load sequentially scanned the whole trainers table - work
--- that grows with the name namespace and is paid by every polling
--- client, forever, whether or not anything is actually sweepable.
---
--- Measured at 200k trainers, steady state with nothing to delete:
--- a sequential scan at 66ms becomes an index scan at 22ms. The win is
--- larger as the table grows, because the scan was the part that scaled
--- and the index lookup is not.
+-- Every lobby read runs SweepTrainers. Index last_seen so Postgres
+-- can find idle trainers without scanning the table. With 200,000
+-- trainers and none due for deletion, the sweep took 22 ms with the
+-- index, down from 66 ms with a sequential scan.
 CREATE INDEX IF NOT EXISTS trainers_last_seen_idx ON trainers (last_seen);

@@ -10,21 +10,20 @@ import (
 type Handler interface {
 	// CreateBattle implements createBattle operation.
 	//
-	// Names three Pokemon. The battle sits in `waiting` until another trainer joins. The trainer who
-	// opened it moves first.
+	// Choose up to three Pokemon. The server fills empty slots at random. The battle stays in `waiting`
+	// until an opponent joins. The trainer who opened it moves first.
 	//
 	// POST /battles
 	CreateBattle(ctx context.Context, req *CreateBattle, params CreateBattleParams) (CreateBattleRes, error)
 	// GetBattle implements getBattle operation.
 	//
-	// Poll this. `version` increases on every change, so a client that has seen a version can skip
-	// re-rendering until it moves.
+	// Poll this endpoint and redraw the battle when `version` increases.
 	//
 	// GET /battles/{id}
 	GetBattle(ctx context.Context, params GetBattleParams) (GetBattleRes, error)
 	// GetHealthz implements getHealthz operation.
 	//
-	// Liveness and readiness probe.
+	// Liveness probe. Responds without querying the database.
 	//
 	// GET /healthz
 	GetHealthz(ctx context.Context) (*Health, error)
@@ -42,7 +41,7 @@ type Handler interface {
 	GetPokemon(ctx context.Context, params GetPokemonParams) (GetPokemonRes, error)
 	// GetReadyz implements getReadyz operation.
 	//
-	// Readiness probe. Checks the database.
+	// Readiness probe. Pings Postgres when configured.
 	//
 	// GET /readyz
 	GetReadyz(ctx context.Context) (GetReadyzRes, error)
@@ -66,16 +65,14 @@ type Handler interface {
 	ListMoves(ctx context.Context) (*MoveList, error)
 	// ListPokemon implements listPokemon operation.
 	//
-	// One page. Check nextCursor to find out whether more follow: a response is not the whole list just
-	// because you did not set a limit.
+	// Read one page at a time. Even with the default limit, check nextCursor for another page.
 	//
 	// GET /pokemon
 	ListPokemon(ctx context.Context, params ListPokemonParams) (*PokemonList, error)
 	// ListPokemonMoves implements listPokemonMoves operation.
 	//
-	// The full learnable set, which runs to 86 moves for Bulbasaur and 167 for Mewtwo. This is why it is
-	// its own endpoint: putting it on the Pokemon object would dominate every list response. The six a
-	// Pokemon brings to a battle are on the Pokemon itself.
+	// Bulbasaur has 86 learnable moves in the catalogue. The Pokemon object lists up to six of them for
+	// battle.
 	//
 	// GET /pokemon/{name}/moves
 	ListPokemonMoves(ctx context.Context, params ListPokemonMovesParams) (ListPokemonMovesRes, error)
@@ -87,24 +84,23 @@ type Handler interface {
 	ListTypes(ctx context.Context) (*TypeList, error)
 	// ListWaitingTrainers implements listWaitingTrainers operation.
 	//
-	// The matchmaking lobby. A trainer appears here after creating a battle and disappears when someone
-	// joins it or it expires.
+	// Creating a battle adds an invitation to the lobby. It leaves when an opponent joins or the server
+	// removes the expired battle. Postgres returns up to 100 invitations.
 	//
 	// GET /trainers/waiting
 	ListWaitingTrainers(ctx context.Context) (*WaitingList, error)
 	// RegisterTrainer implements registerTrainer operation.
 	//
-	// The token authorises this trainer's moves; the name is public. This is not authentication - it stops
-	// one player moving another player's Pokemon, nothing more. Names are first-come, and a name already
-	// in use is a 409. Surrounding whitespace is trimmed, and a name that is blank once trimmed is a 400.
+	// Use the token to play under this public name. Anyone with the token can act as that trainer. The
+	// server trims surrounding whitespace and rejects blank names with 400. A name already in use returns
+	// 409.
 	//
 	// POST /trainers
 	RegisterTrainer(ctx context.Context, req *RegisterTrainer) (RegisterTrainerRes, error)
 	// TakeTurn implements takeTurn operation.
 	//
-	// Names the attacker, the move and the target. The server decides damage and whether the battle is
-	// over. Out-of-turn moves, fainted attackers and illegal targets are 409s rather than silent no-ops,
-	// so a client bug is visible instead of looking like lag.
+	// Send the indices of the attacker, move and target. The server checks the turn, resolves the move and
+	// determines the winner. A fainted attacker or target causes a 409.
 	//
 	// POST /battles/{id}/turn
 	TakeTurn(ctx context.Context, req *TakeTurn, params TakeTurnParams) (TakeTurnRes, error)

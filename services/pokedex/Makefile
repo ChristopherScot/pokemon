@@ -1,6 +1,5 @@
-# pokedex
-#
-# Include Makefile.local for service-specific setup; it survives regenerate.
+# Put service-specific targets in Makefile.local. The include at the end
+# keeps them separate from the homelabctl template.
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -21,13 +20,11 @@ ifneq (,$(wildcard Makefile.local))
 	@$(MAKE) --no-print-directory help-local 2>/dev/null || true
 endif
 
-# `go build ./...` compiles every package and throws the binary away, so
-# -o and the package are load-bearing.
+# Build the command in this directory and keep the binary.
 .PHONY: build
 build:
 	go build -o pokedex .
 
-# -race matches CI.
 .PHONY: test
 test:
 	go vet ./...

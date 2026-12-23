@@ -1,16 +1,6 @@
-# This service's own additions to the generated Makefile, which includes
-# this file last. homelabctl never writes it, so it survives regenerating.
-
-# The database tests need postgres, and without POKEDEX_TEST_DSN they
-# skip - and a skip reads as a pass. So `make test` provides both: it
-# starts compose.yaml's postgres and points the tests at it. CI runs
-# `make test`, so CI and a laptop test against the same container,
-# defined once, in compose.yaml.
-#
-# A DSN that is already set wins, and then nothing is started: whoever
-# set it owns that database.
-
-# compose.yaml's postgres: its port, password and database name.
+# The service Makefile includes these rules last. Local and CI tests
+# use compose.yaml unless the caller supplies POKEDEX_TEST_DSN.
+# Keep COMPOSE_DSN in sync with that file and the root Makefile.
 COMPOSE_DSN := postgres://postgres:test@127.0.0.1:15432/pokedex?sslmode=disable
 
 ifeq ($(POKEDEX_TEST_DSN),)
@@ -18,25 +8,18 @@ test: test-db
 test: export POKEDEX_TEST_DSN := $(COMPOSE_DSN)
 endif
 
-# In CI, never a cached result. Go keys a cached pass on the test binary
-# and the environment it reads, not on the database behind the DSN, and
-# CI restores the Go cache between runs - so a change to compose.yaml
-# alone could come back "ok (cached)" without the tests ever meeting the
-# new database. Locally the cache stays: it is what makes a rerun quick.
+# Rerun the database tests in CI even if Go restores a cached pass.
+# Changing the database behind a DSN can leave the cache key intact.
 ifneq ($(CI),)
 test: export GOFLAGS := $(strip $(GOFLAGS) -count=1)
 endif
 
-# --wait returns once the healthcheck passes, so the first test does not
-# race the database's startup.
+# Wait for Postgres to accept TCP connections before starting the tests.
 #
-# Every checkout on this machine shares the one container: compose names
-# the project after the directory, `pokedex`, and the host port is fixed.
-# An `up` from a checkout whose compose.yaml differs recreates it under
-# any test run in progress, and the root Makefile's `make clean` removes
-# it. A different COMPOSE_PROJECT_NAME alone does not help, because the
-# port is taken; to run tests in parallel, point POKEDEX_TEST_DSN at a
-# postgres of your own.
+# Checkouts named pokedex share a Compose project by default. A change to
+# compose.yaml can recreate the container during another run, and the root
+# `make clean` removes it. A different project name still uses port 15432.
+# For an independent run, point POKEDEX_TEST_DSN at another database.
 .PHONY: test-db
 test-db:
 	@command -v docker >/dev/null || { \

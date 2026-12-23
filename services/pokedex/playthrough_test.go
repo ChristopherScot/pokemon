@@ -8,9 +8,8 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// End-to-end game against Postgres: without it, JSON round-trip bugs
-// (baseStats, stages) never surface because every other battle test
-// keeps combatants in memory.
+// Play through a Postgres-backed battle. Reloading the state each turn
+// can expose JSON errors that leave stats or stages at zero.
 func TestAWholeGameOverPostgres(t *testing.T) {
 	pool := emptyPool(t)
 
@@ -60,8 +59,8 @@ func TestAWholeGameOverPostgres(t *testing.T) {
 
 	tokens := map[string]string{"ash": ash, "misty": misty}
 
-	// A real game takes under twenty turns. Sixty is a broken-battle
-	// signal, not a timeout to nudge.
+	// A missing base stat once reduced damage to one point per hit.
+	// Check the damage calculation if this seeded game reaches the limit.
 	const maxTurns = 60
 	var turns int
 	var winner string
@@ -87,8 +86,8 @@ func TestAWholeGameOverPostgres(t *testing.T) {
 			t.Fatalf("turn %d: nobody's turn (%q)", turns, turn)
 		}
 		me := sideOf(b, turn)
-		// Seeded but varied so the game exercises status moves,
-		// switching and fainted targets - not just attack-with-best.
+		// Seed the choices to vary attackers and moves across turns
+		// while keeping the game reproducible.
 		attacker := chooseStanding(me, pick)
 		target := chooseStanding(other(b, turn), pick)
 		if attacker < 0 || target < 0 {
@@ -146,8 +145,7 @@ func chooseStanding(s api.Side, pick *rand.Rand) int {
 	return up[pick.Intn(len(up))]
 }
 
-// chooseMove picks a legal move so a game plays out rather than the
-// test probing validation.
+// chooseMove skips the disabled move so the turn can proceed.
 func chooseMove(m api.BattlePokemon, pick *rand.Rand) int {
 	disabled, hasDisabled := m.DisabledMove.Get()
 	var usable []int

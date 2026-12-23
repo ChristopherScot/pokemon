@@ -1,14 +1,6 @@
-# What the pokedex API may talk to, and who may talk to it.
-#
-# NetworkPolicy is enforced here - verified by applying a deny-all
-# egress to a scratch namespace and watching curl fail to resolve - so
-# this is real containment rather than decoration.
-#
-# The API is reachable from the internet through pokedex-web once
-# pokemon.chrisscotmartin.com is live. Its blast radius was already
-# small: no secrets mounted, no Kubernetes API permissions, distroless
-# with no shell. This closes the remaining gap, which is a compromised
-# process using the cluster network as a map.
+# This policy selects the API pods. Each ingress rule allows the whole
+# source namespace to reach port 3000, including the metrics endpoint.
+# A deny-all egress test in a scratch namespace blocked DNS here.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -19,15 +11,9 @@ spec:
       app: pokedex
   policyTypes: [Ingress, Egress]
   ingress:
-    # Both ingress controllers, because the API answers on /api of a
-    # host that may be LAN or public, and both front ends, which are its
-    # only in-cluster callers.
-    #
-    # A caller missing from this list does not fail in a way that points
-    # here: it gets ECONNREFUSED from the Service IP, and the front end
-    # reports "pokedex API unavailable", which reads like the API is
-    # down. pokedex-htmx deployed green, healthy and 502ing for exactly
-    # that reason.
+    # Allow both ingress controllers and both front ends. A missing
+    # namespace can leave a healthy front end returning 502 on API calls,
+    # as happened with pokedex-htmx.
     - from:
         - namespaceSelector:
             matchLabels:
@@ -53,9 +39,7 @@ spec:
         - protocol: TCP
           port: 3000
   egress:
-    # DNS, and Postgres. The API used to call nothing at all - state
-    # lived in memory - and this rule said so. State moved to
-    # pokedex-db, so this is that change.
+    # Allow DNS over UDP and TCP.
     - to:
         - namespaceSelector:
             matchLabels:
@@ -65,10 +49,8 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
-    # The CNPG cluster in this namespace. Selected by CNPG's own label
-    # rather than by name: a cluster is several pods - primary, any
-    # replicas, and whichever is promoted on failover - and they all
-    # carry it.
+    # Match the local Postgres cluster by label so replacement pods
+    # retain access from the API.
     - to:
         - podSelector:
             matchLabels:

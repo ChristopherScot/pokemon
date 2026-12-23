@@ -10,7 +10,7 @@ export type ClientOptions = {
 
 export type RegisterTrainer = {
     /**
-     * Displayed to other trainers in the lobby. Surrounding whitespace is trimmed.
+     * Other trainers see this name in the lobby. The server trims surrounding whitespace.
      *
      * minLength: 1, maxLength: 32
      */
@@ -20,7 +20,7 @@ export type RegisterTrainer = {
 export type Trainer = {
     name: string;
     /**
-     * Send as X-Trainer-Token. Returned once, at registration.
+     * Save this token at registration and send it in X-Trainer-Token.
      *
      */
     token: string;
@@ -35,7 +35,7 @@ export type WaitingBattle = {
     battleId: string;
     trainer: string;
     /**
-     * Who they are bringing, so you can pick a counter.
+     * Names of the Pokemon on the inviting trainer's team.
      */
     team: Array<string>;
     createdAt: string;
@@ -43,7 +43,7 @@ export type WaitingBattle = {
 
 export type CreateBattle = {
     /**
-     * Up to three Pokemon names. Anything you leave out is chosen at random, so a client can offer "pick the ones you care about" rather than all-or-nothing - and omitting the field entirely is a full random team, which makes "just start a battle" one click.
+     * Choose up to three Pokemon by name. The server fills empty slots at random. Omit team for a random team of three.
      *
      */
     team?: Array<string>;
@@ -51,7 +51,7 @@ export type CreateBattle = {
 
 export type JoinBattle = {
     /**
-     * Up to three Pokemon names; anything left out is random.
+     * Choose up to three Pokemon by name. The server fills empty slots at random.
      *
      */
     team?: Array<string>;
@@ -63,7 +63,7 @@ export type TakeTurn = {
      */
     attacker: number;
     /**
-     * Index into that Pokemon's moves.
+     * Zero-based index into the attacker's moves.
      */
     move: number;
     /**
@@ -76,7 +76,7 @@ export type Battle = {
     id: string;
     status: 'waiting' | 'active' | 'finished';
     /**
-     * Increases on every change. A client that has rendered version N can skip re-rendering until it sees something higher, which is what makes polling cheap.
+     * Increases when a trainer joins or completes a turn.
      *
      */
     version: number;
@@ -86,16 +86,16 @@ export type Battle = {
      */
     turn?: string;
     /**
-     * Set when status is finished, and always set then: a battle ends only when one team is wiped out, so there are no draws.
+     * Name of the winning trainer. Present once a team has lost all its Pokemon and the battle has finished.
      *
      */
     winner?: string;
     /**
-     * Always two once active; one while waiting.
+     * One side while waiting and two after an opponent joins.
      */
     sides: Array<Side>;
     /**
-     * What happened, oldest first. Clients animate from this rather than recomputing events from state diffs.
+     * Battle events in chronological order. Use new entries to animate the turn.
      *
      */
     log: Array<BattleEvent>;
@@ -107,7 +107,7 @@ export type Side = {
 };
 
 /**
- * Stat changes accumulated this battle, -6 to +6. Zero everywhere is the normal state, so a client can skip drawing any of it until something moves.
+ * Stat changes for this battle range from -6 to +6. The server omits stages when all values are zero.
  *
  */
 export type StatStages = {
@@ -127,27 +127,27 @@ export type BattlePokemon = {
     moves: Array<Move>;
     stages?: StatStages;
     /**
-     * A confused Pokemon can hit itself instead of attacking, so a client should say so before the player commits a turn.
+     * A confused Pokemon can hurt itself in place of its intended attack.
      *
      */
     confused?: boolean;
     /**
-     * Index of a move this Pokemon cannot currently use, or absent. Prefer usableMoves: this is the input the server used, and a client that reads it is re-deriving a conclusion the server has already drawn.
+     * Zero-based index of the disabled move, if any. Use usableMoves to decide which moves to offer.
      *
      */
     disabledMove?: number;
     /**
-     * Whether this Pokemon can be chosen as the attacker right now. The server decides; a client that computes it from fainted, status and whose turn it is has a second copy of the rules that will drift.
+     * True for an unfainted Pokemon on the side whose turn it is.
      *
      */
     canAct?: boolean;
     /**
-     * Whether this Pokemon is a legal target right now.
+     * During an active battle, true for an unfainted Pokemon on the side awaiting its turn.
      *
      */
     canBeTargeted?: boolean;
     /**
-     * One entry per move, in the same order, saying whether it can be selected this turn. Only a move that Disable has switched off is false: battles do not track PP, so every other move can be used as often as you like. A client greys out the false ones and needs no rules of its own to do it.
+     * One flag per move in list order. Disable sets the affected flag to false. Check canAct separately to see whether this Pokemon can attack. Battles do not consume PP.
      *
      */
     usableMoves?: Array<boolean>;
@@ -156,7 +156,7 @@ export type BattlePokemon = {
 export type BattleEvent = {
     turnNumber: number;
     /**
-     * Pre-rendered prose, so three clients narrate a battle identically instead of each inventing wording.
+     * Battle narration for clients to display.
      *
      */
     text: string;
@@ -165,7 +165,7 @@ export type BattleEvent = {
     move?: string;
     damage?: number;
     /**
-     * Type multiplier applied, e.g. 2 for super effective. Clients use it to colour or animate the hit.
+     * Type multiplier for the hit. A value of 2 means double damage.
      *
      */
     effectiveness?: number;
@@ -188,7 +188,7 @@ export type Pokemon = {
     id: number;
     name: string;
     /**
-     * The Pokedex entry, from the most recent game that has one. Flattened to a single line; the games break it for their own text box.
+     * English Pokedex text on a single line. The importer prefers newer games.
      */
     description: string;
     /**
@@ -196,7 +196,7 @@ export type Pokemon = {
      */
     genus: string;
     /**
-     * Where it is found, e.g. "grassland". Empty for species the games never placed.
+     * Habitat, such as "grassland". The server omits this field if the data lacks a habitat.
      */
     habitat?: string;
     /**
@@ -204,11 +204,11 @@ export type Pokemon = {
      */
     types: Array<string>;
     /**
-     * Decimetres, as the upstream Pokedex reports it.
+     * Height in decimetres.
      */
     height: number;
     /**
-     * Hectograms, as the upstream Pokedex reports it.
+     * Weight in hectograms.
      */
     weight: number;
     /**
@@ -216,11 +216,11 @@ export type Pokemon = {
      */
     sprite: string;
     /**
-     * Absolute URL to the official artwork, which is several hundred pixels where sprite is 96.
+     * Absolute URL to the larger official artwork, when available.
      */
     artwork?: string;
     /**
-     * Name of the Pokemon this evolves from; empty if it is a base form.
+     * Previous evolution. The server omits this field for base forms.
      */
     evolvesFrom?: string;
     /**
@@ -228,7 +228,7 @@ export type Pokemon = {
      */
     legendary?: boolean;
     /**
-     * The moves this Pokemon brings to a battle. Not everything it could learn - see GET /pokemon/{name}/moves for that.
+     * Up to six battle moves. GET /pokemon/{name}/moves lists the full learnable set.
      */
     moves: Array<Move>;
 };
@@ -237,27 +237,27 @@ export type Move = {
     name: string;
     type: string;
     /**
-     * Base power; 0 for status moves that deal no damage.
+     * Base power. The battle engine handles zero-power moves separately.
      */
     power: number;
     /**
-     * How the move looks, in the games' own words. Flattened to a single line.
+     * The game's English text for this move, on one line.
      */
     description: string;
     /**
-     * What the move does mechanically, where description says how it looks.
+     * PokeAPI's short description of the move's effect in the games.
      */
     effect: string;
     /**
-     * Percent chance to hit. Omitted for moves that cannot miss, which is not the same as 100.
+     * Accuracy percentage from PokeAPI, including 100. The server omits this field when PokeAPI supplies a null accuracy.
      */
     accuracy?: number;
     /**
-     * How many times the games let it be used. Battles here do not spend PP.
+     * Number of uses in the games. Battles here do not consume PP.
      */
     pp: number;
     /**
-     * "physical", "special" or "status". Physical moves read attack and defense, special ones the special stats, and status moves deal no damage.
+     * PokeAPI classifies moves as physical, special or status. This battle engine uses attack and defense for all moves with positive power.
      */
     damageClass: string;
 };
@@ -269,12 +269,12 @@ export type MoveList = {
 
 export type PokemonList = {
     /**
-     * How many are in THIS response, not how many match.
+     * Number of Pokemon on this page.
      */
     count: number;
     pokemon: Array<Pokemon>;
     /**
-     * Pass back as `after` for the next page. Absent on the last page. A client that ignores it reads the first page and stops, which is not an error and shows up nowhere else.
+     * Pass this value as `after` for the next page. The last page omits it.
      *
      */
     nextCursor?: string;
@@ -284,7 +284,7 @@ export type TypeSummary = {
     name: string;
     count: number;
     /**
-     * Types this one deals double damage to. Served here so the clients do not each carry a copy of the chart the server computes damage from - three copies is three chances to disagree with the server, and the server is what decides.
+     * Defending types that take double damage from this type. The battle engine uses the same matchup chart.
      *
      */
     strongAgainst?: Array<string>;
@@ -307,7 +307,7 @@ export type Error = {
 };
 
 /**
- * The token returned by POST /trainers. Identifies who is acting, so one player cannot move another player's Pokemon.
+ * Send the token from POST /trainers to act as that trainer.
  *
  */
 export type TrainerToken = string;
@@ -371,13 +371,13 @@ export type ListPokemonData = {
          */
         type?: string;
         /**
-         * How many to return, at most 50. Asking for more is rejected rather than clamped.
+         * Page size, from 1 to 50. The server rejects larger values.
          *
          * minimum: 1, maximum: 50
          */
         limit?: number;
         /**
-         * A nextCursor from a previous response. Omit it for the first page. Opaque: pass it back unchanged rather than parsing or constructing one.
+         * Omit this parameter for the first page. For subsequent pages, pass the previous nextCursor unchanged.
          *
          */
         after?: string;
@@ -577,7 +577,7 @@ export type GetReadyzError = GetReadyzErrors[keyof GetReadyzErrors];
 
 export type GetReadyzResponses = {
     /**
-     * The service can reach its database.
+     * The database responded or the service is running in memory.
      */
     200: Health;
 };
@@ -606,7 +606,7 @@ export type RegisterTrainerError = RegisterTrainerErrors[keyof RegisterTrainerEr
 
 export type RegisterTrainerResponses = {
     /**
-     * Registered. Keep the token; it is shown once.
+     * Save the token now. The server returns it once.
      */
     201: Trainer;
 };
@@ -642,7 +642,7 @@ export type CreateBattleData = {
     body: CreateBattle;
     headers: {
         /**
-         * The token returned by POST /trainers. Identifies who is acting, so one player cannot move another player's Pokemon.
+         * Send the token from POST /trainers to act as that trainer.
          *
          */
         'X-Trainer-Token': string;
@@ -654,7 +654,7 @@ export type CreateBattleData = {
 
 export type CreateBattleErrors = {
     /**
-     * Not three known Pokemon.
+     * Invalid team or unknown Pokemon.
      */
     400: Error;
     /**
@@ -662,7 +662,7 @@ export type CreateBattleErrors = {
      */
     401: Error;
     /**
-     * This trainer already has a battle waiting for an opponent. One at a time: a trainer can only play the battle they are in, and without the limit one client can fill the lobby and keep it.
+     * This trainer already has an open invitation. Wait for someone to join or for the invitation to expire before opening another.
      */
     409: Error;
     /**
@@ -717,7 +717,7 @@ export type JoinBattleData = {
     body: JoinBattle;
     headers: {
         /**
-         * The token returned by POST /trainers. Identifies who is acting, so one player cannot move another player's Pokemon.
+         * Send the token from POST /trainers to act as that trainer.
          *
          */
         'X-Trainer-Token': string;
@@ -731,7 +731,7 @@ export type JoinBattleData = {
 
 export type JoinBattleErrors = {
     /**
-     * Not three known Pokemon.
+     * Invalid team or unknown Pokemon.
      */
     400: Error;
     /**
@@ -767,7 +767,7 @@ export type TakeTurnData = {
     body: TakeTurn;
     headers: {
         /**
-         * The token returned by POST /trainers. Identifies who is acting, so one player cannot move another player's Pokemon.
+         * Send the token from POST /trainers to act as that trainer.
          *
          */
         'X-Trainer-Token': string;
@@ -789,7 +789,7 @@ export type TakeTurnErrors = {
      */
     404: Error;
     /**
-     * Not your turn, the move is not legal, or the battle is not in progress: nobody has joined it yet, or it is finished.
+     * Another trainer has the turn, the move is illegal, or the battle is waiting for an opponent or has ended.
      */
     409: Error;
     /**
@@ -802,7 +802,7 @@ export type TakeTurnError = TakeTurnErrors[keyof TakeTurnErrors];
 
 export type TakeTurnResponses = {
     /**
-     * The turn resolved; state reflects it.
+     * Battle state after the turn.
      */
     200: Battle;
 };
