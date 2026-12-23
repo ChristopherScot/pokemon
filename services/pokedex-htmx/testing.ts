@@ -15,3 +15,19 @@ export function turnRadios(html: string): Radio[] {
   }
   return out
 }
+
+// What the turn form sends, read from rendered markup the way a browser
+// builds it: every checked radio and hidden input that carries form="turn".
+export function turnFormData(html: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [tag] of html.matchAll(/<input\b[^>]*>/g)) {
+    const attrs = new Map([...tag.matchAll(/\s([\w-]+)(?:="([^"]*)")?/g)]
+      .map((m) => [m[1], m[2] ?? ''] as const))
+    if (attrs.get('form') !== 'turn') continue
+    const type = attrs.get('type')
+    if (type === 'hidden' || (type === 'radio' && attrs.has('checked'))) {
+      out[attrs.get('name') ?? ''] = attrs.get('value') ?? ''
+    }
+  }
+  return out
+}

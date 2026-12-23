@@ -38,21 +38,143 @@ async function seen(p){
   return p.url()+'\n    banner: '+b+lines.map((l)=>'\n    log: '+l).join('')
 }
 
-// Selection reaches the server on the next 1s poll, and a poll already in
-// flight when the click lands comes back with the old selection and morphs
-// it away. So: click, wait for the server's own markup to show the choice,
-// and click again if it does not within 3s. A stale poll is the usual reason;
-// a runner too slow to show it in time is another. Returns how many clicks
-// were repeated, which each turn prints, so the race shows in the log rather
-// than hiding behind this loop. Once a poll can no longer undo a click, a
-// repeated click is a failure, and this loop should become one.
+// A click sends the choice at once, and no request already on its way can
+// land after it, so the server's own markup shows the choice within 3s or the
+// board is broken: each repeated click is a FAIL. It still clicks again, up
+// to five times, so the game goes on and the run shows what else breaks.
 let repeated=0
 async function choose(p,what,click,shown,arg){
   for(let i=0;i<5;i++){
     await click()
-    if(await p.waitForFunction(shown,arg,{timeout:3000}).then(()=>true,notYet)){ repeated+=i; return i }
+    if(await p.waitForFunction(shown,arg,{timeout:3000}).then(()=>true,notYet)){
+      if(i) ok(false, where+': the board showed '+what+' only after '+(i+1)+' clicks')
+      repeated+=i; return i
+    }
   }
   fail('the board never showed '+what+' as chosen')
+}
+
+// The races between the board's requests, made certain rather than waited
+// for: a request is held, before it reaches the server or once the server has
+// answered, until the check releases it. Each check gets a battle of its own,
+// opened without the UI, with the host to move.
+const form=(o)=>Object.entries(o).flatMap(([k,v])=>[].concat(v).map((x)=>k+'='+encodeURIComponent(x))).join('&')
+// Returns the host's page, and done() to close both trainers' contexts, so a
+// check's battle stops polling once the check is over.
+async function raceBoard(br){
+  const [hc,gc]=[await br.newContext({ignoreHTTPSErrors:true}),await br.newContext({ignoreHTTPSErrors:true})]
+  const done=async()=>{ await hc.close(); await gc.close() }
+  const post=(c,path,o)=>c.request.post(B+path,{data:form(o),maxRedirects:0,
+    headers:{'content-type':'application/x-www-form-urlencoded'}})
+  const n=()=>'r'+Math.floor(Math.random()*99999)
+  const made=await post(hc,'/battle/register',{name:n(),team:['pikachu','onix','gengar'],commit:'1'})
+  const id=(made.headers()['hx-redirect']??'').split('/').pop()
+  if(!id) fail('could not open a battle: '+made.status())
+  await post(gc,'/battle/register',{name:n(),team:['charizard','blastoise','venusaur'],join:id})
+  const p=await hc.newPage(); watch(p,'RACE')
+  await p.goto(B+'/battle/'+id,{waitUntil:'networkidle'})
+  if(!/your turn/.test(await banner(p))) fail('the host of a new battle is not to move: '+await banner(p))
+  return {p,done}
+}
+const isBoard=(r)=>r.method()==='GET'&&new URL(r.url()).pathname.endsWith('/board')
+const isTurn=(r)=>r.method()==='POST'&&r.url().endsWith('/turn')
+// Holds the next request `match` accepts until release(): before it reaches
+// the server, or with the server's answer. A request the page cancels while
+// it is held is simply dropped. `sent` settles once one is held; see out().
+async function hold(p,match,beforeServer=false){
+  let release,held,taken=false
+  const gate=new Promise((r)=>{release=r}), sent=new Promise((r)=>{held=r})
+  await p.route('**/*',async(route)=>{
+    if(taken||!match(route.request())) return route.fallback()
+    taken=true
+    try{
+      if(beforeServer){ held(); await gate; return await route.continue() }
+      const res=await route.fetch(); held(); await gate
+      await route.fulfill({response:res})
+    }catch{ /* cancelled by the page */ }
+  })
+  return {sent,release}
+}
+// Waits for a held request to leave the page, and fails the check if none
+// does within 5s, rather than waiting forever for a request that never comes.
+async function out(h,what){
+  let timer
+  const late=new Promise((_,no)=>{ timer=setTimeout(()=>no(new Error('no '+what+' left the page within 5s')),5000) })
+  try{ await Promise.race([h.sent,late]) }finally{ clearTimeout(timer) }
+}
+const turnLands=(p)=>Promise.race([
+  p.waitForResponse((r)=>isTurn(r.request()),{timeout:10000}).then(()=>true,notYet),
+  p.waitForEvent('requestfailed',{predicate:isTurn,timeout:10000}).then(()=>false,notYet)])
+const board=(p)=>p.evaluate(()=>({boards:document.querySelectorAll('#board').length,
+  banner:document.querySelector('#banner').textContent,
+  target:document.querySelector('input[name="target"]:checked')?.value??null,
+  go:document.querySelector('#go')?.textContent??null, goOff:document.querySelector('#go')?.disabled??null}))
+const targetNames=async(p)=>(await p.locator('[id^="mon-them-"] .name').allTextContents()).map((x)=>x.trim())
+
+async function races(br){
+  where='races: a choice and a poll already on its way'
+  let {p,done}=await raceBoard(br), h=await hold(p,isBoard)
+  await out(h,'poll')
+  ok((await board(p)).goOff===false,'a poll on its way leaves the attack button usable')
+  await p.click('#mon-them-2')
+  let names=await targetNames(p)
+  h.release(); await settled(p); await p.waitForTimeout(1200)
+  let b=await board(p)
+  ok(b.target==='2' && b.go==='attack '+names[2],
+    'a poll already on its way when a target is chosen does not undo the choice: '+JSON.stringify(b))
+  await done()
+
+  where='races: attacking before the board has caught up with a choice'
+  // Held: the request that carries the choice, not a poll that got out first.
+  ;({p,done}=await raceBoard(br)); h=await hold(p,(r)=>isBoard(r)&&new URL(r.url()).searchParams.get('target')==='2')
+  const sent=[]; p.on('request',(r)=>{ if(isTurn(r)) sent.push(new URLSearchParams(r.postData()).get('target')) })
+  await p.click('#mon-them-2'); await out(h,'board request carrying the choice')
+  names=await targetNames(p)
+  const label=(await p.locator('#go').textContent()).trim()
+  await p.click('#go',{force:true,timeout:2000}).catch(notYet); await p.waitForTimeout(300)
+  const went=sent.map((t)=>'attack '+names[Number(t)])
+  ok(went.every((x)=>x===label),
+    'an attack before the board catches up sends nothing, or the target the button names: it said '
+    +JSON.stringify(label)+' and sent '+JSON.stringify(went))
+  h.release(); await settled(p)
+  b=await board(p)
+  if(!sent.length) ok(b.go==='attack '+names[2] && b.goOff===false,
+    'once the board catches up, the button names the choice and can be pressed: '+JSON.stringify(b))
+  await done()
+
+  where='races: attacking with a poll on its way'
+  ;({p,done}=await raceBoard(br)); h=await hold(p,isBoard)
+  await out(h,'poll')
+  const landed=turnLands(p); await p.click('#go')
+  ok(await landed,'the turn lands')
+  await p.waitForFunction(()=>/waiting on/.test(document.querySelector('#banner').textContent),null,{timeout:5000}).catch(notYet)
+  ok((await board(p)).boards===1,'and its answer replaces the board rather than landing inside it')
+  h.release(); await settled(p)
+  ok(/waiting on/.test(await banner(p)),
+    'a poll on its way when attack is clicked does not redraw the board as it was: '+await banner(p))
+  await done()
+
+  where='races: a poll while the turn is on its way'
+  ;({p,done}=await raceBoard(br))
+  let t=await hold(p,isTurn,true); h=await hold(p,isBoard)
+  let lands=turnLands(p); await p.click('#go'); await out(t,'turn')
+  // The first poll that gets out, or two ticks' worth if none does.
+  await Promise.race([h.sent,p.waitForTimeout(2500)])
+  t.release(); ok(await lands,'the turn lands')
+  h.release(); await settled(p)
+  ok(/waiting on/.test(await banner(p)),
+    'a poll sent while the turn is on its way does not redraw the board as it was: '+await banner(p))
+  await done()
+
+  where='races: a choice while the turn is on its way'
+  ;({p,done}=await raceBoard(br)); t=await hold(p,isTurn,true)
+  lands=turnLands(p); await p.click('#go'); await out(t,'turn')
+  await p.click('#mon-them-2',{force:true,timeout:2000}).catch(notYet)
+  t.release()
+  ok(await lands,'a target clicked while the turn is on its way does not cancel the turn')
+  await settled(p)
+  ok(/waiting on/.test(await banner(p)),'and the board shows the turn taken: '+await banner(p))
+  await done()
 }
 
 // A poll sent before the last turn can land after it and show the board as it
@@ -192,8 +314,10 @@ for(const n of ['charizard','blastoise','venusaur']) await g.click('#card-'+n)
 await settled(g)
 ok(await g.locator('.slot.filled').count()===3, 'guest got three slots')
 ok(await g.locator('.card.picked').count()===3, 'and the guest cards show as picked')
-await g.click('#ready'); await settled(g)
-ok(g.url().includes('/battle/'+id), 'guest joined the battle')
+// HX-Redirect navigates once the request has settled, so wait for the page.
+await g.click('#ready')
+ok(await g.waitForURL(new RegExp('/battle/'+id+'$'),{timeout:12000}).then(()=>true,notYet),
+  'guest joined the battle')
 
 step('3. both boards are live')
 // The banner is polled every 1s, so settled() says nothing about it - there
@@ -250,6 +374,9 @@ ok(await ended(w,'you win') && await ended(l,wName+' wins'),
 const polls=[w,l].map((p)=>{ let c=0; p.on('request',(r)=>{ if(r.url().includes('/board')) c++ }); return ()=>c })
 await w.waitForTimeout(2500)
 ok(polls.every((c)=>c()===0), 'and neither keeps polling')
+
+step('7. the board\'s requests race, and the newest wins')
+await races(br)
 
 console.log('\nclicks repeated:', repeated)
 console.log('ERRORS:', errs.length?errs:'none')

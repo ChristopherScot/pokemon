@@ -55,7 +55,14 @@ function bornAt(battleId: string, i: number, now: number): number {
   return now
 }
 
-export function floatsFor(b: Battle, mineIdx: number, now = Date.now()): Float[] {
+// Where a side sits on this viewer's board, which names its elements' ids.
+// `viewer` is the index of the viewer's own side, or -1 for anyone watching.
+// A trainer sees `me` and `them`; an onlooker has neither, so each side is
+// named by its place in the battle, and no two sides share an id.
+const slotPrefix = (si: number, viewer: number): string =>
+  viewer === -1 ? `side${si}` : si === viewer ? 'me' : 'them'
+
+export function floatsFor(b: Battle, viewer: number, now = Date.now()): Float[] {
   const out: Float[] = []
   b.log.forEach((e, i) => {
     if (e.damage === undefined || e.damage === null || !e.target) return
@@ -64,7 +71,7 @@ export function floatsFor(b: Battle, mineIdx: number, now = Date.now()): Float[]
       const at = side.team.findIndex((p) => p.name === e.target)
       if (at < 0) continue
       const band = effectBand(e.effectiveness)
-      const slot = `${si === mineIdx ? 'me' : 'them'}-${at}`
+      const slot = `${slotPrefix(si, viewer)}-${at}`
       out.push({
         id: `f-${i}-${slot}`,
         slot,
@@ -81,17 +88,21 @@ const hpColour = (hp: number, max: number): string => {
   return f <= 0.2 ? 'var(--danger)' : f <= 0.5 ? 'var(--warn)' : 'var(--good)'
 }
 
-// The turn field each side fills, and the server's verdict on whether a
-// pokemon may fill it: your side supplies the attacker, theirs the target.
-// A missing verdict means no. Guessing one from `fainted` would be a second
-// copy of the rules, and would let a fixture without verdicts pass for a
-// battle the API could send.
-const ROLE = {
-  me: { field: 'attacker', allows: (p: BattlePokemon) => p.canAct === true },
-  them: { field: 'target', allows: (p: BattlePokemon) => p.canBeTargeted === true },
-} as const satisfies Record<string, { field: keyof Turn; allows: (p: BattlePokemon) => boolean }>
+// The turn fields a pokemon is chosen for, and the server's verdict on
+// whether it may fill each: your side supplies the attacker, theirs the
+// target. A missing verdict means no. Guessing one from `fainted` would be a
+// second copy of the rules, and would let a fixture without verdicts pass for
+// a battle the API could send.
+const MAY_FILL = {
+  attacker: (p: BattlePokemon) => p.canAct === true,
+  target: (p: BattlePokemon) => p.canBeTargeted === true,
+} as const satisfies Partial<Record<keyof Turn, (p: BattlePokemon) => boolean>>
 
-type SideKey = keyof typeof ROLE
+type Field = keyof typeof MAY_FILL
+
+// A pokemon the trainer may choose, for which field, and whether the board
+// has it chosen. Present only when it may be chosen.
+type Choice = { as: Field; selected: boolean }
 
 // The server's verdict on each move, read the same way: missing means no.
 const moveUsable = (p: BattlePokemon, i: number): boolean =>
@@ -100,11 +111,11 @@ const moveUsable = (p: BattlePokemon, i: number): boolean =>
 // Every element that animates or holds state carries a stable id, so idiomorph
 // matches it across a swap and mutates in place rather than replacing.
 export function mon(
-  p: BattlePokemon, side: SideKey, i: number,
-  { floats, selectable, selected, name }:
-  { floats: Float[]; selectable: boolean; selected: boolean; name?: string },
+  p: BattlePokemon, prefix: string, i: number,
+  { floats, name, choice }:
+  { floats: Float[]; name?: string; choice?: Choice },
 ): string {
-  const slot = `${side}-${i}`
+  const slot = `${prefix}-${i}`
   const pct = p.maxHp > 0 ? Math.max(0, (p.hp / p.maxHp) * 100) : 0
   const mine = floats.filter((f) => f.slot === slot)
 
@@ -127,19 +138,25 @@ export function mon(
 
   const cls = 'mon' + (p.fainted ? ' fainted' : '') + (hard ? ' hit-hard' : hit ? ' hit' : '')
 
-  if (!selectable) {
+  if (!choice) {
     return `<div class="${cls}" id="mon-${slot}" data-slot="${slot}">${inner}</div>`
   }
   // Server-rendered `checked`: idiomorph forces a live checked property to
   // match markup, so a client-only selection would be clobbered each poll.
   // form="turn" points at the form in battlePage(), outside the polled region.
-  const field = ROLE[side].field
+  const { as, selected } = choice
   return `<label class="${cls}" id="mon-${slot}" data-slot="${slot}"` +
     `${selected ? ' style="outline:2px solid #6d5ae0"' : ''}>` +
-    `<input type="radio" name="${field}" value="${i}" id="pick-${slot}" class="sr-only"` +
+    `<input type="radio" name="${as}" value="${i}" id="pick-${slot}" class="sr-only"` +
     ` form="turn"${selected ? ' checked' : ''}` +
     `${name ? ` aria-label="${esc(name)}"` : ''}>${inner}</label>`
 }
+
+// Every board's one line of status. Stable id so morph mutates it in place:
+// a replaced live region announces nothing.
+const statusLine = (cls: string, text: string): string =>
+  `<div class="banner ${cls}" id="banner" role="status" aria-live="polite"` +
+  ` aria-atomic="true">${esc(text)}</div>`
 
 function banner(b: Battle, me: string, myTurn: boolean): string {
   let text: string, cls: string
@@ -153,30 +170,34 @@ function banner(b: Battle, me: string, myTurn: boolean): string {
     text = myTurn ? 'your turn' : `waiting on ${b.turn}…`
     cls = myTurn ? 'mine' : 'theirs'
   }
-  // Stable id so morph mutates in place: a replaced live region announces nothing.
-  return `<div class="banner ${cls}" id="banner" role="status" aria-live="polite"` +
-    ` aria-atomic="true">${esc(text)}</div>`
+  return statusLine(cls, text)
 }
+
+// Why the trainer's last turn did not go, at the foot of the log.
+const rejection = (rejected: string): string =>
+  rejected ? `<div class="weak">${esc(rejected)}</div>` : ''
 
 function log(b: Battle, rejected: string): string {
   const lines = b.log.slice(-8).map((e) => {
     const band = effectBand(e.effectiveness)
     return `<div${band === 'normal' ? '' : ` class="${band}"`}>${esc(e.text)}</div>`
   }).join('')
-  return `<div class="log" id="log">${lines}` +
-    `${rejected ? `<div class="weak">${esc(rejected)}</div>` : ''}</div>`
+  return `<div class="log" id="log">${lines}${rejection(rejected)}</div>`
 }
 
+// `choosing` is the turn field this side fills and which of its pokemon the
+// board has chosen for it; only a trainer whose turn it is has one.
 const sideBlock = (
-  title: string, team: BattlePokemon[], side: SideKey,
-  floats: Float[], selectable: boolean, selectedAt: number,
+  title: string, team: BattlePokemon[], prefix: string, floats: Float[],
+  choosing?: { as: Field; at: number },
 ): string =>
   `<div class="side"><h2>${esc(title)}</h2>` +
-  team.map((p, i) => mon(p, side, i, {
+  team.map((p, i) => mon(p, prefix, i, {
     floats,
-    selectable: selectable && ROLE[side].allows(p),
-    selected: selectedAt === i,
     name: p.name,
+    choice: choosing && MAY_FILL[choosing.as](p)
+      ? { as: choosing.as, selected: choosing.at === i }
+      : undefined,
   })).join('') +
   `</div>`
 
@@ -184,7 +205,7 @@ const sideBlock = (
 // there is no client-side copy of the turn rules to drift from them.
 function pick(b: Battle, mine: Side, theirs: Side, sel: Turn): string {
   const attacker = mine.team[sel.attacker]
-  if (!attacker || !ROLE.me.allows(attacker)) return ''
+  if (!attacker || !MAY_FILL.attacker(attacker)) return ''
 
   const moves = attacker.moves.map((m, i) => {
     // A move the server disabled is omitted with the reason stated, not
@@ -205,7 +226,7 @@ function pick(b: Battle, mine: Side, theirs: Side, sel: Turn): string {
   // server allows every part of it; otherwise the board says what is missing.
   const target = theirs.team[sel.target]
   let commit: string
-  if (!target || !ROLE.them.allows(target)) {
+  if (!target || !MAY_FILL.target(target)) {
     commit = `<span class="move-off">nothing can be attacked</span>`
   } else if (!moveUsable(attacker, sel.move)) {
     commit = `<span class="move-off">no move can be used</span>`
@@ -235,11 +256,11 @@ function legalTurn(sel: Turn, mine: Side, theirs: Side): Turn {
     for (let i = 0; i < n; i++) if (ok(i)) return i
     return at
   }
-  const choice = (team: BattlePokemon[], side: SideKey, at: number) =>
-    keepOrFirst(at, team.length, (i) => team[i] !== undefined && ROLE[side].allows(team[i]))
+  const allowedOrFirst = (team: BattlePokemon[], field: Field, at: number) =>
+    keepOrFirst(at, team.length, (i) => team[i] !== undefined && MAY_FILL[field](team[i]))
 
-  const attacker = choice(mine.team, 'me', sel.attacker)
-  const target = choice(theirs.team, 'them', sel.target)
+  const attacker = allowedOrFirst(mine.team, 'attacker', sel.attacker)
+  const target = allowedOrFirst(theirs.team, 'target', sel.target)
   const a = mine.team[attacker]
   const move = a ? keepOrFirst(sel.move, a.moves.length, (i) => moveUsable(a, i)) : sel.move
   return { attacker, move, target }
@@ -251,66 +272,122 @@ export const sideFor = (b: Battle, me: string): { mine: Side; theirs: Side } | n
   return { mine: b.sides[i], theirs: b.sides[1 - i] }
 }
 
-function spectating(b: Battle, floats: Float[]): string {
+function spectating(b: Battle, floats: Float[], prefix: (si: number) => string): string {
   const joinable = b.status === 'waiting' && b.sides.length < 2
   const head = joinable
     ? 'this battle is waiting for an opponent'
     : `watching ${b.sides.map((s) => s.trainer).join(' vs ')}`
 
-  return `<div class="banner theirs" id="banner" role="status" aria-live="polite">${esc(head)}</div>` +
-    b.sides.map((side) =>
-      sideBlock(side.trainer, side.team, 'them', floats, false, -1)).join('') +
+  return statusLine('theirs', head) +
+    b.sides.map((side, si) =>
+      sideBlock(side.trainer, side.team, prefix(si), floats)).join('') +
+    log(b, '') +
     (joinable
       ? `<div class="pick" id="pick"><a class="btn" href="/?join=${encodeURIComponent(b.id)}">` +
         `pick your team →</a></div>`
       : '')
 }
 
-// Polling control lives inside the fragment it swaps, so a board that should
-// stop polling simply comes back without it. hx-include sends the turn form
-// each poll so the selection round-trips: morph forces `checked` to match
-// server markup, so client-only state would be reset. hx-sync=this:replace
-// drops an in-flight poll when the next tick fires, so slow responses do not
-// pile up. ignoreActiveValue keeps morph from clobbering the value the user
-// is typing into a focused input.
-const POLL =
-  ` hx-get="{url}" hx-trigger="every 1s [!document.hidden]"` +
-  ` hx-sync="this:replace" hx-swap="morph:{ignoreActiveValue:true}"` +
-  ` hx-include="#turn" hx-target="this"`
+// Three requests redraw the board, and all three sync on #board, so none of
+// them can land after one sent later and morph an older board back in:
+//  - Choosing (`change`, on the board itself) fetches the board with the new
+//    choice and replaces whatever is in flight. Until it answers, the attack
+//    button still names the old choice, so it is disabled meanwhile. If that
+//    request fails, htmx enables the button again, still naming the old
+//    choice: an attack then sends the radio's new one, and the next poll
+//    brings the label up to date.
+//  - The poll sits on its own element so it can yield: a tick while anything
+//    is in flight is dropped. It never cancels a choice or a turn, and an
+//    answer slower than the interval still lands.
+//  - The turn (the form in battlePage) replaces whatever is in flight.
+// Each of them says for itself how its answer becomes the board (INTO_BOARD).
+// hx-disinherit on the board stops htmx's closest-attribute lookups there,
+// for the board's settings and for any above it (target, swap, sync, include,
+// disabled-elt, confirm and the like), so a setting meant for choosing, such
+// as disabling the button, cannot reach a request sent every second. It does
+// not stop hx-ext, hx-request, hx-vals, hx-vars or hx-headers, which htmx
+// merges from every ancestor: one of those put on the board is sent by the
+// poll too. The board and the poll send the turn form, and
+// the form sends itself, so the selection round-trips: morph forces `checked`
+// to match server markup, so client-only state would be reset.
+// ignoreActiveValue keeps morph from clobbering the value the user is typing
+// into a focused input. Polling control lives inside the fragment it swaps,
+// so a board that should stop polling simply comes back without it.
+
+// How long the server may spend answering for the board or a turn, every API
+// call and retry included: routes.ts gives each request this deadline, then
+// renders a board that says it is retrying. Long enough for the API client's
+// retries against an API that refuses connections, which take about 3s.
+export const ANSWER_WITHIN_MS = 10_000
+
+// Because the poll yields to whatever is in flight, a request that is never
+// answered would hold back every poll after it. So each gives up, though not
+// before the server's answer: the browser waits out the server's deadline and
+// a margin for the answer to arrive.
+const GIVE_UP = ` hx-request='{"timeout":${ANSWER_WITHIN_MS + 5_000}}'`
+
+// How an answer becomes the board. Each requester names all of it, so each
+// reads whole on its own element; the turn form, outside the board, would
+// otherwise find no morph extension.
+const INTO_BOARD =
+  ` hx-target="#board" hx-ext="morph" hx-swap="morph:{ignoreActiveValue:true}"${GIVE_UP}`
+
+const redrawOnChoice = (url: string): string =>
+  ` hx-get="${url}" hx-trigger="change" hx-sync="this:replace" hx-include="#turn"` +
+  ` hx-disabled-elt="#go"${INTO_BOARD}`
+
+const poll = (url: string): string =>
+  `<i id="poll" hidden hx-get="${url}" hx-trigger="every 1s [!document.hidden]"` +
+  ` hx-sync="#board:drop" hx-include="#turn"${INTO_BOARD}></i>`
+
+const boardUrl = (id: string): string => `/battle/${encodeURIComponent(id)}/board`
+
+// A board that is still being played or watched: it carries every request
+// that redraws it, the poll among them.
+const liveBoard = (id: string, inside: string): string =>
+  `<div class="board" id="board" hx-disinherit="*"${redrawOnChoice(boardUrl(id))}>` +
+  `${poll(boardUrl(id))}${inside}</div>`
 
 export function board(
   { b, me, sel, rejected, now }:
   { b: Battle; me: string; sel: Turn; rejected: string; now?: number },
 ): string {
   observe(b, now)
-  const mineIdx = b.sides.findIndex((s) => s.trainer === me)
-  const floats = floatsFor(b, mineIdx, now)
+  // One decision names every side on this board, its floats included: the
+  // viewer's side, or -1 whenever the board is a watching one.
   const sides = sideFor(b, me)
-
-  const poll = b.status === 'finished'
-    ? ''
-    : POLL.replace('{url}', `/battle/${encodeURIComponent(b.id)}/board`)
+  const viewer = sides ? b.sides.indexOf(sides.mine) : -1
+  const prefix = (si: number) => slotPrefix(si, viewer)
+  const floats = floatsFor(b, viewer, now)
 
   const won = b.status === 'finished' && b.winner === me
-  const open = `<div class="board${won ? ' won' : ''}" id="board" hx-ext="morph"${poll}>`
+  const around = (inside: string) => b.status !== 'finished'
+    ? liveBoard(b.id, inside)
+    : `<div class="board${won ? ' won' : ''}" id="board">${inside}</div>`
 
-  if (!sides) return open + spectating(b, floats) + `</div>`
+  if (!sides) return around(spectating(b, floats, prefix))
 
   const { mine, theirs } = sides
   const myTurn = b.status === 'active' && b.turn === me
   const turn = myTurn ? legalTurn(sel, mine, theirs) : sel
 
-  return open +
+  return around(
     banner(b, me, myTurn) +
-    sideBlock(theirs.trainer, theirs.team, 'them', floats, myTurn, turn.target) +
-    sideBlock('you', mine.team, 'me', floats, myTurn, turn.attacker) +
+    sideBlock(theirs.trainer, theirs.team, prefix(b.sides.indexOf(theirs)), floats,
+      myTurn ? { as: 'target', at: turn.target } : undefined) +
+    sideBlock('you', mine.team, prefix(viewer), floats,
+      myTurn ? { as: 'attacker', at: turn.attacker } : undefined) +
     (myTurn ? pick(b, mine, theirs, turn) : '') +
-    log(b, rejected) +
-    `</div>`
+    log(b, rejected))
 }
 
 // The turn form lives in the page, not the polled board fragment. The radios
 // inside the board reference it by `form="turn"` (HTML allows cross-document).
+// The turn replaces any board request in flight, so nothing sent before it
+// lands after it. Its controls are disabled while it is in flight: a choice
+// would replace it in turn, and a second attack would be refused. Without
+// INTO_BOARD's morph the swap would fall back to innerHTML and put a second
+// board inside the first.
 export function battlePage(
   { id, trainer, first }: { id: string; trainer: string; first: string },
 ): string {
@@ -326,7 +403,7 @@ export function battlePage(
   <p class="sub">you are <strong>${esc(trainer)}</strong> · battle <code>${esc(id)}</code> ·
      <a href="/">back to the pokedex</a></p>
   <form id="turn" hx-post="/battle/${encodeURIComponent(id)}/turn"
-        hx-target="#board" hx-swap="morph:{ignoreActiveValue:true}"></form>
+        hx-sync="#board:replace" hx-disabled-elt="[form=turn]"${INTO_BOARD}></form>
   ${first}
 <script src="${HTMX.url}"></script>
 <script src="${MORPH.url}"></script>
@@ -334,8 +411,23 @@ export function battlePage(
 </body></html>`
 }
 
+// The board while the server cannot get the battle from the API. It keeps
+// polling, so it comes back by itself once the API answers again. It shows
+// no sides, so no radios hold the trainer's choice: it carries the choice
+// for the turn form instead, and the poll sends it back. Answering a turn,
+// it also says why the turn did not go.
+export const retryingBoard = (
+  { id, message, sel, rejected }: { id: string; message: string; sel: Turn; rejected: string },
+): string =>
+  liveBoard(id, statusLine('theirs', message) + keptChoice(sel) +
+    (rejected ? `<div class="log" id="log">${rejection(rejected)}</div>` : ''))
+
+const keptChoice = (sel: Turn): string =>
+  Object.entries(sel).map(([field, at]) =>
+    `<input type="hidden" form="turn" name="${field}" value="${at}">`).join('')
+
 // No hx-trigger, so polling stops via absence-of-control, not a client counter.
 export const goneBoard = (message: string): string =>
   `<div class="board" id="board">` +
-  `<div class="banner over" id="banner" role="status">${esc(message)}</div>` +
+  statusLine('over', message) +
   `<p class="sub"><a href="/battle">back to the lobby</a></p></div>`
