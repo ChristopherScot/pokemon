@@ -78,9 +78,9 @@ jobs:
       # Use Buildx for the GitHub Actions layer cache.
       - uses: docker/setup-buildx-action@v3
 
-      # GITHUB_TOKEN authenticates this job to GHCR. Switching registries
-      # also requires changing the login and credentials. Keep those edits
-      # if you regenerate this workflow with homelabctl init --overwrite.
+      # GITHUB_TOKEN authenticates this job to GHCR. If you switch
+      # registries, keep the new login and credentials when updating
+      # this workflow from the template.
       - uses: docker/login-action@v3
         if: github.event_name != 'pull_request'
         with:
@@ -91,7 +91,7 @@ jobs:
       # Read the same repository as the manifests from config.yaml.
       # A hard-coded name once left CI publishing the old image after a
       # rename. Argo CD synced the manifests but pods hit ImagePullBackOff.
-      # homelabctl image fails here if the repository is missing.
+      # The earlier render step rejects a missing image.repository.
       - id: image
         run: echo "ref=$(./homelabctl image)" >> "$GITHUB_OUTPUT"
 
@@ -165,6 +165,7 @@ jobs:
 
       - name: Tag when the spec version changed
         run: |
+          # The pattern expects two spaces before version: and an unquoted value.
           spec=services/pokedex/openapi.yml
           version=$(grep -m1 '^  version:' "$spec" | awk '{print $2}')
           if [ -z "$version" ]; then

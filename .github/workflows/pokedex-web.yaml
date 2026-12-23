@@ -97,9 +97,9 @@ jobs:
             || { echo "::error::manifests are stale - run 'homelabctl render' and commit"; exit 1; }
 
       # Use Buildx for the GitHub Actions layer cache.
-      # GITHUB_TOKEN authenticates this job to GHCR. Switching registries
-      # also requires changing the login and credentials. Keep those edits
-      # if you regenerate this workflow with homelabctl init --overwrite.
+      # GITHUB_TOKEN authenticates this job to GHCR. If you switch
+      # registries, keep the new login and credentials when updating
+      # this workflow from the template.
       - uses: docker/setup-buildx-action@v3
 
       - uses: docker/login-action@v3
@@ -112,7 +112,7 @@ jobs:
       # Read the same repository as the manifests from config.yaml.
       # A hard-coded name once left CI publishing the old image after a
       # rename. Argo CD synced the manifests but pods hit ImagePullBackOff.
-      # homelabctl image fails here if the repository is missing.
+      # The earlier render step rejects a missing image.repository.
       - id: image
         run: echo "ref=$(./homelabctl image)" >> "$GITHUB_OUTPUT"
 

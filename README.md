@@ -106,7 +106,7 @@ cookies in deployment.
 | --- | --- |
 | `address already in use` | Move the servers with `make run PORT_API=19000 PORT_WEB=19001 PORT_HTMX=19002`. Compose still needs port 15432. |
 | `ERR_MODULE_NOT_FOUND` for the API client | Run `make deps` after pulling client changes. npm links the shared package by path, and the service Makefiles compile it. |
-| `no pokemon in the database` | Run `make seed` and restart the API. Repeat after restarting the Compose container. |
+| `no moves in the database` or `no pokemon in the database` | Run `make seed` and restart the API. Repeat after restarting the Compose container. |
 | The startup log says `state is in memory` | Set `DATABASE_URL` before starting the API. Without it, the API reads the embedded Pokédex and loses trainers and battles on restart. Look for `state is in postgres` to confirm the switch. |
 
 ## 3. Test the services

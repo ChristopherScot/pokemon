@@ -140,9 +140,9 @@ tidy-%:
 build: $(addprefix build-,$(SERVICES))
 	@echo "built: $(SERVICES)"
 
-# Keep toolchain details in each service. A change to a homelabctl
-# Makefile template needs a separate edit or an explicit update
-# (`homelabctl init --overwrite Makefile`) in the affected service.
+# Keep toolchain details in each service. When homelabctl updates a
+# Makefile template, review the changes and apply them to the
+# affected service Makefile.
 build-%:
 	@echo "==> build $*"
 	@$(MAKE) -C services/$* build
