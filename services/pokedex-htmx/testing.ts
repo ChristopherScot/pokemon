@@ -11,3 +11,18 @@ export function turnRadios(html: string): Radio[] {
   }
   return out
 }
+
+// Collect the checked radios and hidden fields linked to the turn form.
+export function turnFormData(html: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [tag] of html.matchAll(/<input\b[^>]*>/g)) {
+    const attrs = new Map([...tag.matchAll(/\s([\w-]+)(?:="([^"]*)")?/g)]
+      .map((m) => [m[1], m[2] ?? ''] as const))
+    if (attrs.get('form') !== 'turn') continue
+    const type = attrs.get('type')
+    if (type === 'hidden' || (type === 'radio' && attrs.has('checked'))) {
+      out[attrs.get('name') ?? ''] = attrs.get('value') ?? ''
+    }
+  }
+  return out
+}

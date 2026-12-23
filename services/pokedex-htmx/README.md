@@ -33,7 +33,10 @@ run `make client` to rebuild the API client.
 
 Use `INSECURE_COOKIES` only for local HTTP. Any nonempty value removes
 `Secure` from the trainer and battle cookies. Both stay `HttpOnly`.
-The trainer cookie contains the API token.
+The trainer cookie contains the API token. On plain HTTP at
+`localhost` or `127.0.0.1`, [Chromium 161 kept the secure cookie and
+WebKit 27.2 dropped it](https://github.com/ChristopherScot/pokemon/commit/646809891205cd165f493f437bfdd06b672b2409).
+If registration appears to do nothing, check this flag.
 
 ## Page updates
 
@@ -47,10 +50,18 @@ htmx replaces the parts of the page that changed. The
 - [The lobby](lobby.ts) refreshes the waiting list every three seconds
   while the tab is visible. If registration fails, the server returns
   the form and error with HTTP 200 so htmx displays them.
-- [The board](battle.ts) polls every second while visible. Each poll
-  includes the selected attacker, move and target. The server keeps
-  choices the API allows and picks the first available replacement for
-  any that have become invalid. Finished boards omit the poll trigger.
+- [The board](battle.ts) polls once a second while visible. Polls skip
+  a tick if a request is still pending. Changing a choice or attacking
+  cancels an older poll. Spectators see both teams and the battle log.
+
+On your turn, each poll includes your selected attacker, move and
+target. The server keeps valid choices and picks the first available
+replacement for any that have become invalid.
+
+If the API stops answering, the board keeps your choices and retries.
+An attack may have gone through even if you lost the reply. Check the
+log when the board returns. Polling stops when the battle ends or the
+API returns a 404 for it.
 
 A disabled move appears as text. If the API omits the move's
 `usableMoves` entry, the board leaves it out. Stable element IDs let
@@ -94,11 +105,15 @@ joining from the lobby. The host changes the first target, attacks,
 then leaves the board and returns through the Pokédex. Each turn checks
 where the hit landed. Both boards must show the winner and stop polling.
 
-A stale poll can undo a click. The test retries if the board hasn't
-shown the choice within three seconds and logs the repeats. It exits
-with a nonzero status for failed checks, page errors, HTTP 5xx replies
-or missing out-of-band swap targets. If it stops early, look for
-`FAILED at` and the last few battle events.
+If a choice takes more than three seconds to appear, the test counts
+it as a failure and tries again so the game can continue. Each turn
+logs the hit and any repeated clicks. After the game, the test delays
+requests in fresh battles to check that a poll can't undo a choice
+or interrupt an attack.
+
+The test exits with a nonzero status for failed checks, page errors,
+HTTP 5xx replies or missing out-of-band swap targets. If it stops
+early, look for `FAILED at` and the last few battle events.
 
 ## Deployment
 

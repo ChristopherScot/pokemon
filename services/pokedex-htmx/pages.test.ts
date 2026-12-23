@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 import { app } from './server.ts'
-import { board, battlePage } from './battle.ts'
+import { ANSWER_WITHIN_MS, board, battlePage, goneBoard, retryingBoard } from './battle.ts'
 import { downloadsFooter, pickLinks } from './downloads.ts'
 import { lobbyPage, waitingList } from './lobby.ts'
 import { turnRadios } from './testing.ts'
@@ -117,7 +117,40 @@ test('the board polls with the morph swap, and pauses on a hidden tab', () => {
   const html = board({ b: battle(), me: 'ash', sel: ZERO, rejected: '' })
   assert.match(html, /hx-trigger="every 1s \[!document\.hidden\]"/)
   assert.match(html, /hx-swap="morph:\{ignoreActiveValue:true\}"/)
-  assert.match(html, /hx-sync="this:replace"/)
+})
+
+const tag = (html: string, id: string) => html.match(new RegExp(`<[^>]*\\sid="${id}"[^>]*>`))?.[0] ?? ''
+
+// Zero means the markup sets no request timeout.
+const givesUpAfter = (t: string) => Number(t.match(/hx-request='\{"timeout":(\d+)\}'/)?.[1] ?? 0)
+
+// e2e/journey.js tests the races in Chromium. Check the htmx attributes here.
+test('a choice replaces any board request in flight, and the poll yields to it', () => {
+  const html = board({ b: battle(), me: 'ash', sel: ZERO, rejected: '' })
+  const own = tag(html, 'board'), poll = tag(html, 'poll')
+  assert.match(own, /hx-trigger="change"/)
+  assert.match(own, /hx-sync="this:replace"/)
+  assert.match(own, /hx-disabled-elt="#go"/, 'the button waits for the board to name the choice')
+  assert.match(poll, /hx-trigger="every 1s \[!document\.hidden\]"/)
+  assert.match(poll, /hx-sync="#board:drop"/)
+  assert.match(own, /hx-disinherit="\*"/, 'the poll looks up none of the board\'s settings, so it does not disable the button')
+  for (const [who, t] of [['the board', own], ['the poll', poll]]) {
+    assert.match(t, /hx-target="#board"/, `${who} names its target`)
+    assert.match(t, /hx-ext="morph"/, `${who} names the morph extension`)
+    assert.match(t, /hx-include="#turn"/, `${who} sends the selection`)
+  }
+  for (const [who, t] of [['the board', own], ['the poll', poll]]) {
+    assert.ok(givesUpAfter(t) > ANSWER_WITHIN_MS,
+      `${who} gives up on an answer, but only after the server's deadline: ${givesUpAfter(t)}ms`)
+  }
+})
+
+test('the turn replaces any board request in flight, and morphs the board', () => {
+  const form = tag(battlePage({ id: 'b1', trainer: 'ash', first: '' }), 'turn')
+  assert.match(form, /hx-sync="#board:replace"/)
+  assert.match(form, /hx-disabled-elt="\[form=turn\]"/)
+  assert.match(form, /hx-ext="morph"/, 'without it the swap falls back to innerHTML')
+  assert.ok(givesUpAfter(form) > ANSWER_WITHIN_MS, `gives up after ${givesUpAfter(form)}ms`)
 })
 
 test('a finished battle stops polling by not rendering the trigger', () => {
@@ -208,6 +241,38 @@ test('an onlooker watches, and is offered no moves', () => {
   assert.doesNotMatch(html, /name="move"/)
 })
 
+const watched = () => {
+  const b = battle({ log: [{ turnNumber: 1, text: 'pikachu hit staryu', target: 'staryu', damage: 4 }] })
+  return board({ b, me: 'brock', sel: ZERO, rejected: '', now: Date.now() })
+}
+
+test('an onlooker\'s board repeats no id, so morph can match every element', () => {
+  const ids = [...watched().matchAll(/\sid="([^"]*)"/g)].map((m) => m[1])
+  assert.deepEqual(ids.filter((x, i) => ids.indexOf(x) !== i), [])
+})
+
+test('an onlooker sees a hit on the side that took it, not in the same slot opposite', () => {
+  const [ash, misty] = watched().split('<div class="side">').slice(1)
+  assert.match(misty, /class="float/, 'the float is on staryu')
+  assert.doesNotMatch(ash, /class="float/, 'and not on the pokemon opposite it')
+  assert.doesNotMatch(ash, /class="mon[^"]* hit/, 'which does not shake either')
+})
+
+// A waiting host uses the spectator layout. Add a synthetic hit to check
+// that the card and its damage number use the same slot prefix.
+test('floats and the board name a side the same way, even for a trainer still waiting', () => {
+  const b = battle({
+    status: 'waiting', sides: [battle().sides[0]],
+    log: [{ turnNumber: 1, text: 'pikachu was hit', target: 'pikachu', damage: 4 }],
+  })
+  const html = board({ b, me: 'ash', sel: ZERO, rejected: '', now: Date.now() })
+  assert.match(html, /id="mon-side0-0"[^>]*>\s*<div class="float/)
+})
+
+test('an onlooker sees the battle log', () => {
+  assert.match(watched(), /id="log"[^>]*>.*pikachu hit staryu/)
+})
+
 test('an open battle invites an onlooker to pick a team', () => {
   const b = battle({ status: 'waiting', sides: [battle().sides[0]] })
   const html = board({ b, me: 'brock', sel: ZERO, rejected: '' })
@@ -219,9 +284,18 @@ test('the selection the server rendered is the one that is checked', () => {
   assert.match(html, /value="1"[^>]*checked/)
 })
 
-test('the banner keeps one identity so a screen reader is told', () => {
-  const html = board({ b: battle(), me: 'ash', sel: ZERO, rejected: '' })
-  assert.match(html, /id="banner"[^>]*role="status"[^>]*aria-live="polite"/)
+test('every board has the same status line, so a screen reader is told of each change', () => {
+  const boards = {
+    "a player's": board({ b: battle(), me: 'ash', sel: ZERO, rejected: '' }),
+    "an onlooker's": board({ b: battle(), me: '', sel: ZERO, rejected: '' }),
+    'a retrying': retryingBoard({ id: 'b1', message: 'retrying', sel: ZERO, rejected: '' }),
+    'a gone': goneBoard('gone'),
+  }
+  for (const [which, html] of Object.entries(boards)) {
+    for (const attr of ['role="status"', 'aria-live="polite"', 'aria-atomic="true"']) {
+      assert.ok(tag(html, 'banner').includes(attr), `${which} board's status line has ${attr}`)
+    }
+  }
 })
 
 test('the turn form sits outside the polled region', () => {
