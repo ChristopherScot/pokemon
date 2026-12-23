@@ -212,10 +212,10 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.battle.err = nil
 		m.battle.misses = 0
-		start := msg.battle.Version > m.battle.seen
-		if start {
-			// The battle has moved on, so a message about an earlier
-			// state of it, such as a refused turn, no longer applies.
+		movedOn := msg.battle.Version > m.battle.seen
+		if movedOn {
+			// A message about an earlier state of the battle, such as
+			// a refused turn, no longer applies.
 			m.status = ""
 		}
 		m.battle.applyBattle(msg.battle)
@@ -232,7 +232,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// an existing drain used to start a SECOND chain - both calling
 		// advance(), so HP drained and floats expired at double speed,
 		// getting faster the more turns were played.
-		if start && !m.animating {
+		if movedOn && !m.animating {
 			m.animating = true
 			cmds = append(cmds, tick())
 		}
