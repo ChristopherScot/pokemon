@@ -138,11 +138,13 @@ cluster. After changing a query or adding a migration, run
 `homelabctl regen`: it runs `go generate ./...`, and the sqlc directive
 is in `generate.go`. CI fails on a diff here just as it does for `api/`.
 
-Change the schema by adding a new, higher-numbered file to `migrations/`,
-never by editing one that has shipped. `migrate.go` records only each
-file's version, so an edited file never runs again on a database that
-already has it, while sqlc and CI's fresh test database both see the
-edit.
+Change the schema by adding a new file to `migrations/`, numbered above
+every migration on `main`, never by editing one that has been applied.
+`migrate.go` records only each file's version, so an edited file never
+runs again on a database that already has it, while sqlc and CI's fresh
+test database both see the edit. For the same reason a revert does not
+undo a migration that has run, and its number stays taken: undo it with
+a new migration, and never reuse a number, even one whose file is gone.
 
 ### Changing the API and its consumers in one commit
 
