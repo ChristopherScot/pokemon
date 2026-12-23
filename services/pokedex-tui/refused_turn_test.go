@@ -124,7 +124,10 @@ func TestARefusalGoesOnceTheBattleMovesOn(t *testing.T) {
 	}
 
 	b, err := m.bc.Get(t.Context(), "abc") // gary has moved
-	m = deliver(m, battleMsg{polled: true, id: "abc", battle: b, err: err})
+	if err != nil {
+		t.Fatalf("polling the battle: %v", err)
+	}
+	m = deliver(m, battleMsg{polled: true, id: "abc", battle: b})
 
 	if !m.bc.MyTurn(m.battle.battle) {
 		t.Fatal("the poll should have put the battle back on ash's turn")
