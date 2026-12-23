@@ -152,9 +152,9 @@ cd ../pokedex-tui && go test ./...
 cd ../pokedex-web && npm test          # also immediately
 ```
 
-Nothing is published in that loop. `npm publish` happens in CI, only when
-`info.version` names a version not already on npm — a deploy that does not
-touch the spec publishes nothing.
+Nothing is published in that loop, and CI does not publish the clients
+either: releasing them is a step by hand — see
+[Releasing the clients](#releasing-the-clients).
 
 ### Two things that make the web side work
 
@@ -247,7 +247,7 @@ Three separate things, and only the middle one is tied to the spec:
 |---|---|
 | deployed image | every merge to main - image-updater watches the `:latest` digest |
 | client version | only when `info.version` changes in `openapi.yml` |
-| npm publish | only when that version is not already on npm |
+| npm publish | when someone runs `publish.yaml`, which skips a version npm already has |
 
 A deploy does not bump a client version. `file:` keeps the consumer on
 whatever the spec currently says, so the dependency range never needs
@@ -309,13 +309,52 @@ Without `DATABASE_URL` the server still starts — embedded pokedex, state
 in memory — which is fine for a quick look at an endpoint, and the log
 line says which one you got. It is not where you confirm a battle works.
 
+## Releasing the clients
+
 Bump `info.version` in `openapi.yml` when the API changes, then
-`homelabctl regen` — it syncs the version the clients report. CI tags the
-repo on a version change, and that tag is how both clients are released:
+`homelabctl regen` — it syncs the version the clients report.
+
+Once that is on main and the build passes, the `tag` job in
+`.github/workflows/pokedex.yaml` tags the commit `v<version>`, unless that
+tag already exists. That tag releases neither client; both are a step by
+hand.
+
+**Go.** This is the module `github.com/christopherscot/pokemon/services/pokedex`.
+It sits in a subdirectory, so Go reads its versions only from tags named
+`services/pokedex/v<version>` — a bare `v<version>` is not one. Put that tag
+on the commit CI tagged:
 
 ```sh
-go get github.com/christopherscot/pokedex@v0.2.0
-npm install git+https://github.com/christopherscot/pokedex#v0.2.0
+git fetch --tags origin
+git tag services/pokedex/v<version> v<version>
+git push origin services/pokedex/v<version>
+```
+
+Consumers then run:
+
+```sh
+go get github.com/christopherscot/pokemon/services/pokedex@latest
+```
+
+The path is all lowercase; spelled `ChristopherScot`, `go get` fails with
+"module declares its path as". Until a `services/pokedex/v…` tag exists,
+`@latest` resolves to a pseudo-version of main.
+
+**npm.** `publish.yaml` publishes `@christopherscot/pokedex-client` from
+`clients/ts`, skipping a version npm already has. It also starts on a
+pushed `v*` tag, but not on CI's: the tag job pushes with `GITHUB_TOKEN`,
+and a push made with that token starts no workflow. Run it on main — in
+GitHub, Actions → publish → Run workflow, or:
+
+```sh
+gh workflow run publish.yaml --ref main
+```
+
+On main, not on the tag: a run uses `publish.yaml` as it is on the ref it
+runs on. Consumers then run:
+
+```sh
+npm install @christopherscot/pokedex-client
 ```
 
 ## Deploy
