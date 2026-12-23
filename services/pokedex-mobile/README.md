@@ -35,8 +35,9 @@ repository releases several tools, so the one GitHub marks Latest may be
 another's. Download the APK and open it. Android asks permission to
 install from that source the first time. Uninstall any earlier version
 first: each release is signed with a new debug key (see Build).
-Uninstalling deletes the saved trainer, whose token is shown only once,
-and its name stays taken, so you register again under a new name.
+Uninstalling deletes the saved trainer, and the server hands out its token
+only once, so you register again. Pick a new name: the server keeps the old
+one until it has gone unused for a while.
 
 ## Build
 
