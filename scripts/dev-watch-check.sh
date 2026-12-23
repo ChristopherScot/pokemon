@@ -49,13 +49,16 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Ends the run, with the tail of log $2 when there is one: a step every
-# later case depends on failed, so none of them could be trusted.
+# Ends the run, with the tail of log $2 when there is one. Its callers
+# are failures the remaining cases would mostly hit again rather than
+# test anything: a client that does not build is the one every front end
+# uses, a taken port is the one every case starts on, and a front end
+# without `make deps` usually means neither has had it.
 fail() {
-	echo "FAIL  $1" >&2
+	echo "FAIL  $1"
 	if [ -n "${2:-}" ] && [ -f "$2" ]; then
-		echo "--- last lines of $2" >&2
-		tail -n 20 "$2" >&2
+		echo "--- last lines of $2"
+		tail -n 20 "$2"
 	fi
 	exit 1
 }
@@ -124,7 +127,7 @@ check() {
 	# --no: fail rather than offer to install vite when `make deps` has
 	# not run, a prompt nobody would see.
 	npm run --if-present build:client >"$log.setup" 2>&1 ||
-		fail "$svc: npm run build:client" "$log.setup"
+		fail "$svc: npm run build:client (has \`make deps\` run here?)" "$log.setup"
 	npm exec --no -- vite build >>"$log.setup" 2>&1 ||
 		fail "$svc: vite build (has \`make deps\` run here?)" "$log.setup"
 
