@@ -107,6 +107,7 @@ async function races(br){
   where='races: a choice and a poll already on its way'
   let p=await raceBoard(br), h=hold(p,isBoard)
   await h.sent
+  ok((await board(p)).goOff===false,'a poll on its way leaves the attack button usable')
   await p.click('#mon-them-2')
   let names=await targetNames(p)
   h.release(); await settled(p); await p.waitForTimeout(1200)

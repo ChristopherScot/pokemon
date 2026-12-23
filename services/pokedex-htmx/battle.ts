@@ -287,14 +287,15 @@ function spectating(b: Battle, floats: Float[]): string {
 //    is in flight is dropped. It never cancels a choice or a turn, and an
 //    answer slower than the interval still lands.
 //  - The turn (the form in battlePage) replaces whatever is in flight.
-// Every request sends the turn form, so the selection round-trips: morph
-// forces `checked` to match server markup, so client-only state would be
-// reset. ignoreActiveValue keeps morph from clobbering the value the user is
-// typing into a focused input. The poll inherits target, swap, include and
-// the give-up below from the board, but not hx-disabled-elt: a poll every
-// second must not keep disabling the button. Polling control lives inside
-// the fragment it swaps, so a board that should stop polling simply comes
-// back without it.
+// Each of them says for itself how its answer becomes the board (INTO_BOARD),
+// and the board passes nothing down to the poll inside it (hx-disinherit), so
+// a setting meant for choosing, such as disabling the button, cannot reach a
+// request sent every second. The board and the poll send the turn form, and
+// the form sends itself, so the selection round-trips: morph forces `checked`
+// to match server markup, so client-only state would be reset.
+// ignoreActiveValue keeps morph from clobbering the value the user is typing
+// into a focused input. Polling control lives inside the fragment it swaps,
+// so a board that should stop polling simply comes back without it.
 
 // Because the poll yields to whatever is in flight, a request that is never
 // answered would hold back every poll after it. So each gives up, though not
@@ -303,14 +304,18 @@ function spectating(b: Battle, floats: Float[]): string {
 // after about 33s for the board and 38s for a turn.
 const GIVE_UP = ` hx-request='{"timeout":45000}'`
 
-const redraws = (url: string): string =>
-  ` hx-get="${url}" hx-trigger="change" hx-sync="this:replace"` +
-  ` hx-swap="morph:{ignoreActiveValue:true}" hx-include="#turn" hx-target="this"` +
-  ` hx-disabled-elt="#go"${GIVE_UP}`
+// How an answer becomes the board. htmx finds the morph extension from the
+// element that made the request, so each requester names it.
+const INTO_BOARD =
+  ` hx-target="#board" hx-ext="morph" hx-swap="morph:{ignoreActiveValue:true}"${GIVE_UP}`
+
+const choosing = (url: string): string =>
+  ` hx-get="${url}" hx-trigger="change" hx-sync="this:replace" hx-include="#turn"` +
+  ` hx-disabled-elt="#go"${INTO_BOARD}`
 
 const poll = (url: string): string =>
   `<i id="poll" hidden hx-get="${url}" hx-trigger="every 1s [!document.hidden]"` +
-  ` hx-sync="#board:drop" hx-disabled-elt="unset"></i>`
+  ` hx-sync="#board:drop" hx-include="#turn"${INTO_BOARD}></i>`
 
 export function board(
   { b, me, sel, rejected, now }:
@@ -325,8 +330,9 @@ export function board(
   const url = `/battle/${encodeURIComponent(b.id)}/board`
 
   const won = b.status === 'finished' && b.winner === me
-  const open = `<div class="board${won ? ' won' : ''}" id="board" hx-ext="morph"` +
-    `${live ? redraws(url) : ''}>${live ? poll(url) : ''}`
+  const open = live
+    ? `<div class="board" id="board" hx-disinherit="*"${choosing(url)}>${poll(url)}`
+    : `<div class="board${won ? ' won' : ''}" id="board">`
 
   if (!sides) return open + spectating(b, floats) + `</div>`
 
@@ -347,10 +353,9 @@ export function board(
 // inside the board reference it by `form="turn"` (HTML allows cross-document).
 // The turn replaces any board request in flight, so nothing sent before it
 // lands after it. Its controls are disabled while it is in flight: a choice
-// would replace it in turn, and a second attack would be refused. It names
-// the morph extension itself because htmx looks for one from the element
-// that made the request, and the form is not inside the board: without it
-// the swap falls back to innerHTML and puts a second board inside the first.
+// would replace it in turn, and a second attack would be refused. Without
+// INTO_BOARD's morph the swap would fall back to innerHTML and put a second
+// board inside the first.
 export function battlePage(
   { id, trainer, first }: { id: string; trainer: string; first: string },
 ): string {
@@ -365,9 +370,8 @@ export function battlePage(
   <h1>Battle</h1>
   <p class="sub">you are <strong>${esc(trainer)}</strong> · battle <code>${esc(id)}</code> ·
      <a href="/">back to the pokedex</a></p>
-  <form id="turn" hx-post="/battle/${encodeURIComponent(id)}/turn" hx-ext="morph"
-        hx-target="#board" hx-swap="morph:{ignoreActiveValue:true}"
-        hx-sync="#board:replace" hx-disabled-elt="input[form=turn], #go"${GIVE_UP}></form>
+  <form id="turn" hx-post="/battle/${encodeURIComponent(id)}/turn"
+        hx-sync="#board:replace" hx-disabled-elt="input[form=turn], #go"${INTO_BOARD}></form>
   ${first}
 <script src="${HTMX.url}"></script>
 <script src="${MORPH.url}"></script>
