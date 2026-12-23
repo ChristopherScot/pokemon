@@ -17,8 +17,9 @@ cd services/pokedex
 DATABASE_URL= PORT=3000 go run .
 ```
 
-The API forgets trainers and battles when it stops. For a persistent
-database, see the [repository setup](../../README.md).
+The in-memory API forgets trainers and battles when it stops.
+[Local Postgres](../../README.md) keeps them across API restarts until
+you stop the database container.
 
 From `services/pokedex-web`, run
 
