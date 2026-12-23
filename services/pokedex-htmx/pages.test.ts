@@ -265,6 +265,18 @@ test('an onlooker sees a hit on the side that took it, not in the same slot oppo
   assert.doesNotMatch(ash, /class="mon[^"]* hit/, 'which does not shake either')
 })
 
+// A trainer whose battle has no opponent yet sees it as an onlooker does
+// (sideFor finds no two sides), so a float must name their side that way too.
+// A waiting battle has no damage today; the side names must agree regardless.
+test('floats and the board name a side the same way, even for a trainer still waiting', () => {
+  const b = battle({
+    status: 'waiting', sides: [battle().sides[0]],
+    log: [{ turnNumber: 1, text: 'pikachu was hit', target: 'pikachu', damage: 4 }],
+  })
+  const html = board({ b, me: 'ash', sel: ZERO, rejected: '', now: Date.now() })
+  assert.match(html, /id="mon-side0-0"[^>]*>\s*<div class="float/)
+})
+
 test('an onlooker sees the battle log', () => {
   assert.match(watched(), /id="log"[^>]*>.*pikachu hit staryu/)
 })

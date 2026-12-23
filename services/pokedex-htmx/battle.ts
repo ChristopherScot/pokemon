@@ -56,12 +56,13 @@ function bornAt(battleId: string, i: number, now: number): number {
 }
 
 // Where a side sits on this viewer's board, which names its elements' ids.
+// `viewer` is the index of the viewer's own side, or -1 for anyone watching.
 // A trainer sees `me` and `them`; an onlooker has neither, so each side is
 // named by its place in the battle, and no two sides share an id.
-export const slotPrefix = (si: number, mineIdx: number): string =>
-  mineIdx === -1 ? `side${si}` : si === mineIdx ? 'me' : 'them'
+const slotPrefix = (si: number, viewer: number): string =>
+  viewer === -1 ? `side${si}` : si === viewer ? 'me' : 'them'
 
-export function floatsFor(b: Battle, mineIdx: number, now = Date.now()): Float[] {
+export function floatsFor(b: Battle, viewer: number, now = Date.now()): Float[] {
   const out: Float[] = []
   b.log.forEach((e, i) => {
     if (e.damage === undefined || e.damage === null || !e.target) return
@@ -70,7 +71,7 @@ export function floatsFor(b: Battle, mineIdx: number, now = Date.now()): Float[]
       const at = side.team.findIndex((p) => p.name === e.target)
       if (at < 0) continue
       const band = effectBand(e.effectiveness)
-      const slot = `${slotPrefix(si, mineIdx)}-${at}`
+      const slot = `${slotPrefix(si, viewer)}-${at}`
       out.push({
         id: `f-${i}-${slot}`,
         slot,
@@ -259,7 +260,7 @@ export const sideFor = (b: Battle, me: string): { mine: Side; theirs: Side } | n
   return { mine: b.sides[i], theirs: b.sides[1 - i] }
 }
 
-function spectating(b: Battle, floats: Float[]): string {
+function spectating(b: Battle, floats: Float[], prefix: (si: number) => string): string {
   const joinable = b.status === 'waiting' && b.sides.length < 2
   const head = joinable
     ? 'this battle is waiting for an opponent'
@@ -267,7 +268,7 @@ function spectating(b: Battle, floats: Float[]): string {
 
   return `<div class="banner theirs" id="banner" role="status" aria-live="polite">${esc(head)}</div>` +
     b.sides.map((side, si) =>
-      sideBlock(side.trainer, side.team, slotPrefix(si, -1), null, floats, false, -1)).join('') +
+      sideBlock(side.trainer, side.team, prefix(si), null, floats, false, -1)).join('') +
     log(b, '') +
     (joinable
       ? `<div class="pick" id="pick"><a class="btn" href="/?join=${encodeURIComponent(b.id)}">` +
@@ -322,9 +323,12 @@ export function board(
   { b: Battle; me: string; sel: Turn; rejected: string; now?: number },
 ): string {
   observe(b, now)
-  const mineIdx = b.sides.findIndex((s) => s.trainer === me)
-  const floats = floatsFor(b, mineIdx, now)
+  // One decision names every side on this board, its floats included: the
+  // viewer's side, or -1 whenever the board is a watching one.
   const sides = sideFor(b, me)
+  const viewer = sides ? b.sides.indexOf(sides.mine) : -1
+  const prefix = (si: number) => slotPrefix(si, viewer)
+  const floats = floatsFor(b, viewer, now)
 
   const live = b.status !== 'finished'
   const url = `/battle/${encodeURIComponent(b.id)}/board`
@@ -334,7 +338,7 @@ export function board(
     ? `<div class="board" id="board" hx-disinherit="*"${choosing(url)}>${poll(url)}`
     : `<div class="board${won ? ' won' : ''}" id="board">`
 
-  if (!sides) return open + spectating(b, floats) + `</div>`
+  if (!sides) return open + spectating(b, floats, prefix) + `</div>`
 
   const { mine, theirs } = sides
   const myTurn = b.status === 'active' && b.turn === me
@@ -342,8 +346,8 @@ export function board(
 
   return open +
     banner(b, me, myTurn) +
-    sideBlock(theirs.trainer, theirs.team, 'them', 'them', floats, myTurn, turn.target) +
-    sideBlock('you', mine.team, 'me', 'me', floats, myTurn, turn.attacker) +
+    sideBlock(theirs.trainer, theirs.team, prefix(b.sides.indexOf(theirs)), 'them', floats, myTurn, turn.target) +
+    sideBlock('you', mine.team, prefix(viewer), 'me', floats, myTurn, turn.attacker) +
     (myTurn ? pick(b, mine, theirs, turn) : '') +
     log(b, rejected) +
     `</div>`
