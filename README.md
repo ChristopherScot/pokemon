@@ -21,7 +21,7 @@ the tools below and open Docker Desktop.
 
 ```sh
 brew install go node git
-brew install --cask docker
+brew install --cask docker-desktop
 ```
 
 You can run the game locally without cluster access.

@@ -39,18 +39,18 @@ PG_UP := docker compose -f services/pokedex/compose.yaml up -d --wait
 
 .PHONY: help
 help:
-	@echo "pokemon — one repo, six services"
+	@echo "Pokédex API and five clients"
 	@echo
-	@echo "  make setup        check tools, install deps, start postgres"
+	@echo "  make setup        check tools, install dependencies and seed Postgres"
 	@echo "  make build        build every service"
-	@echo "  make test         test every service"
-	@echo "  make run          API + both front ends together"
-	@echo "  make db           just start postgres"
-	@echo "  make seed         load the 100 pokemon"
-	@echo "  make regen        homelabctl regen in each service it manages (what CI checks)"
-	@echo "  make tidy         go mod tidy every Go service"
-	@echo "  make clean        stop postgres, remove build output"
-	@echo "  make quickstart-check   clone HEAD, check setup + run work (minutes)"
+	@echo "  make test         test all services (see README to protect your saved trainer)"
+	@echo "  make run          start the API and both front ends"
+	@echo "  make db           start Postgres"
+	@echo "  make seed         load 100 Pokémon and their moves"
+	@echo "  make regen        regenerate the API and clients and tidy the other Go modules"
+	@echo "  make tidy         run go mod tidy in every Go module"
+	@echo "  make clean        discard the local Postgres data and remove both web builds"
+	@echo "  make quickstart-check   try make setup and make run in a fresh clone of HEAD"
 	@echo
 	@echo "  per service:  make test-pokedex   make build-pokedex-htmx   make run-web"
 	@echo
