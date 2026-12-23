@@ -231,7 +231,11 @@ for the digest pinned by Image Updater.
 
 After a successful build on `main`, the [API workflow](../../.github/workflows/pokedex.yaml)
 pushes a repository tag named `v<info.version>` if it's missing.
-Use that commit for both clients. Publish the npm package first so
+Check that the tag points to the intended release commit. Older CLI,
+TUI and mobile releases also used unprefixed version tags. If another
+release owns the tag, choose a new version before publishing.
+
+Use the same commit for both clients. Publish the npm package first so
 you can catch a build failure before tagging the Go module. If you
 need to change the tagged source, bump the spec version and regenerate
 the clients. Keep published versions tied to their original commits.
