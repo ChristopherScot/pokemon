@@ -9,7 +9,8 @@
 # process start time in /metrics. It needs no running API.
 #
 # Set DEV_WATCH_PORT to use a port other than 19101. DEV_WATCH_TIMEOUT
-# sets the wait for a build or restart in seconds (default 60).
+# sets how long to wait for Vite's first build message or a new server
+# start time (default 60 seconds).
 # CI skips this check. Run it after changing Vite or either dev script.
 set -euo pipefail
 
