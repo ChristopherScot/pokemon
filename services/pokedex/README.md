@@ -1,13 +1,22 @@
 # pokedex
 
-Owned by me-myself-and-i.
+The API serves the Pokemon catalogue and runs battles for the React,
+HTMX, TUI, CLI and Android clients. The server checks each turn,
+calculates damage and records the winner. The `me-myself-and-i` team owns
+this service.
 
-## Usage
+## Run the API
 
-The API, and the only service with a database. It owns the pokédex data
-and every rule of a battle — damage, type effectiveness, whose turn it
-is — so the five clients (two web front ends, a TUI, a CLI and an
-Android app) never re-implement any of it.
+Run these commands in `services/pokedex`. For a quick look, start with
+`DATABASE_URL` unset. The API reads the embedded catalogue and keeps
+trainers and battles in memory until the process stops.
+
+```sh
+make run
+```
+
+The default port is 3000. Set `PORT` to change it. In another terminal,
+try a lookup or check the lobby.
 
 ```sh
 curl localhost:3000/pokemon/pikachu
@@ -15,44 +24,158 @@ curl localhost:3000/types
 curl localhost:3000/trainers/waiting
 ```
 
-Battles are `POST /battles`, `POST /battles/{id}/join` and
-`POST /battles/{id}/turn`, all authenticated with an
-`X-Trainer-Token` from `POST /trainers`. `openapi.yml` is the full
-list.
+### Run with Postgres
 
-### The spec is the source of truth
-
-`openapi.yml` describes this API. Everything else is generated from it:
-
-| path | what | regenerate with |
-|---|---|---|
-| `api/oas_*.go` | server interface, types, validation, Go client | `homelabctl regen` |
-| `clients/ts/schema.d.ts` | TypeScript types | `homelabctl regen` |
-
-**Change the API in `openapi.yml`, never in Go.** Add a path, run
-`homelabctl regen`, and the build will fail until you write the handler:
-
-```
-service does not implement api.Handler (missing method GetThing)
+```sh
+docker compose up -d --wait
+export DATABASE_URL='postgres://postgres:test@127.0.0.1:15432/pokedex?sslmode=disable'
+go run . seed
+make run
 ```
 
-That is the point — the code cannot drift from the spec, because it will
-not compile if it does. CI runs `homelabctl regen` and fails on a diff, so
-a spec change cannot merge without the code that matches it.
+The seed command applies pending migrations, loads the embedded
+`pokedex.json` into Postgres and exits. Normal startup runs migrations and
+loads the catalogue into memory. It fails if the Pokemon or move table is
+empty. The startup log identifies the store in use.
 
-### Calling this service
+With `DATABASE_URL` set, trainers and battles survive API restarts. The
+local Compose container stores Postgres data on tmpfs, so stopping that
+container discards its data. Seed it again after restarting it.
+
+`GET /healthz` checks whether the API responds. `GET /readyz` also pings
+Postgres when configured and returns 503 if the ping fails.
+
+## Battles
+
+Register a name with `POST /trainers`. Save the token from the response
+and send it as `X-Trainer-Token` on battle writes. Anyone with that token
+can play as that trainer.
+
+1. Open an invitation with `POST /battles`. Each trainer can have one
+   waiting invitation at a time.
+2. Another trainer can find it at `GET /trainers/waiting` and join with
+   `POST /battles/{id}/join`. Both players can name up to three Pokemon.
+   The server fills empty slots at random.
+3. The opener moves first. Send zero-based attacker, move and target
+   indices to `POST /battles/{id}/turn`. Poll `GET /battles/{id}` and
+   redraw the battle when `version` increases.
+
+[openapi.yml](openapi.yml) lists the request bodies and responses.
+
+## Test
+
+```sh
+make test
+```
+
+This target runs `go vet ./...` and `go test -race ./...` locally and in CI.
+[Makefile.local](Makefile.local) starts Postgres with Compose and supplies
+`POKEDEX_TEST_DSN` unless you set it yourself. Use a dedicated test
+database if another checkout might restart the shared Compose container.
+
+Outside CI, plain `go test ./...` skips database tests without a DSN. CI
+fails in that case and disables test caching. To run the database tests
+directly against the running Compose instance, set the DSN for that command.
+
+```sh
+POKEDEX_TEST_DSN='postgres://postgres:test@127.0.0.1:15432/pokedex?sslmode=disable' \
+  go test -race ./...
+```
+
+Each run creates a schema and sets `search_path` before the tests drop
+and recreate tables. Keep table names unqualified in migrations. A name
+such as `public.battles` would bypass the test schema.
+`TestMigrationsNameNoSchema` checks for common schema prefixes.
+
+`TestAWholeGameOverPostgres` plays through to a winner, reloading the
+battle between turns. The database stores battle state as JSON. A past
+bug left the fields of `baseStats` unexported, so the JSON encoder
+dropped them and damaging hits fell to one point after a reload. The
+in-memory store skips serialization.
+
+## Change the API
+
+Edit [openapi.yml](openapi.yml), bump `info.version` for API changes and
+run `homelabctl regen`. Implement new operations on `service` in
+[server.go](server.go) or [battle_handlers.go](battle_handlers.go).
+The compiler reports missing methods on `api.Handler`. CI reruns
+generation and fails if tracked output changes.
+
+| Source | Generated output |
+| --- | --- |
+| `openapi.yml` | `api/oas_*_gen.go` contains the server interface, validation, Go types and client |
+| oapi-gen templates | `api/client.go`, `api/paging.go` and `api/paging_ops.go` add transport defaults and cursor iteration |
+| `openapi.yml` and oapi-gen | `clients/ts/` contains the TypeScript client, types and transport |
+
+[generate_clients.go](generate_clients.go) pins oapi-gen. Its repository
+contains the generated transport tests for retries, circuit breaking and
+`Retry-After`. Edit the templates there to change the generated wrappers.
+
+### The database layer
+
+For schema changes, add a file named `<version>_<name>.sql` under
+[migrations/](migrations/) with a new, higher number. The service records
+applied versions in `schema_migrations`. Editing or reverting a file
+cannot undo a migration on an existing database. Use a new migration and
+keep previous numbers reserved.
+
+After changing [queries/](queries/) or adding a migration, regenerate the
+Go database package in `internal/dbgen/` with the version of sqlc recorded
+in its file headers.
+
+```sh
+go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate
+```
+
+### Test consumers before publishing
+
+The Go clients use a `replace` directive in each `go.mod` to import
+`../pokedex`. Both web front ends link `@christopherscot/pokedex-client`
+to `file:../pokedex/clients/ts`. You can test an API change with all five
+clients before publishing a package.
+
+Run `make test` at the repository root to start Postgres and test all
+services. To check one consumer after regeneration, run its own
+`make test`. For example, from this directory use
+`make -C ../pokedex-web test`.
+
+Both web Makefiles rebuild `clients/ts/dist/` before typechecking and
+running tests. Calling `npm test` alone can pick up a previous build.
+The web app's `build:client` npm script builds its browser assets.
+Restart `npm run dev` after rebuilding the linked API client because the
+Vite watcher can miss edits through the symlink.
+
+Keep `resolve.preserveSymlinks` in the Vite configs and
+`--preserve-symlinks` in the Node source scripts. These settings let
+the linked client resolve packages from the consumer's `node_modules`.
+The API client uses `fetch` and has no runtime dependencies. If you add
+one, check that both consumers install a compatible version.
+
+### The consumer's CI has to watch this directory
+
+Include the API inputs in both `push` and `pull_request` path filters.
+Go reads the module and its imported packages. The web workflows rebuild
+the linked client and use TypeScript to catch incompatible field changes
+that a Vite build can miss.
+
+| Consumers | Additional paths |
+| --- | --- |
+| CLI, TUI and mobile | `services/pokedex/**` |
+| Web and HTMX | `services/pokedex/clients/ts/**` and `services/pokedex/openapi.yml` |
+
+## Call the API from Go
+
+Import `github.com/christopherscot/pokemon/services/pokedex/api`. Pass
+your application's name as the second argument. The client sends it in
+`Client-Name` and reports the spec version in `Client-Version`.
 
 ```go
 c, err := api.New(url, "your-service-name")
 ```
 
-The second argument is YOUR service's name, not the one being called: it
-goes out as `Client-Name`, so whoever operates this service can tell who
-is calling.
-
-With no options that gives a 5s timeout, one retry, `Retry-After` obeyed
-up to 30s, and no breaker. One retry rather than five, because five can
-mean five times the traffic to a dependency that is already struggling.
+Each attempt has a five-second timeout. By default the client retries an
+eligible request once, skips retries for POST and stops if `Retry-After`
+exceeds 30 seconds. The circuit breaker starts disabled.
 
 ```go
 c, err := api.New(url, "your-service-name",
@@ -61,11 +184,9 @@ c, err := api.New(url, "your-service-name",
 )
 ```
 
-`WithBreaker` opens the circuit when half the requests in a ten-second
-window fail, once there have been twenty of them, and lets one through
-every thirty seconds to see whether the dependency is back. A rate
-rather than a run of failures, so a dependency failing two requests in
-every three trips it. Change a figure with `WithBreakerPolicy`:
+`WithBreaker` opens the circuit when at least half of 20 or more counted
+requests fail in a ten-second window. After 30 seconds it allows one
+probe. Set a different threshold with `WithBreakerPolicy`.
 
 ```go
 p := api.DefaultBreakerPolicy()
@@ -73,258 +194,33 @@ p.FailPercent = 80
 c, err := api.New(url, "your-service-name", api.WithBreakerPolicy(p))
 ```
 
-### Tracing
-
-`WithTransport` takes any `http.RoundTripper`, which is the seam
-OpenTelemetry's instrumentation plugs into:
-
-```go
-api.WithTransport(otelhttp.NewTransport(http.DefaultTransport))
-```
-
-Retries live above the transport, so a retried request produces one
-span per attempt rather than one span with a retry count.
-
-## Build
-
-```sh
-docker compose up -d             # postgres, on :15432
-make run                         # PORT=3000 by default
-wgo run .                        # the same, restarted on every save
-homelabctl regen                 # after editing openapi.yml
-homelabctl check deploy          # deploy manifests and spec problems
-homelabctl diff                  # what would change in the GitOps repo
-```
-
-Run it with `DATABASE_URL` set, or you get the in-memory store and the
-pokédex compiled into the binary — which is not what production does.
-The startup log says which one you got.
-
-### Layout
-
-```
-openapi.yml          the API contract
-main.go              process lifecycle: logging, timeouts, shutdown
-server.go            handlers, metrics middleware, route mounting
-api/                 generated, plus two files that are not:
-  client.go            timeouts, retries, circuit breaking
-  paging.go            cursor iteration as a range loop
-clients/ts/          the TypeScript client
-deploy/              Kubernetes manifests, rendered from config.yaml
-config.yaml          what this service is, for homelabctl
-```
-
-`server.go` is the seam: a service whose shape the spec cannot express - a
-reverse proxy, say - replaces that one file with a hand-written
-`handler()`, and everything else stays as generated. Its header lists what
-a replacement has to keep.
-
-`api/client.go` and `api/paging.go` come from oapi-clientgen rather than
-ogen, and live in `api/` on purpose: a consumer imports that package, and
-getting the protocol client without the defaults would be worse than
-useless. Change them in oapi-clientgen's templates — `make regen`
-rewrites them here.
-
-### Changing the API and its consumers in one commit
-
-Every consumer in this repo builds against the client in this directory,
-not against a published one. So an API change is testable across all four
-services before it is committed, and lands as a single commit rather than
-a spec PR, a publish, and a follow-up PR per consumer.
-
-Two mechanisms, one per language:
-
-| consumer | wiring | where |
-|---|---|---|
-| pokedex-cli, pokedex-tui, pokedex-mobile | `replace ... => ../pokedex` | their `go.mod` |
-| pokedex-web, pokedex-htmx | `"@christopherscot/pokedex-client": "file:../pokedex/clients/ts"` | their `package.json` |
-
-The loop:
-
-```sh
-cd services/pokedex
-$EDITOR openapi.yml              # change the contract
-homelabctl regen                 # rewrites api/ AND clients/ts/
-go test ./...                    # server matches the new spec
-
-cd ../pokedex-cli && go test ./...     # sees it immediately
-cd ../pokedex-tui && go test ./...
-cd ../pokedex-web && npm test          # also immediately
-```
-
-Nothing is published in that loop. `npm publish` happens in CI, only when
-`info.version` names a version not already on npm — a deploy that does not
-touch the spec publishes nothing.
-
-### Two things that make the web side work
-
-`file:` symlinks the client into `node_modules`, and that has two
-consequences worth knowing before you touch either file:
-
-- **The consumer builds the client.** It ships TypeScript and compiles
-  to `dist/`, which npm resolves `main` into - but npm does not run a
-  `file:` dependency's own lifecycle scripts, so nothing builds it
-  unless the consumer does. That is the `client` target in each
-  Makefile and the matching step in each Dockerfile. Without it `tsc`
-  reports the package as missing entirely, which sends you looking in
-  the wrong place.
-- **`resolve.preserveSymlinks: true` in both vite configs, and
-  `--preserve-symlinks` on the `node` scripts.** Resolution follows the
-  symlink to its REAL path, walks up from `services/pokedex/clients/ts/`
-  looking for `node_modules`, finds none, and fails. This is true of
-  Node and of the bundler alike - Node realpaths by default, which is
-  exactly what the flag turns off. Miss the vite side and the container
-  build fails; miss the node side and `npm start` and `dev:fast` fail
-  while the tests still pass, because vitest resolves through vite.
-
-### Where the transport tests live
-
-`api/` and `clients/ts/` report no test files, and that is deliberate.
-
-The retries, the breaker and the `Retry-After` handling are generated
-from one template per language in oapi-clientgen, and its own CI
-renders a client and runs the suite against it - 29 Go tests and 32
-TypeScript ones, covering the same edges in both. They used to ship
-here as `api/client_test.go`, which meant every consumer ran a
-byte-identical copy of tests for somebody else's template, and a
-failure landed in a file that correctly says "do not edit" in front of
-someone who could do nothing about it.
-
-What protects this repo is the regen drift check in CI: it runs
-`homelabctl regen` and fails on any diff, so the committed client
-cannot drift from the generator that is tested.
-
-### Restart `npm run dev` after regen
-
-`vite build --watch` does not see edits made through the symlink, so a
-`homelabctl regen` while the dev server is running leaves it serving the
-previous client. Restart it. Editing pokedex-web's own files still
-triggers a rebuild normally.
-
-### If the client gains a dependency
-
-It has none. The generated client is self-contained: its transport is
-`fetch`, and the resilience around it is plain TypeScript.
-
-That is worth keeping. npm does not install a symlinked package's own
-dependencies, so any runtime dependency the client gained would have to
-be declared in every consumer as well - and a MISSING one fails loudly
-while a SKEWED one does not. Two independent version ranges with
-nothing holding them in step is a silent wrong-version bug, which is
-why having zero is better than having one well-documented one.
-
-### The consumer's CI has to watch this directory
-
-Both mechanisms above make `services/pokedex/` a build input to the
-consumer, and a path filter that only lists the consumer's own directory
-will skip the job that would have caught a breaking change.
-
-So each consumer's workflow also triggers on this directory, in its
-`push` and `pull_request` filters alike:
-
-| wiring | also triggers on |
-|---|---|
-| `replace` | `services/pokedex/**` |
-| `file:` | `services/pokedex/clients/ts/**` and `services/pokedex/openapi.yml` |
-
-Any new consumer adds its wiring's row to both filters.
-
-`replace` takes the whole directory because Go builds the packages a
-consumer imports from here, and the packages those import, and reads this
-module's `go.mod` as well. A list of the packages imported today would be
-a copy of the import graph that nothing updates.
-
-The `file:` side matters more than it sounds, because `vite build` does
-not typecheck - a renamed field compiles fine and renders as a dash. The
-typecheck that the workflow's `make test` runs is what catches it, so a
-filter that skips that workflow lets the break ship.
-
-### Versions, and what does not bump
-
-Three separate things, and only the middle one is tied to the spec:
-
-| | when it changes |
-|---|---|
-| deployed image | every merge to main - image-updater watches the `:latest` digest |
-| client version | only when `info.version` changes in `openapi.yml` |
-| npm publish | only when that version is not already on npm |
-
-A deploy does not bump a client version. `file:` keeps the consumer on
-whatever the spec currently says, so the dependency range never needs
-editing - which is what previously let pokedex-web sit on `^0.6.0` while
-the spec had moved to 0.7.0.
-
-## Testing
-
-```sh
-make test                        # what CI runs; starts postgres first
-```
-
-### Why a real database matters here
-
-Battle state round-trips through postgres as JSON, so a field the
-encoder cannot see is lost there and nowhere else. That is not
-hypothetical: `baseStats` had unexported fields, every reloaded
-combatant fought with zero attack and defense, and every move in the
-game dealt exactly 1 damage. The in-memory store never serialises
-anything, so nothing caught it.
-
-The tests that need a database skip without a DSN, **and a skip reads as
-a pass**. `make test` gives them one: unless `POKEDEX_TEST_DSN` is
-already set, it starts the postgres in `compose.yaml` (it needs docker)
-and points the tests at it. To run them with plain `go test`:
-
-```sh
-docker compose up -d
-POKEDEX_TEST_DSN=postgres://postgres:test@127.0.0.1:15432/pokedex?sslmode=disable \
-  go test ./...
-```
-
-Each run gets its own schema, named for its process, and drops it on
-the way out - so runs can overlap, and none of them touches the data
-you have been developing against. It works by pointing `search_path`
-at that schema, which only redirects a query that names no schema
-itself: write `public.battles` in a migration and the suite goes back
-to dropping whatever the DSN points at. `TestMigrationsNameNoSchema`
-is what stops that happening quietly.
-
-That includes `TestAWholeGameOverPostgres`, which plays a battle from
-registration to a winner. CI runs `make test`, so it runs these tests
-against the same `compose.yaml` container. In CI a missing
-`POKEDEX_TEST_DSN` fails the run instead of letting them skip.
-
-The same container also closes the gap between a local run and a
-deployed one. `DATABASE_URL` switches BOTH halves together — the pokedex
-is loaded from the database instead of the embedded JSON, and battles go
-to the postgres store instead of memory — so this is what production
-does, not an approximation of it:
-
-```sh
-docker compose up -d
-DATABASE_URL=postgres://postgres:test@127.0.0.1:15432/pokedex?sslmode=disable go run . seed
-DATABASE_URL=postgres://postgres:test@127.0.0.1:15432/pokedex?sslmode=disable go run .
-```
-
-Without `DATABASE_URL` the server still starts — embedded pokedex, state
-in memory — which is fine for a quick look at an endpoint, and the log
-line says which one you got. It is not where you confirm a battle works.
-
-Bump `info.version` in `openapi.yml` when the API changes, then
-`homelabctl regen` — it syncs the version the clients report. CI tags the
-repo on a version change, and that tag is how both clients are released:
-
-```sh
-go get github.com/christopherscot/pokedex@v0.2.0
-npm install git+https://github.com/christopherscot/pokedex#v0.2.0
-```
+For OpenTelemetry tracing, pass
+`api.WithTransport(otelhttp.NewTransport(http.DefaultTransport))` to
+`api.New`. The client retries above the transport, so each attempt gets
+its own span.
 
 ## Deploy
 
-Push to main. CI builds the image; argocd-image-updater sees the new digest
-and commits it to the homelab repo; ArgoCD syncs it. No homelab credential
-lives in this repo.
+Edit [config.yaml](config.yaml) for service settings and patches, or
+[db.yaml](db.yaml) and [networkpolicy.yaml](networkpolicy.yaml) for the
+raw Kubernetes resources.
 
-`deploy/` is rendered from `config.yaml`. Adjust it with `patches` there,
-keyed by resource kind, rather than editing the manifests — a patch merges
-into what the tool generates, so later convention changes still reach this
-service.
+```sh
+homelabctl diff
+homelabctl render
+homelabctl check deploy
+```
+
+`diff` compares a fresh render against `deploy/`, ignoring comments and
+masking image references. Commit the rendered manifests with their
+sources. CI runs `render` and checks the tracked files in `deploy/`.
+
+On a matching push to `main`, the [service workflow](../../.github/workflows/pokedex.yaml)
+builds and pushes the image. Argo CD reads `deploy/pokedex/` from this
+repository. Check the live Application's `spec.source.kustomize.images`
+for the digest pinned by Image Updater.
+
+After a successful build on a push to `main`, the tag job checks for a
+repository tag named `v<info.version>` and pushes it if missing.
+[publish.yaml](../../.github/workflows/publish.yaml) accepts `v*` tag
+pushes or a manual dispatch and skips client versions already on npm.
