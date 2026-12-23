@@ -1,10 +1,8 @@
 package main
 
-// Add service-specific //go:generate directives here. CI runs
-// `go generate ./...` and checks the resulting diff. Keep local directives
-// out of generate_clients.go because `homelabctl regen` rewrites it.
+// Keep service generators here. homelabctl regen overwrites
+// generate_clients.go.
 
-// sqlc builds internal/dbgen from migrations and queries. Pin the
-// version because each generated file includes it in the header.
+// Pin sqlc because its version appears in every generated header.
 //
 //go:generate go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate

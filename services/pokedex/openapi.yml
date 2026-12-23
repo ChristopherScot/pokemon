@@ -1,10 +1,8 @@
-# Edit the API here and run `homelabctl regen` to rebuild the server
-# interface and both clients. Implement new operations on service.
 openapi: 3.0.3
 info:
   title: pokedex
-  # Bump this version for API changes. Clients send it in Client-Version.
-  # Keep the two-space indent and omit quotes. CI reads this line with awk.
+  # Bump this for API changes. The tag job expects two spaces before version
+  # and an unquoted value.
   version: 0.10.0
   description: pokedex, owned by me-myself-and-i.
 
@@ -52,8 +50,6 @@ paths:
       description: >
         Read one page at a time. Even with the default limit, check nextCursor
         for another page.
-      # Use the generator's defaults for a single results array,
-      # an after parameter and a nextCursor response field.
       x-oapi-gen-pagination: {}
       parameters:
         - name: type
@@ -277,9 +273,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-        # Return 400 through default. Listing a second Error response
-        # would make ogen change the 409 type from *api.Error to
-        # RegisterTrainerConflict, breaking Register and the handler.
+        # Keep 400 under default. A second named Error response changes the
+        # generated 409 type from *api.Error to RegisterTrainerConflict.
         default:
           description: A name that is blank once trimmed (400), or an unexpected error.
           content:
@@ -309,9 +304,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
-  # Clients submit turns and poll for changes. This keeps battle rules
-  # on the server and uses the generated HTTP clients without requiring
-  # WebSocket upgrades at ingress.
   /battles:
     post:
       operationId: createBattle

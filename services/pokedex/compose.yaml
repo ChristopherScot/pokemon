@@ -1,26 +1,19 @@
-# The root Makefile uses this database for development. In this service,
-# `make test` starts it unless POKEDEX_TEST_DSN points elsewhere.
-# The database tests cover JSON persistence that the in-memory store skips.
 services:
   postgres:
     image: postgres:16-alpine
-    # Keep these values in sync with both Makefiles and READMEs.
-    # Find the connection strings with `git grep -n -e 15432 -e 'postgres:test@'`.
     environment:
       POSTGRES_PASSWORD: test
       POSTGRES_DB: pokedex
-    # Leave port 5432 free for a local Postgres installation. Bind to
-    # loopback because the test credentials grant superuser access.
+    # Bind to loopback. The test credentials grant superuser access.
     ports:
       - "127.0.0.1:15432:5432"
-    # The image starts a temporary socket-only server during setup.
-    # Check TCP so the tests can connect as soon as the check passes.
+    # The temporary setup server accepts socket connections before TCP is
+    # ready.
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d pokedex"]
       interval: 2s
       timeout: 3s
       retries: 15
-    # Stopping the container discards the data. Rerun the seed command
-    # before using the API with this database again.
+    # Stopping the container erases the database. Seed it again after restart.
     tmpfs:
       - /var/lib/postgresql/data

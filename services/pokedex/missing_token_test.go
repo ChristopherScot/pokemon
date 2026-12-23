@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// The generated router checks the header before dispatching to a handler.
-// A request without a token must still get the 401 used for unknown tokens.
+// The generated router can reject a missing header before the handler runs.
+// Clients need the same 401 as for an unknown token.
 func TestAMissingTrainerTokenIsUnauthorized(t *testing.T) {
 	h := newHandler(t)
 	for _, req := range []struct{ name, path, body string }{

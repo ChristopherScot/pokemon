@@ -1,15 +1,10 @@
--- A trainer can have one open invitation. In a production test, eight
--- of twelve concurrent requests with the same token passed the old
--- count-then-insert check and created battles.
---
--- Postgres needs the opener's token on the battles row to enforce
--- uniqueness across invitations. Copy it from side 0 while waiting.
--- A join clears the token, freeing the trainer to open another battle.
--- A new trainer who reclaims the name gets a different token.
+-- Eight of twelve concurrent requests with one token created invitations in a
+-- production test. A unique index on the opener's token closes the race.
+-- Joining clears the token, and a trainer who reclaims a name gets a new
+-- token.
 ALTER TABLE battles ADD COLUMN IF NOT EXISTS waiting_for_token text;
 
--- Backfill the oldest waiting battle for each opener. The unique
--- index would reject a second row with the same token.
+-- Backfill only the oldest invitation per opener to avoid duplicate keys.
 UPDATE battles b
 SET waiting_for_token = s.trainer_token
 FROM battle_sides s

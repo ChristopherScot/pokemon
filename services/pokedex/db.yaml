@@ -1,6 +1,3 @@
-# One CloudNativePG instance stores the catalogue and game state.
-# The API reads the connection URI from the pokedex-db-app Secret.
-#
 # Argo CD can prune this Cluster and its storage if you remove db.yaml
 # from config.yaml's manifests. Seeding restores the catalogue from
 # pokedex.json. Recovering trainers or battles requires a backup.
@@ -11,9 +8,7 @@ metadata:
 spec:
   instances: 1
 
-  # Postgres defaults to no limit for both timeouts. Bound long queries
-  # and release locks held by sessions that go idle in a transaction.
-  # These limits also apply to migrations.
+  # These timeouts also apply to migrations.
   postgresql:
     parameters:
       statement_timeout: "10s"
@@ -21,8 +16,6 @@ spec:
   monitoring:
     enablePodMonitor: true
   storage:
-    # The seed data fits in a few MB. Battle sweeps limit the history
-    # kept in the database.
     size: 2Gi
     storageClass: longhorn
   resources:
@@ -36,9 +29,8 @@ spec:
       database: pokedex
       owner: pokedex
 
-  # Archive WAL and base backups under this cluster's S3 prefix.
-  # Keep the backup credentials scoped to pokedex/* so the API database
-  # cannot write to another cluster's backups.
+  # Scope backup credentials to pokedex/* so this cluster can't overwrite
+  # another cluster's backups.
   backup:
     barmanObjectStore:
       destinationPath: "s3://cscot-homelab-pg-backups/pokedex"
@@ -53,11 +45,9 @@ spec:
         compression: gzip
     retentionPolicy: "30d"
 ---
-# The object store configuration sets the destination. This schedule
-# starts a daily base backup at 05:15. CloudNativePG puts seconds first
-# in its six-field cron expression. The 05:15 slot leaves 15 minutes
-# for the monitoring backup. A destination alone once left this
-# cluster without a base backup until the 36-hour alert fired.
+# The object store alone does not schedule base backups. CloudNativePG puts
+# seconds first. Starting at 05:15 leaves 15 minutes for the monitoring
+# backup.
 apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup
 metadata:

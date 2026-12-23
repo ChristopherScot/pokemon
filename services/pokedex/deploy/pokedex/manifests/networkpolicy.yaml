@@ -1,6 +1,5 @@
-# This policy selects the API pods. Each ingress rule allows the whole
-# source namespace to reach port 3000, including the metrics endpoint.
-# A deny-all egress test in a scratch namespace blocked DNS here.
+# All pods in each allowed ingress namespace can reach both the API
+# and /metrics on port 3000.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -11,9 +10,6 @@ spec:
       app: pokedex
   policyTypes: [Ingress, Egress]
   ingress:
-    # Allow both ingress controllers and both front ends. A missing
-    # namespace can leave a healthy front end returning 502 on API calls,
-    # as happened with pokedex-htmx.
     - from:
         - namespaceSelector:
             matchLabels:
@@ -39,7 +35,6 @@ spec:
         - protocol: TCP
           port: 3000
   egress:
-    # Allow DNS over UDP and TCP.
     - to:
         - namespaceSelector:
             matchLabels:
@@ -49,8 +44,6 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
-    # Match the local Postgres cluster by label so replacement pods
-    # retain access from the API.
     - to:
         - podSelector:
             matchLabels:

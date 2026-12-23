@@ -1,15 +1,14 @@
 # pokedex
 
-The API serves the Pokemon catalogue and runs battles for the React,
-HTMX, TUI, CLI and Android clients. The server checks each turn,
-calculates damage and records the winner. The `me-myself-and-i` team owns
-this service.
+The five clients share this Go service for Pokédex lookups and battles.
+It checks each turn, calculates damage and records the winner.
+The `me-myself-and-i` team owns the service.
 
 ## Run the API
 
-Run these commands in `services/pokedex`. For a quick look, start with
-`DATABASE_URL` unset. The API reads the embedded catalogue and keeps
-trainers and battles in memory until the process stops.
+Start in `services/pokedex`. Leave `DATABASE_URL` unset to use the
+embedded catalogue. In this mode, restarting the API clears trainers
+and battles.
 
 ```sh
 make run
@@ -91,11 +90,9 @@ and recreate tables. Keep table names unqualified in migrations. A name
 such as `public.battles` would bypass the test schema.
 `TestMigrationsNameNoSchema` checks for common schema prefixes.
 
-`TestAWholeGameOverPostgres` plays through to a winner, reloading the
-battle between turns. The database stores battle state as JSON. A past
-bug left the fields of `baseStats` unexported, so the JSON encoder
-dropped them and damaging hits fell to one point after a reload. The
-in-memory store skips serialization.
+`TestAWholeGameOverPostgres` reloads a battle between turns. This
+catches serialization errors that in-memory tests miss, such as a
+lost `baseStats` field that reduces hits to one point of damage.
 
 ## Change the API
 
@@ -172,7 +169,7 @@ add it to [homelabctl's package template](https://github.com/ChristopherScot/hom
 Regeneration replaces the client's `package.json`. The Makefiles and
 Dockerfiles run `npm ci` in `clients/ts/` to install its dependencies.
 
-### CI paths for consumers
+### CI triggers for client tests
 
 Include the API inputs in both `push` and `pull_request` path filters.
 Go reads the module and its imported packages. The web workflows rebuild

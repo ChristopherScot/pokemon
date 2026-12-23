@@ -10,8 +10,6 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// The readiness probe checks the HTTP status. Exercise the generated
-// server to verify that a failed ping reaches the probe as 503.
 func TestReadyzReturns503WhenTheDatabaseIsUnreachable(t *testing.T) {
 	s := service{
 		dex:     &pokedex{},

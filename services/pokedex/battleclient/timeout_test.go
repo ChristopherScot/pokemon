@@ -8,10 +8,7 @@ import (
 	"time"
 )
 
-// A server that accepts the connection and stalls used to hang the
-// client because ogen's default HTTP client has no timeout.
 func TestAStalledPokedexDoesNotHangTheCaller(t *testing.T) {
-	// Release the handler before closing the test server.
 	release := make(chan struct{})
 	stalled := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		<-release
@@ -33,7 +30,6 @@ func TestAStalledPokedexDoesNotHangTheCaller(t *testing.T) {
 		t.Fatal("a server that never answers returned no error")
 	}
 	// Allow scheduling delays beyond the five-second attempt timeout.
-	// A retried request could exceed this limit.
 	if elapsed > 10*time.Second {
 		t.Errorf("Create waited %v for a server that never answers: %v", elapsed, err)
 	}

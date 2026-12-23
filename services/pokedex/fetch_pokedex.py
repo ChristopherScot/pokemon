@@ -17,14 +17,11 @@ from pathlib import Path
 API = "https://pokeapi.co/api/v2"
 OUT = Path(__file__).with_name("pokedex.json")
 
-# Fetch the first 100 entries in National Pokedex order.
 DEX_SIZE = 100
 
-# Each Pokemon brings up to six moves into battle.
 MOVES_PER_POKEMON = 6
 
-# Choose the first game in this list with an English entry. Newer
-# games use sentence case in place of Gen 1's "this POKéMON".
+# Prefer newer English descriptions for their sentence case.
 VERSION_PREFERENCE = [
     "scarlet", "violet", "legends-arceus", "brilliant-diamond",
     "shining-pearl", "sword", "shield", "lets-go-pikachu",
@@ -41,7 +38,6 @@ USER_AGENT = "pokedex-fetch/1.0 (github.com/ChristopherScot/pokemon)"
 
 
 def get(url: str, attempts: int = 4) -> dict:
-    """Fetch JSON, doubling the delay between retries."""
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     for attempt in range(attempts):
         try:
@@ -57,7 +53,6 @@ def get(url: str, attempts: int = 4) -> dict:
 
 
 def clean(text: str) -> str:
-    """Replace line breaks and form feeds from the games with spaces."""
     return re.sub(r"\s+", " ", text.replace("\x0c", " ")).strip()
 
 
@@ -66,14 +61,12 @@ def english(entries: list) -> list:
 
 
 def pick_flavor(entries: list) -> str:
-    """Choose the English flavour text in VERSION_PREFERENCE order."""
     by_version = {}
     for e in english(entries):
         by_version.setdefault(e["version"]["name"], e["flavor_text"])
     for version in VERSION_PREFERENCE:
         if version in by_version:
             return clean(by_version[version])
-    # Fall back to the first English entry for an unlisted version.
     return clean(next(iter(by_version.values()))) if by_version else ""
 
 
@@ -93,8 +86,8 @@ def fetch_move(name: str) -> dict:
         "description": move_flavor(m["flavor_text_entries"]),
         # Keep PokeAPI's $effect_chance placeholders in the short effect.
         "effect": clean(effects[0]["short_effect"]) if effects else "",
-        # A null accuracy means the move skips the accuracy check.
-        # A numeric 100 still describes a percentage.
+        # A null accuracy bypasses the accuracy check. A value of 100 still
+        # uses it.
         "accuracy": m["accuracy"],
         "pp": m["pp"],
         "damageClass": m["damage_class"]["name"],
@@ -108,11 +101,8 @@ def fetch_pokemon(dex_id: int, move_cache: dict) -> dict:
     stats = {st["stat"]["name"]: st["base_stat"] for st in p["stats"]}
     genera = [g["genus"] for g in s["genera"] if g["language"]["name"] == "en"]
 
-    # Battle moves are the first entries in PokeAPI order. Sorting or
-    # filtering by learning method would change the team a player gets.
-    # Some Pokemon have fewer than six moves. Weedle has four.
-    #
-    # Store names here and share one record per move in the catalogue.
+    # Keep PokeAPI order. Sorting changes which six moves a Pokémon brings to
+    # battle. Some have fewer, including Weedle with four.
     moves = []
     for entry in p["moves"][:MOVES_PER_POKEMON]:
         name = entry["move"]["name"]
@@ -120,7 +110,6 @@ def fetch_pokemon(dex_id: int, move_cache: dict) -> dict:
             move_cache[name] = fetch_move(name)
         moves.append(name)
 
-    # Keep the full list for GET /pokemon/{name}/moves.
     learnable = []
     for entry in p["moves"]:
         name = entry["move"]["name"]
@@ -135,9 +124,7 @@ def fetch_pokemon(dex_id: int, move_cache: dict) -> dict:
         "height": p["height"],
         "weight": p["weight"],
         "description": pick_flavor(s["flavor_text_entries"]),
-        # The games label Bulbasaur "Seed Pokémon", for example.
         "genus": genera[0] if genera else "",
-        # PokeAPI returns null for species with no recorded habitat.
         "habitat": (s.get("habitat") or {}).get("name", ""),
         "baseHp": stats["hp"],
         "baseAttack": stats["attack"],
@@ -146,7 +133,6 @@ def fetch_pokemon(dex_id: int, move_cache: dict) -> dict:
         "baseSpecialDefense": stats["special-defense"],
         "baseSpeed": stats["speed"],
         "sprite": p["sprites"]["front_default"],
-        # Use the larger official artwork when available.
         "artwork": (p["sprites"].get("other", {})
                     .get("official-artwork", {})
                     .get("front_default") or ""),
@@ -171,7 +157,6 @@ def main() -> None:
         dex.append(entry)
         print(f"{dex_id:3d}/{args.limit} {entry['name']}", file=sys.stderr)
 
-    # Sort the catalogue for stable diffs across runs.
     doc = {
         "pokemon": dex,
         "moves": [move_cache[k] for k in sorted(move_cache)],

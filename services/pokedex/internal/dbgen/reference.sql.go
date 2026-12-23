@@ -68,8 +68,7 @@ const listPokemon = `-- name: ListPokemon :many
 SELECT id, name, description, genus, habitat, types, height, weight, sprite, artwork, evolves_from, legendary, base_hp, base_attack, base_defense, base_special_attack, base_special_defense, base_speed FROM pokemon ORDER BY id
 `
 
-// With DATABASE_URL set, the service loads the catalogue at startup.
-// It serves requests from the in-memory index until the next restart.
+// The API caches the catalogue at startup. Restart it after reseeding.
 func (q *Queries) ListPokemon(ctx context.Context) ([]Pokemon, error) {
 	rows, err := q.db.Query(ctx, listPokemon)
 	if err != nil {
@@ -115,8 +114,7 @@ FROM pokemon_moves
 ORDER BY pokemon_id, kind, slot
 `
 
-// Read both sets of moves in one query. Group by Pokemon and kind in Go,
-// keeping each set in PokeAPI's slot order.
+// The Go loader relies on PokeAPI slot order within each move set.
 func (q *Queries) ListPokemonMoves(ctx context.Context) ([]PokemonMove, error) {
 	rows, err := q.db.Query(ctx, listPokemonMoves)
 	if err != nil {
@@ -233,8 +231,7 @@ type UpsertPokemonParams struct {
 	BaseSpeed          int32
 }
 
-// The seed command upserts rows from pokedex.json. Rerun it to refresh
-// existing entries after a data change.
+// Reseeding updates existing entries without deleting trainers or battles.
 func (q *Queries) UpsertPokemon(ctx context.Context, arg UpsertPokemonParams) error {
 	_, err := q.db.Exec(ctx, upsertPokemon,
 		arg.ID,
@@ -277,7 +274,6 @@ type UpsertPokemonMovesParams struct {
 	Slots      []int32
 }
 
-// Unnest parallel arrays to insert all the move links in one round trip.
 func (q *Queries) UpsertPokemonMoves(ctx context.Context, arg UpsertPokemonMovesParams) error {
 	_, err := q.db.Exec(ctx, upsertPokemonMoves,
 		arg.PokemonIds,

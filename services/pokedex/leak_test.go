@@ -21,7 +21,6 @@ func TestInternalErrorsDoNotReachTheClient(t *testing.T) {
 			t.Errorf("the 500 body %q leaks %q", body, leak)
 		}
 	}
-	// The ID lets an operator find the corresponding log entry.
 	if !strings.Contains(body, "internal error (") {
 		t.Errorf("body %q carries no correlation id", body)
 	}

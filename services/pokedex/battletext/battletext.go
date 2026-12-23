@@ -1,5 +1,5 @@
-// Package battletext formats battle conditions and classifies events for
-// Go clients. Clients choose how to display each EventKind.
+// Package battletext formats battle conditions and classifies events for Go
+// clients.
 package battletext
 
 import (
@@ -42,7 +42,7 @@ func Conditions(p api.BattlePokemon) []string {
 	return out
 }
 
-// EventKind identifies the event category returned by Classify.
+// EventKind lets each client choose how to display a battle event.
 type EventKind int
 
 const (
@@ -78,8 +78,7 @@ func Classify(ev api.BattleEvent) EventKind {
 	return EventPlain
 }
 
-// EventIcon returns a terminal icon or an empty string for a plain event.
-// Other clients can map Classify's result to their own icons.
+// EventIcon returns a terminal icon, or an empty string for plain narration.
 func EventIcon(ev api.BattleEvent) string {
 	switch Classify(ev) {
 	case EventFainted:

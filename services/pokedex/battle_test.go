@@ -62,11 +62,9 @@ func TestTypeMultipliers(t *testing.T) {
 		{"water", []string{"grass"}, 0.5},
 		{"electric", []string{"ground"}, 0},
 		{"normal", []string{"ghost"}, 0},
-		// Dual types multiply.
 		{"electric", []string{"water", "flying"}, 4},
 		{"grass", []string{"fire", "flying"}, 0.25},
 		{"fire", []string{"normal"}, 1},
-		// An unknown type has a neutral multiplier.
 		{"mystery", []string{"fire"}, 1},
 	} {
 		if got := multiplier(tc.move, tc.types); got != tc.want {
@@ -159,7 +157,7 @@ func TestDamageNeverRoundsToZeroWhenItConnects(t *testing.T) {
 func TestImmuneMatchupDealsNothing(t *testing.T) {
 	s := testService(t)
 	pikachu, _ := s.dex.get("pikachu")
-	geodude, _ := s.dex.get("geodude") // ground is immune to electric
+	geodude, _ := s.dex.get("geodude")
 
 	var electric api.Move
 	for _, mv := range pikachu.Moves {
@@ -386,8 +384,6 @@ func TestCreateWithNoTeamPicksOne(t *testing.T) {
 	}
 }
 
-// Check that independent stores and repeated registrations in one
-// store receive distinct tokens.
 func TestTokensAreUnpredictableAndUnique(t *testing.T) {
 	a := newMemStore()
 	b := newMemStore()

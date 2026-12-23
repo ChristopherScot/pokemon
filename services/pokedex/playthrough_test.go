@@ -8,8 +8,6 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// Play through a Postgres-backed battle. Reloading the state each turn
-// can expose JSON errors that leave stats or stages at zero.
 func TestAWholeGameOverPostgres(t *testing.T) {
 	pool := emptyPool(t)
 
@@ -86,8 +84,6 @@ func TestAWholeGameOverPostgres(t *testing.T) {
 			t.Fatalf("turn %d: nobody's turn (%q)", turns, turn)
 		}
 		me := sideOf(b, turn)
-		// Seed the choices to vary attackers and moves across turns
-		// while keeping the game reproducible.
 		attacker := chooseStanding(me, pick)
 		target := chooseStanding(other(b, turn), pick)
 		if attacker < 0 || target < 0 {
@@ -145,7 +141,6 @@ func chooseStanding(s api.Side, pick *rand.Rand) int {
 	return up[pick.Intn(len(up))]
 }
 
-// chooseMove skips the disabled move so the turn can proceed.
 func chooseMove(m api.BattlePokemon, pick *rand.Rand) int {
 	disabled, hasDisabled := m.DisabledMove.Get()
 	var usable []int

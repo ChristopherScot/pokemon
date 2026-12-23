@@ -5,7 +5,6 @@ import (
 	"math"
 )
 
-// Stat changes stop at these limits.
 const (
 	minStage = -6
 	maxStage = 6
@@ -18,8 +17,7 @@ type stages struct {
 	accuracy int
 }
 
-// encoding/json skips the unexported fields of stages. Store these
-// exported fields so stat changes survive a database round trip.
+// Export these fields so encoding/json preserves stat changes between turns.
 type stagesJSON struct {
 	Attack   int `json:"attack"`
 	Defense  int `json:"defense"`
@@ -80,7 +78,6 @@ func (s *stages) add(stat string, delta int) (applied int) {
 }
 
 type effect struct {
-	// With self set, apply delta to the attacker. Otherwise use the target.
 	stat  string
 	delta int
 	self  bool
@@ -117,7 +114,7 @@ var statusMoves = map[string]effect{
 
 func lands(acc int, accuracyStage int, roll float64) bool {
 	if acc <= 0 {
-		return true // never misses
+		return true // Nonpositive accuracy bypasses the roll.
 	}
 	chance := float64(acc) * accuracyMultiplier(accuracyStage)
 	return roll*100 < math.Min(chance, 100)

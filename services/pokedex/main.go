@@ -20,7 +20,6 @@ func main() {
 		"version", version,
 	))
 
-	// Run `pokedex seed` separately so restarts leave reference data intact.
 	if len(os.Args) > 1 && os.Args[1] == "seed" {
 		if err := runSeed(); err != nil {
 			slog.Error("seeding", "err", err)

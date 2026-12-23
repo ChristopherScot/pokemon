@@ -5,7 +5,6 @@ import (
 	"time"
 )
 
-// Team selection must terminate even if the roller always returns zero.
 type alwaysZero struct{}
 
 func (alwaysZero) Intn(int) int     { return 0 }

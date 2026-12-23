@@ -1,20 +1,16 @@
-# Regenerate internal/dbgen after changing a query or adding a migration.
-# Run `homelabctl regen` or `go generate ./...`. generate.go pins sqlc.
+# Run go generate ./... after changing a migration or query. generate.go pins
+# sqlc.
 version: "2"
 sql:
   - engine: postgresql
-    # Use the same migrations as the service. Give schema changes new
-    # version numbers because migrate.go skips versions it has applied.
     schema: migrations
     queries: queries
     gen:
       go:
         package: dbgen
         out: internal/dbgen
-        # Use the service's pgx driver.
         sql_package: pgx/v5
         emit_json_tags: false
         # Represent a nullable integer such as moves.accuracy with *int32.
         emit_pointers_for_null_types: true
-        # Generate a Querier interface for callers that need a test double.
         emit_interface: true

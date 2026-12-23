@@ -9,8 +9,8 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/battleclient"
 )
 
-// Whitespace passes minLength. A name that trims to an empty string
-// should return 400. A taken name returns 409.
+// Whitespace satisfies minLength. The handler still needs to reject a blank
+// name.
 func TestABlankTrainerNameIsABadRequest(t *testing.T) {
 	h := newHandler(t)
 	for _, tc := range []struct{ desc, name string }{
@@ -51,8 +51,6 @@ func TestATakenTrainerNameIsStillAConflict(t *testing.T) {
 	}
 }
 
-// The generated client delivers the blank-name 400 as a default error.
-// Register should return the server's message to the player unchanged.
 func TestABlankNameReachesAGoClientAsTheServersMessage(t *testing.T) {
 	// Protect the user's trainer.json if registration succeeds by mistake.
 	home := t.TempDir()

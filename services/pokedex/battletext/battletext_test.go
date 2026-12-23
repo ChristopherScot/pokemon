@@ -32,7 +32,6 @@ func TestEventIconsAreOneCodePointWide(t *testing.T) {
 		}
 		seen[icon] = true
 	}
-	// Each event kind needs a distinct icon.
 	if len(seen) != len(events) {
 		t.Errorf("got %d distinct glyphs for %d kinds of event: %v",
 			len(seen), len(events), seen)
@@ -64,7 +63,6 @@ func TestClassifyNamesWhatHappenedWithoutChoosingAGlyph(t *testing.T) {
 	}
 }
 
-// Check terminal icons for a classified event and plain narration.
 func TestEventIconFollowsClassify(t *testing.T) {
 	fainted := api.BattleEvent{Fainted: api.NewOptBool(true)}
 	if Classify(fainted) != EventFainted {

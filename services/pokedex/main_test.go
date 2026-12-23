@@ -10,9 +10,8 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// newHandler clears DATABASE_URL to use the in-memory store. Otherwise
-// handler could migrate a developer's database outside the test schema
-// and depend on its seed data.
+// Clear DATABASE_URL so handler can't migrate or read the developer's
+// database.
 func newHandler(t *testing.T) http.Handler {
 	t.Helper()
 	t.Setenv("DATABASE_URL", "")
@@ -30,8 +29,6 @@ func get(t *testing.T, h http.Handler, path string) *httptest.ResponseRecorder {
 	return w
 }
 
-// post sets the JSON content type and adds the supplied headers. Tests
-// can distinguish an absent header from an empty one.
 func post(t *testing.T, h http.Handler, path, body string, header http.Header) *httptest.ResponseRecorder {
 	t.Helper()
 	r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
@@ -46,7 +43,6 @@ func post(t *testing.T, h http.Handler, path, body string, header http.Header) *
 	return w
 }
 
-// errorMessage decodes the API error and includes the body on failure.
 func errorMessage(body []byte) (string, error) {
 	var e api.Error
 	if err := e.UnmarshalJSON(body); err != nil {
@@ -83,7 +79,7 @@ func TestUnknownPathIsNotFound(t *testing.T) {
 
 func TestMetricsAreExposed(t *testing.T) {
 	h := newHandler(t)
-	get(t, h, "/") // a request to record
+	get(t, h, "/")
 
 	w := get(t, h, "/metrics")
 	if w.Code != http.StatusOK {

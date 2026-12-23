@@ -6,8 +6,6 @@ import (
 	"time"
 )
 
-// The first update to a waiting battle is a join. Lobby polling leaves
-// touched_at unchanged, so the sweep must use waitingBattleTTL.
 func TestAWaitingBattleOutlivesTheActiveTTL(t *testing.T) {
 	pool, store, dex := freshPG(t)
 	s := service{dex: dex, battles: store, rng: rngFor(1)}
@@ -19,7 +17,6 @@ func TestAWaitingBattleOutlivesTheActiveTTL(t *testing.T) {
 		t.Fatalf("creating: %v", err)
 	}
 
-	// Between the two TTLs.
 	age := battleTTL + time.Hour
 	if age >= waitingBattleTTL {
 		t.Fatalf("test assumes battleTTL+1h < waitingBattleTTL; got %v vs %v", age, waitingBattleTTL)
@@ -30,7 +27,6 @@ func TestAWaitingBattleOutlivesTheActiveTTL(t *testing.T) {
 		t.Fatalf("ageing the battle: %v", err)
 	}
 
-	// waiting() sweeps before it lists.
 	open, err := store.waiting(ctx)
 	if err != nil {
 		t.Fatalf("listing the lobby: %v", err)

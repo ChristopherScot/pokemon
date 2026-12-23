@@ -87,7 +87,6 @@ func seed(ctx context.Context, pool *pgxpool.Pool) error {
 		}
 	}
 
-	// Insert both sets of move links in one round trip.
 	if err := q.UpsertPokemonMoves(ctx, links.params()); err != nil {
 		return fmt.Errorf("linking moves: %w", err)
 	}
@@ -98,8 +97,6 @@ func seed(ctx context.Context, pool *pgxpool.Pool) error {
 	return nil
 }
 
-// loadPokedexFromDB groups move links by Pokemon and passes the catalogue
-// to the same index builder as the embedded data.
 func loadPokedexFromDB(ctx context.Context, pool *pgxpool.Pool) (*pokedex, error) {
 	q := dbgen.New(pool)
 
@@ -180,8 +177,7 @@ func loadPokedexFromDB(ctx context.Context, pool *pgxpool.Pool) (*pokedex, error
 	return buildPokedex(mons, moves)
 }
 
-// runSeed applies pending migrations and loads the embedded catalogue.
-// Run it once per data update so pod restarts can skip the bulk writes.
+// Seed once per catalogue update to keep bulk writes out of pod startup.
 func runSeed() error {
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
@@ -207,7 +203,6 @@ func runSeed() error {
 	return nil
 }
 
-// moveLinks collects parallel arrays for UpsertPokemonMoves.
 type moveLinks struct {
 	pokemonIDs []int32
 	names      []string

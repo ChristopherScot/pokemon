@@ -131,7 +131,7 @@ func TestSideForRefusesANonParticipant(t *testing.T) {
 		{Trainer: "ash"}, {Trainer: "misty"},
 	}}
 
-	c := &Client{Name: "brock"} // spectator
+	c := &Client{Name: "brock"}
 	if _, _, ok := c.SideFor(b); ok {
 		t.Error("a spectator was reported as a participant")
 	}

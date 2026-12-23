@@ -29,7 +29,6 @@ func TestStatMultiplierMatchesTheGames(t *testing.T) {
 	}
 }
 
-// Accuracy uses a different table from the other stats.
 func TestAccuracyMultiplierUsesItsOwnTable(t *testing.T) {
 	for _, tc := range []struct {
 		stage int
@@ -75,7 +74,6 @@ func TestSwordsDanceIncreasesDamage(t *testing.T) {
 	if after <= before {
 		t.Fatalf("swords-dance did not help: %d damage before, %d after", before, after)
 	}
-	// +2 stages is exactly 2x attack.
 	if ratio := float64(after) / float64(before); ratio < 1.8 || ratio > 2.2 {
 		t.Errorf("attack ratio %.2f, want about 2x for +2 stages", ratio)
 	}
@@ -155,7 +153,6 @@ func TestEveryStatusMoveInTheDatasetIsImplemented(t *testing.T) {
 	t.Logf("%d status moves, all implemented", len(seen))
 }
 
-// The battle log should explain why a capped stat stayed unchanged.
 func TestStatAtTheCapReportsIt(t *testing.T) {
 	s := testService(t)
 	b, ash, _ := activeBattle(t, s)
@@ -186,7 +183,6 @@ func TestStatAtTheCapReportsIt(t *testing.T) {
 	}
 }
 
-// Sonic Boom deals 20 damage on a hit if the target has at least 20 HP.
 func TestSonicBoomDealsExactlyTwenty(t *testing.T) {
 	s := testService(t)
 	b, ash, _ := activeBattle(t, s)

@@ -16,21 +16,17 @@ import (
 const (
 	teamSize = 3
 
-	// Active and finished battles expire after this much inactivity.
 	battleTTL = 2 * time.Hour
 
-	// A waiting battle's first update is the join. Lobby polling leaves
-	// touched_at unchanged, so give invitations more time to expire.
+	// Lobby polls leave touched_at unchanged until someone joins.
 	waitingBattleTTL = 24 * time.Hour
 
 	// Keep idle trainers while any battle still references them.
 	trainerTTL = 7 * 24 * time.Hour
 
-	// Limit each trainer to one invitation. Postgres shows the newest
-	// 100, so repeated invitations could crowd other trainers out.
+	// One trainer could otherwise fill all 100 slots in the Postgres lobby.
 	maxOpenBattlesPerTrainer = 1
 
-	// Cap the number of battles a request can delete.
 	sweepBatchSize = 1000
 
 	damageSpread = 0.15
@@ -39,9 +35,7 @@ const (
 )
 
 var (
-	errNoBattle = errors.New("no such battle")
-	// The Postgres store maps a duplicate key on battle creation to
-	// errAlreadyWaiting. Concurrent creates can both pass the count check.
+	errNoBattle       = errors.New("no such battle")
 	errAlreadyWaiting = errors.New("already have a battle waiting")
 	errNoTrainer      = errors.New("unknown trainer token")
 	errNotYourTurn    = errors.New("not your turn")
@@ -69,9 +63,7 @@ func maxHP(base, iv, ev, level int) int {
 }
 
 type battle struct {
-	id string
-	// The database CHECK constraint validates status before fromRow
-	// converts it to the generated enum.
+	id      string
 	status  api.BattleStatus
 	version int
 	sides   []*side
@@ -152,8 +144,7 @@ func fillTeam(dex *pokedex, chosen []string, rng roller) []string {
 
 	out := append([]string(nil), chosen...)
 	all, _ := dex.list("", "", 0)
-	// Drawing until we find a new name could loop forever if the roller
-	// keeps returning the same index.
+	// A roller that repeats one index could stall a draw-until-unique loop.
 	for _, i := range shuffledIndexes(len(all), rng) {
 		if len(out) >= teamSize {
 			break
@@ -167,7 +158,6 @@ func fillTeam(dex *pokedex, chosen []string, rng roller) []string {
 	return out
 }
 
-// shuffledIndexes shuffles the indices 0 through n-1 in a single pass.
 func shuffledIndexes(n int, rng roller) []int {
 	idx := make([]int, n)
 	for i := range idx {
@@ -231,12 +221,10 @@ func damage(attacker, defender *combatant, move api.Move, rng roller) (int, floa
 
 type store interface {
 	create(ctx context.Context, b *battle) error
-	// get reserves errNoBattle for a missing battle. The handler maps it
-	// to 404 and reports store failures separately.
+	// Only errNoBattle maps to 404. Propagate storage failures.
 	get(ctx context.Context, id string) (*api.Battle, error)
 	waiting(ctx context.Context) ([]api.WaitingBattle, error)
-	// trainerByToken returns errNoTrainer for an unknown token. Other
-	// errors must reach the handler as store failures to avoid a false 401.
+	// Only errNoTrainer maps to 401. Propagate storage failures.
 	trainerByToken(ctx context.Context, token string) (string, error)
 	registerTrainer(ctx context.Context, name string) (string, error)
 	openBattlesFor(ctx context.Context, token string) (int, error)
@@ -248,8 +236,8 @@ type memStore struct {
 	mu       sync.Mutex
 	battles  map[string]*battle
 	trainers map[string]string    // token -> name
-	lastSeen map[string]time.Time // token -> when it was last used
-	names    map[string]bool      // claimed names
+	lastSeen map[string]time.Time // keyed by token
+	names    map[string]bool
 }
 
 func newMemStore() *memStore {
@@ -298,7 +286,6 @@ func (m *memStore) registerTrainer(_ context.Context, name string) (string, erro
 	return token, nil
 }
 
-// trainerByToken extends the claim on the name when the token is valid.
 func (m *memStore) trainerByToken(_ context.Context, token string) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -393,8 +380,6 @@ func (b *battle) toWaiting() api.WaitingBattle {
 }
 
 func (m *memStore) sweepLocked() {
-	// Use the same two cutoffs as SweepBattles. Waiting battles keep
-	// their creation timestamp until someone joins.
 	now := time.Now()
 	active := now.Add(-battleTTL)
 	openCutoff := now.Add(-waitingBattleTTL)
@@ -408,8 +393,7 @@ func (m *memStore) sweepLocked() {
 		}
 	}
 
-	// Delete battles first so this pass can release an idle trainer
-	// as soon as their last battle expires.
+	// Expire battles first so this sweep can also release their trainers.
 	inBattle := map[string]bool{}
 	for _, b := range m.battles {
 		for _, side := range b.sides {
@@ -439,7 +423,6 @@ func randomID(rng roller, n int) string {
 	return string(b)
 }
 
-// newBattle opens an invitation with the trainer on side 0.
 func newBattle(id, trainer, token string, team []*combatant, now time.Time) *battle {
 	b := &battle{
 		id:      id,
@@ -460,9 +443,6 @@ func newBattle(id, trainer, token string, team []*combatant, now time.Time) *bat
 	return b
 }
 
-// join adds the opponent and gives the opener the first turn.
-// It returns errBattleFull if the invitation has closed and
-// errAlreadyIn if the opener tries to join it.
 func (b *battle) join(trainer, token string, team []*combatant) error {
 	if b.status != api.BattleStatusWaiting {
 		return errBattleFull
@@ -526,9 +506,7 @@ func (b *battle) takeTurn(token string, attackerIdx, moveIdx, targetIdx int, rng
 
 	b.turnNumber++
 
-	// A confused attacker has a 33% chance to hit itself for half the
-	// move's power, rounded down to a minimum of 1. It can lose the battle
-	// by knocking itself out.
+	// Confusion can knock out the attacker's last Pokémon.
 	if attacker.confused {
 		if rng.Float64() < 0.33 {
 			self := move.Power / 2
@@ -592,7 +570,6 @@ func (b *battle) finishTurn(me, opponent *side, hurt *combatant) {
 			Text:       fmt.Sprintf("%s wins!", me.trainer),
 		})
 	case me.defeated():
-		// Confusion can knock out the attacker's last Pokemon.
 		b.status = api.BattleStatusFinished
 		b.winner = opponent.trainer
 		b.log = append(b.log, api.BattleEvent{
@@ -603,8 +580,8 @@ func (b *battle) finishTurn(me, opponent *side, hurt *combatant) {
 		b.turn = 1 - b.turn
 	}
 
-	// The response and memory store use this increment. UpdateBattle
-	// increments the stored version in SQL.
+	// UpdateBattle increments the database version in SQL. Keep the response
+	// and memory store in sync.
 	b.version++
 	b.touched = time.Now()
 }
@@ -631,7 +608,6 @@ func (b *battle) appendEvent(attacker, target *combatant, move api.Move, dealt i
 	b.log = append(b.log, ev)
 }
 
-// title renders "razor-wind" as "Razor Wind".
 func title(s string) string {
 	parts := strings.Split(s, "-")
 	for i, p := range parts {
@@ -643,8 +619,6 @@ func title(s string) string {
 	return strings.Join(parts, " ")
 }
 
-// takeTurn checks these predicates. toAPI combines them with the
-// battle status and current side to tell clients who can act.
 func (c *combatant) canAct() bool        { return !c.fainted() }
 func (c *combatant) canBeTargeted() bool { return !c.fainted() }
 
@@ -770,7 +744,6 @@ func (b *battle) resolveStatus(attacker, target *combatant, move api.Move, rng r
 			title(attacker.mon.Name), title(move.Name), title(target.mon.Name))
 
 	case eff.disable:
-		// Disable the first move with the highest positive power.
 		best, power := -1, 0
 		for i, m := range target.mon.Moves {
 			if m.Power > power {
