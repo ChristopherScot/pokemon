@@ -279,7 +279,10 @@ function spectating(b: Battle, floats: Float[]): string {
 // them can land after one sent later and morph an older board back in:
 //  - Choosing (`change`, on the board itself) fetches the board with the new
 //    choice and replaces whatever is in flight. Until it answers, the attack
-//    button still names the old choice, so it is disabled until then.
+//    button still names the old choice, so it is disabled meanwhile. If that
+//    request fails, htmx enables the button again, still naming the old
+//    choice: an attack then sends the radio's new one, and the next poll
+//    brings the label up to date.
 //  - The poll sits on its own element so it can yield: a tick while anything
 //    is in flight is dropped. It never cancels a choice or a turn, and an
 //    answer slower than the interval still lands.
