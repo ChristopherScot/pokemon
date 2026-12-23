@@ -402,7 +402,7 @@ export function register(app: FastifyInstance, client: PokedexClient) {
     } catch (err) {
       request.log.error({ err }, 'pokedex unreachable')
     }
-    return retryingBoard(id, 'the server is not answering — retrying')
+    return retryingBoard({ id, message: 'the server is not answering — retrying', sel })
   }
 }
 

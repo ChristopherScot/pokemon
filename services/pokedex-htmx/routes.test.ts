@@ -9,7 +9,7 @@ import { createClient, noRetry, type Battle } from '@christopherscot/pokedex-cli
 import { app } from './server.ts'
 import { type Turn } from './battle.ts'
 import { readTeam, readTrainer, readTurn, register } from './routes.ts'
-import { turnRadios } from './testing.ts'
+import { turnFormData, turnRadios } from './testing.ts'
 
 after(() => app.close())
 
@@ -96,13 +96,15 @@ test('submitting the board as rendered sends a turn the API accepts', async () =
 
 // What the service renders for a battle the API answers for with `api`.
 const ASH = 'trainer=' + encodeURIComponent(JSON.stringify({ name: 'ash', token: 't' }))
-async function servedWhile(api: typeof fetch, method: 'GET' | 'POST', url: string): Promise<string> {
+async function servedWhile(
+  api: typeof fetch, method: 'GET' | 'POST', url: string, turn = 'attacker=0&move=0&target=0',
+): Promise<string> {
   const web = Fastify()
   await web.register(formbody)
   register(web, createClient({ baseUrl: 'http://pokedex.test', name: 'test', policy: noRetry, fetch: api }))
   try {
     const res = await web.inject({
-      method, url, payload: method === 'POST' ? 'attacker=0&move=0&target=0' : undefined,
+      method, url, payload: method === 'POST' ? turn : undefined,
       headers: { cookie: ASH, 'content-type': 'application/x-www-form-urlencoded' },
     })
     return res.body
@@ -120,6 +122,16 @@ const answering = (status: number) => async (): Promise<Response> =>
 test('a board the API cannot be reached for keeps polling, on every route', async () => {
   for (const [method, url] of [['GET', '/battle/b1/board'], ['GET', '/battle/b1'], ['POST', '/battle/b1/turn']] as const) {
     assert.match(await servedWhile(unreachable, method, url), /id="poll"/, `${method} ${url}`)
+  }
+})
+
+// A board with no sides has no radios to hold the trainer's choice, so it
+// carries the choice itself, and the poll that brings the board back sends it.
+test('a board the API cannot be reached for keeps the trainer\'s choice', async () => {
+  const choice = { attacker: '1', move: '2', target: '3' }
+  const turn = new URLSearchParams(choice).toString()
+  for (const [method, url] of [['GET', `/battle/b1/board?${turn}`], ['POST', '/battle/b1/turn']] as const) {
+    assert.deepEqual(turnFormData(await servedWhile(unreachable, method, url, turn)), choice, `${method} ${url}`)
   }
 })
 

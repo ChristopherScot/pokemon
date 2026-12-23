@@ -409,9 +409,17 @@ export function battlePage(
 }
 
 // The board while the server cannot get the battle from the API. It keeps
-// polling, so it comes back by itself once the API answers again.
-export const retryingBoard = (id: string, message: string): string =>
-  liveBoard(id, statusLine('theirs', message))
+// polling, so it comes back by itself once the API answers again. It shows
+// no sides, so no radios hold the trainer's choice: it carries the choice
+// for the turn form instead, and the poll sends it back.
+export const retryingBoard = (
+  { id, message, sel }: { id: string; message: string; sel: Turn },
+): string =>
+  liveBoard(id, statusLine('theirs', message) + keptChoice(sel))
+
+const keptChoice = (sel: Turn): string =>
+  Object.entries(sel).map(([field, at]) =>
+    `<input type="hidden" form="turn" name="${field}" value="${at}">`).join('')
 
 // No hx-trigger, so polling stops via absence-of-control, not a client counter.
 export const goneBoard = (message: string): string =>
