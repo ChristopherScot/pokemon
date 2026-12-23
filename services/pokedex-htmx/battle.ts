@@ -323,6 +323,13 @@ const poll = (url: string): string =>
   `<i id="poll" hidden hx-get="${url}" hx-trigger="every 1s [!document.hidden]"` +
   ` hx-sync="#board:drop" hx-include="#turn"${INTO_BOARD}></i>`
 
+const boardUrl = (id: string): string => `/battle/${encodeURIComponent(id)}/board`
+
+// The opening of a board that is still being played or watched: it carries
+// every request that redraws it, the poll among them.
+const liveBoard = (id: string): string =>
+  `<div class="board" id="board" hx-disinherit="*"${choosing(boardUrl(id))}>${poll(boardUrl(id))}`
+
 export function board(
   { b, me, sel, rejected, now }:
   { b: Battle; me: string; sel: Turn; rejected: string; now?: number },
@@ -335,12 +342,9 @@ export function board(
   const prefix = (si: number) => slotPrefix(si, viewer)
   const floats = floatsFor(b, viewer, now)
 
-  const live = b.status !== 'finished'
-  const url = `/battle/${encodeURIComponent(b.id)}/board`
-
   const won = b.status === 'finished' && b.winner === me
-  const open = live
-    ? `<div class="board" id="board" hx-disinherit="*"${choosing(url)}>${poll(url)}`
+  const open = b.status !== 'finished'
+    ? liveBoard(b.id)
     : `<div class="board${won ? ' won' : ''}" id="board">`
 
   if (!sides) return open + spectating(b, floats, prefix) + `</div>`
@@ -389,6 +393,13 @@ export function battlePage(
 <script src="${PAGE_JS.url}"></script>
 </body></html>`
 }
+
+// The board while the server cannot get the battle from the API. It keeps
+// polling, so it comes back by itself once the API answers again.
+export const retryingBoard = (id: string, message: string): string =>
+  liveBoard(id) +
+  `<div class="banner theirs" id="banner" role="status" aria-live="polite">${esc(message)}</div>` +
+  `</div>`
 
 // No hx-trigger, so polling stops via absence-of-control, not a client counter.
 export const goneBoard = (message: string): string =>

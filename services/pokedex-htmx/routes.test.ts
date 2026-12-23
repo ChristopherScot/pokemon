@@ -93,3 +93,44 @@ test('submitting the board as rendered sends a turn the API accepts', async () =
     move: ash.team[attacker]?.usableMoves?.[move],
   }, { target: true, attacker: true, move: true }, `sent ${JSON.stringify(sent[0])}`)
 })
+
+// What the service renders for a battle the API answers for with `api`.
+const ASH = 'trainer=' + encodeURIComponent(JSON.stringify({ name: 'ash', token: 't' }))
+async function servedWhile(api: typeof fetch, method: 'GET' | 'POST', url: string): Promise<string> {
+  const web = Fastify()
+  await web.register(formbody)
+  register(web, createClient({ baseUrl: 'http://pokedex.test', name: 'test', policy: noRetry, fetch: api }))
+  try {
+    const res = await web.inject({
+      method, url, payload: method === 'POST' ? 'attacker=0&move=0&target=0' : undefined,
+      headers: { cookie: ASH, 'content-type': 'application/x-www-form-urlencoded' },
+    })
+    return res.body
+  } finally {
+    await web.close()
+  }
+}
+const unreachable = async (): Promise<Response> => { throw new TypeError('fetch failed') }
+const answering = (status: number) => async (): Promise<Response> =>
+  new Response('{"message":"no"}', { status, headers: { 'content-type': 'application/json' } })
+
+// An API that cannot answer now may answer a second later, so the board
+// keeps the poll that brings it back. Only a battle the API says is gone
+// ends it.
+test('a board the API cannot be reached for keeps polling, on every route', async () => {
+  for (const [method, url] of [['GET', '/battle/b1/board'], ['GET', '/battle/b1'], ['POST', '/battle/b1/turn']] as const) {
+    assert.match(await servedWhile(unreachable, method, url), /id="poll"/, `${method} ${url}`)
+  }
+})
+
+test('a board the API answers with an error for keeps polling', async () => {
+  for (const status of [500, 502, 503, 429]) {
+    assert.match(await servedWhile(answering(status), 'GET', '/battle/b1/board'), /id="poll"/, `HTTP ${status}`)
+  }
+})
+
+test('a battle the API no longer has ends the board', async () => {
+  const html = await servedWhile(answering(404), 'GET', '/battle/b1/board')
+  assert.match(html, /id="board"/)
+  assert.doesNotMatch(html, /id="poll"|hx-get/)
+})

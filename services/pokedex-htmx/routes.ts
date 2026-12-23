@@ -14,7 +14,7 @@ import {
   takeTurn,
 } from '@christopherscot/pokedex-client'
 import { byURL } from './assets.ts'
-import { board, battlePage, goneBoard, sideFor, type Turn } from './battle.ts'
+import { board, battlePage, goneBoard, retryingBoard, sideFor, type Turn } from './battle.ts'
 import { downloadsFooter } from './downloads.ts'
 import { lobbyPage, registerRow, waitingRows, type Trainer } from './lobby.ts'
 import { filters, grid, page, teamSlots, url, type Ctx } from './pokedex.ts'
@@ -380,16 +380,19 @@ export function register(app: FastifyInstance, client: PokedexClient) {
   async function boardFor(
     request: FastifyRequest, id: string, me: string, sel: Turn, rejected: string,
   ): Promise<string> {
+    // Only the API saying the battle is gone ends the board. Anything else,
+    // an error status or no answer at all, may pass, so the board retries.
     try {
-      const { data, error } = await getBattle({ client, path: { id } })
-      if (error || !data) {
+      const { data, response } = await getBattle({ client, path: { id } })
+      if (data) return board({ b: data, me, sel, rejected })
+      if (response?.status === 404) {
         return goneBoard('this battle is over — the server restarted, or it expired')
       }
-      return board({ b: data, me, sel, rejected })
+      request.log.error({ status: response?.status }, 'pokedex could not give the battle')
     } catch (err) {
       request.log.error({ err }, 'pokedex unreachable')
-      return goneBoard('the server is unreachable — reload to try again')
     }
+    return retryingBoard(id, 'the server is not answering — retrying')
   }
 }
 
