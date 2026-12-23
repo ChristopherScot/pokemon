@@ -199,9 +199,8 @@ func (bs *battleState) view(width, height int) string {
 		return top + "\n" + bs.logView(logRows) + "\n" + help
 	}
 
-	// The log takes the rows the rest leaves it, up to maxLogLines, so
-	// the help line stays on screen in a short terminal. Each log line
-	// adds one row, so withLog(0) is exactly the rows the rest takes.
+	// Measure the board and help text without the log. Use any spare
+	// rows for the newest events.
 	logRows := maxLogLines
 	if height > 0 {
 		logRows = min(maxLogLines, height-lineCount(withLog(0)))
@@ -263,11 +262,10 @@ func powerText(p int) string {
 	return fmt.Sprintf("(%d)", p)
 }
 
-// maxLogLines is how much of the battle log the screen shows when the
-// terminal has room.
+// maxLogLines caps the log even in a tall terminal.
 const maxLogLines = 5
 
-// logView draws the last rows entries of the log, one line each.
+// logView shows up to rows recent events, one per line.
 func (bs *battleState) logView(rows int) string {
 	log := bs.battle.Log
 	n := min(max(rows, 0), len(log))

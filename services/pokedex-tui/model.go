@@ -124,10 +124,8 @@ func (m model) fetch() tea.Msg {
 	return loadedMsg(dex)
 }
 
-// Update handles msg, then fits the list to its screen. How many rows
-// the list gets depends on the lines its screen draws around it, which
-// differ between screens, so it is fitted after every message rather
-// than at each place the screen or the terminal size changes.
+// Update refits the list after each message. A screen change can
+// alter the space around the list even without a terminal resize.
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.update(msg)
 	return next.(model).fitList(), cmd
@@ -176,21 +174,18 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.err != nil && !msg.polled {
-			// A turn that did not go through: say why. It is not a
-			// miss - only a failed poll adds to that count - so a
-			// refused turn cannot end the battle.
+			// Show a refused turn without counting it as a failed poll.
 			m.status = statusFor(msg.err)
 			return m, nil
 		}
 		if msg.err != nil {
 			m.battle.misses++
-			// Keep the last battle on screen until maxPollMisses consecutive
-			// errors. A successful reply resets the count.
+			// Any successful battle response resets the count.
 			if m.battle.misses >= maxPollMisses {
 				m.battle.err = msg.err
 				m.screen = screenLobby
-				// The last poll's error is what happened; the battle may
-				// be gone, or the server may be unreachable.
+				// Report the last error. A failed poll alone can't tell us
+				// whether the battle still exists.
 				m.status = fmt.Sprintf("lost contact with that battle after %d tries: %s",
 					maxPollMisses, statusFor(msg.err))
 				m.battle = nil
@@ -203,8 +198,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.battle.misses = 0
 		movedOn := msg.battle.Version > m.battle.seen
 		if movedOn {
-			// A message about an earlier state of the battle, such as
-			// a refused turn, no longer applies.
+			// A refusal applies only to the previous battle state.
 			m.status = ""
 		}
 		m.battle.applyBattle(msg.battle)
@@ -215,11 +209,8 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.polled {
 			cmds = append(cmds, pollBattle(m.bc, m.battle.id))
 		}
-		// One frame chain at a time. frameMsg re-arms itself while
-		// advance() reports movement, so a version bump landing during
-		// an existing drain used to start a SECOND chain - both calling
-		// advance(), so HP drained and floats expired at double speed,
-		// getting faster the more turns were played.
+		// Each frame schedules the next while HP or damage text changes.
+		// A second loop would speed up both animations.
 		if movedOn && !m.animating {
 			m.animating = true
 			cmds = append(cmds, tick())
@@ -297,14 +288,11 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 }
 
-// statusRows is the bottom row View keeps for the status line, whether
-// or not there is a status, so a screen does not change size when one
-// appears.
+// statusRows reserves space even when the status line is empty.
 const statusRows = 1
 
-// contentHeight is how many rows a screen may draw in. Zero means the
-// terminal has not reported its size yet, and a screen draws all of
-// itself.
+// contentHeight excludes the status line. Until the terminal reports
+// its size, zero means the screen can use as many rows as it needs.
 func (m model) contentHeight() int {
 	if m.height == 0 {
 		return 0
@@ -327,8 +315,7 @@ func (m model) fitList() model {
 	return m
 }
 
-// lineCount is how many rows s takes on screen; an empty string takes
-// none.
+// lineCount counts an empty string as zero rows.
 func lineCount(s string) int {
 	if s == "" {
 		return 0

@@ -18,9 +18,9 @@ spec:
             pathType: Prefix
             backend:
               service:
-                # The interceptor listens on 8080 and forwards to the app's
-                # service on port 80. See scale-to-zero.yaml.
-                name: keda-http-interceptor
+                # The KEDA HTTP interceptor, which wakes this service; see
+                # scale-to-zero.yaml. The app's own Service is behind it.
+                name: pokedex-web-keda-interceptor
                 port:
                   number: 8080
 ---
@@ -45,8 +45,8 @@ spec:
             pathType: Prefix
             backend:
               service:
-                # The public host also needs to wake the app. Keep it in
-                # the InterceptorRoute behind nginx's rate limit.
-                name: keda-http-interceptor
+                # The KEDA HTTP interceptor, which wakes this service; see
+                # scale-to-zero.yaml. The app's own Service is behind it.
+                name: pokedex-web-keda-interceptor
                 port:
                   number: 8080

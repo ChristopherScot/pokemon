@@ -27,7 +27,8 @@ POKEDEX_URL=http://127.0.0.1:3000 PORT=3001 INSECURE_COOKIES=1 make run
 
 Open <http://localhost:3001>. Both services default to port 3000, so
 the front end needs its own port. `make run` builds the shared
-TypeScript client, installs dependencies and runs `npm start`.
+TypeScript client, installs dependencies and runs `npm start`. Node
+uses `--preserve-symlinks` to load the local client.
 
 Use `INSECURE_COOKIES` only for local HTTP. The trainer cookie carries
 the API token and stays `HttpOnly`. Any nonempty value, including `0`,
@@ -57,13 +58,15 @@ make test              # type-check and run Vitest
 make build             # build dist/server.js and dist/assets/
 ```
 
-`npm run dev:fast` builds the browser assets once and watches the Node
-server. After changing React code, restart it to rebuild the assets.
+`npm run dev:fast` builds browser assets once and watches the server.
+Restart it after changing anything the browser imports, including
+files in `client/` and shared modules such as `types.ts`.
 
-To run a production build locally, use the same environment as above
-and replace `make run` with `npm run start:dist`. The server reads
-`assets/.vite/manifest.json` on startup. `make run-dist` copies only the
-server bundle, so it can't start this app on its own.
+To try the production image’s file layout, use the same environment
+as above and replace `make run` with `make run-dist`. It builds the
+app, copies `dist/server.js` and `dist/assets/` into a temporary
+directory, runs the server there and removes the directory on exit.
+`npm run start:dist` runs an existing build in place.
 
 ## Deployment
 
@@ -71,8 +74,11 @@ The [workflow](../../.github/workflows/pokedex-web.yaml) builds an image
 when the service, shared client or API spec changes. It publishes to
 GHCR on matching pushes to `main`. Pull requests build without pushing.
 
-Run `homelabctl check deploy` here to check the manifests. Review the
-diff after `homelabctl render`. [The checked-in manifests](deploy/pokedex-web)
-route traffic through the KEDA HTTP interceptor and let it reach the
-pod. The source `networkpolicy.yaml` omits the `keda` namespace.
-A fresh render can remove those changes.
+KEDA can scale this front end to zero after 15 idle minutes. The
+next visitor may see [the waking page](waking-page.html) while the
+pod starts. The browser retries every five seconds.
+
+Edit [config.yaml](config.yaml), [networkpolicy.yaml](networkpolicy.yaml)
+or the waking page here. Run `homelabctl render` and
+`homelabctl check deploy`, then commit the updated files in `deploy/`
+with your changes. CI checks for stale manifests.

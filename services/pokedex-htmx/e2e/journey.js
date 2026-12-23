@@ -192,9 +192,8 @@ ok(h.url().endsWith('/battle/'+id), 'back on the battle')
 ok(await h.locator('.mon').count()===6, 'the board is intact')
 
 step('6. play on until someone wins')
-// Stop a stalled game. The original simulation of these teams took
-// 27 turns at minimum damage and 21 at maximum damage. Leave room
-// for changes to damage rolls and targeting.
+// Stop a stalled game. Allow extra turns for different damage rolls
+// and target choices.
 const CAP=150
 const players={host:[h,'guest'],guest:[g,'host']}
 let who='guest', n=2

@@ -103,8 +103,11 @@ The [workflow](../../.github/workflows/pokedex-htmx.yaml) builds an image
 when the service, shared client or API spec changes. Matching pushes
 to `main` publish to GHCR. Pull requests build without pushing.
 
-Run `homelabctl check deploy` here to validate the manifests. Review the
-diff after `homelabctl render`. The [checked-in manifests](deploy/pokedex-htmx)
-route traffic through the KEDA HTTP interceptor and allow it to reach
-the pod. The source `networkpolicy.yaml` omits the `keda` namespace.
-A fresh render can remove those changes.
+KEDA can scale this front end to zero after 15 idle minutes. The
+next visitor may see [the waking page](waking-page.html) while the
+pod starts. The browser retries every five seconds.
+
+Edit [config.yaml](config.yaml), [networkpolicy.yaml](networkpolicy.yaml)
+or the waking page here. Run `homelabctl render` and
+`homelabctl check deploy`, then commit the updated files in `deploy/`
+with your changes. CI checks for stale manifests.

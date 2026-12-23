@@ -47,6 +47,11 @@ on your turn. Press `Esc` to leave a battle or discard your picks in
 the team picker. Both take you to the lobby, where `Esc` returns you
 to the Pokédex.
 
+If the server rejects a turn, the status line shows why. A failed
+turn doesn't count as a failed poll. After five failed polls without
+a successful battle response, the TUI returns to the lobby and shows
+the last error.
+
 `Ctrl+C` quits from any screen. So does `q` unless you're typing a filter.
 
 ## Build and test

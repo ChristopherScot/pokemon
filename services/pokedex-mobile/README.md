@@ -28,6 +28,11 @@ Open **Lobby** and choose a battle.
 On your turn, tap a Pokémon, a move and a target. If there's only one
 target, tapping the move sends the turn.
 
+When Android sends Back to the app, it returns you from the lobby
+or team screen to the Pokédex. In battle, Back first undoes your
+current selection. With no selection left, press Back twice to
+leave an active battle.
+
 ## Run on desktop
 
 The [Gio](https://gioui.org/) desktop build uses

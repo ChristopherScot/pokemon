@@ -1,6 +1,5 @@
 # yaml-language-server: $schema=config.schema.json
-# Review the diff after homelabctl render. The manifests in deploy/ also
-# include KEDA routing and network rules that this config doesn't specify.
+# Edit this file and its inputs, then run homelabctl render to update deploy/.
 name: pokedex-htmx
 team: me-myself-and-i
 runtime: node-service
@@ -20,7 +19,15 @@ ingress:
     hosts:
         - pokedex-htmx.home.chrisscotmartin.com
 
-# The NetworkPolicy this service owns.
+# After 15 idle minutes KEDA can scale the front end to zero.
+# The next request through the interceptor wakes it. The waking page
+# asks the browser to retry every five seconds until the app responds.
+# Keep the API running. Both front ends call its Service directly,
+# bypassing the interceptor that would wake it.
+scaleToZero:
+    idleSeconds: 900
+    wakingPage: waking-page.html
+
 manifests:
   - networkpolicy.yaml
 

@@ -96,9 +96,8 @@ func (m model) browseView() string {
 	return m.listScreen(body)
 }
 
-// listChrome is what a list screen draws above and below the list.
-// fitList sizes the list to the rows these leave, and listScreen draws
-// these same strings, so the two cannot disagree.
+// listChrome supplies the header and footer for both sizing and
+// drawing the list.
 func (m model) listChrome() (above, below string) {
 	if m.screen == screenTeam {
 		return m.teamHeader(), m.teamFooter()
@@ -106,10 +105,8 @@ func (m model) listChrome() (above, below string) {
 	return "", m.browseFooter()
 }
 
-// listScreen draws a list screen: the list with beside to its right,
-// between the screen's chrome. beside is cut to the list's height, so
-// a detail pane taller than the list cannot push the lines below it
-// off the screen.
+// listScreen clips the detail pane to the list height so a long
+// entry cannot push the footer off screen.
 func (m model) listScreen(beside string) string {
 	above, below := m.listChrome()
 	left := listStyle.Width(listWidth).Render(m.list.View())

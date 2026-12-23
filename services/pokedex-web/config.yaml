@@ -1,6 +1,5 @@
 # yaml-language-server: $schema=config.schema.json
-# Review the diff after homelabctl render. The manifests in deploy/ also
-# include KEDA routing and network rules that this config doesn't specify.
+# Edit this file and its inputs, then run homelabctl render to update deploy/.
 name: pokedex-web
 team: me-myself-and-i
 runtime: node-service
@@ -19,13 +18,22 @@ ingress:
         - name: pokemon.chrisscotmartin.com
           tls: true
           public: true
-          # Apply the per-IP rate limit to the public host only.
+          # nginx limits each client IP on the public host before
+          # forwarding requests to the KEDA interceptor.
           rateLimitRPS: 20
+
+# After 15 idle minutes KEDA can scale the front end to zero.
+# The next request through the interceptor wakes it. The waking page
+# asks the browser to retry every five seconds until the app responds.
+# Keep the API running. Both front ends call its Service directly,
+# bypassing the interceptor that would wake it.
+scaleToZero:
+    idleSeconds: 900
+    wakingPage: waking-page.html
 
 # secrets:
 #   vaultPath: <name>/config      # one Vault path per service
 #   keys: [SOME_TOKEN]
 
-# The NetworkPolicy this service owns.
 manifests:
   - networkpolicy.yaml

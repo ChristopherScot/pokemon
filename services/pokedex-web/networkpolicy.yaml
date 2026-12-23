@@ -1,6 +1,5 @@
 # The browser fetches sprite images and the GitHub release list.
 # The pod only needs DNS and access to the pokedex API.
-# This source policy omits the keda namespace allowed in deploy/.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -12,12 +11,18 @@ spec:
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
+        # Keep nginx access so removing scaleToZero can route traffic
+        # directly to the app without a policy change.
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: ingress-nginx
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: ingress-nginx-public
+        # With scaleToZero, the interceptor forwards requests from keda.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: keda
       ports:
         - protocol: TCP
           port: 3000

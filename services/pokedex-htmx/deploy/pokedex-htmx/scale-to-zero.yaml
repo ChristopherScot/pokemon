@@ -1,10 +1,11 @@
-# Ingress routes requests through the KEDA HTTP interceptor. While the
-# pod starts, the placeholder asks the browser to refresh in five seconds.
-# The API stays running because the app calls its service directly.
+# Scale-to-zero through the cluster's KEDA HTTP add-on, from scaleToZero
+# in config.yaml. The Ingress routes to the interceptor alias below; the
+# InterceptorRoute wakes the Deployment on a request, and the ScaledObject
+# scales it back to zero once it has seen none for cooldownPeriod seconds.
 apiVersion: v1
 kind: Service
 metadata:
-  name: keda-http-interceptor
+  name: pokedex-htmx-keda-interceptor
   namespace: pokedex-htmx
 spec:
   type: ExternalName
@@ -16,7 +17,8 @@ metadata:
   name: pokedex-htmx-waking-page
   namespace: pokedex-htmx
   labels:
-    # The interceptor requires this label to serve the ConfigMap as a response.
+    # Without this label the interceptor refuses to serve the ConfigMap
+    # as a response body.
     http.keda.sh/response-body: "true"
 data:
   index.html: |
@@ -62,14 +64,16 @@ data:
     </body>
     </html>
 ---
-# Keep the host in sync with ingress.yaml so requests can wake the app.
+# Every host the Ingress sends here, from the same list: a host missing
+# from these rules would reach the interceptor and never wake the app.
 apiVersion: http.keda.sh/v1beta1
 kind: InterceptorRoute
 metadata:
   name: pokedex-htmx
   namespace: pokedex-htmx
   annotations:
-    # Argo CD may sync this app before KEDA installs its CRDs.
+    # So a cluster where KEDA has not installed its CRDs yet does not
+    # block the rest of this app's sync.
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   target:
@@ -80,6 +84,8 @@ spec:
         - pokedex-htmx.home.chrisscotmartin.com
       paths:
         - value: /
+  # The add-on requires a scaling metric; 100 is its conventional
+  # default.
   scalingMetric:
     requestRate:
       targetValue: 100
@@ -89,6 +95,7 @@ spec:
         bodyFromConfigMap:
           name: pokedex-htmx-waking-page
           key: index.html
+        # The browser reloads on its own until the app answers.
         headers:
           Refresh: "5"
 ---
@@ -106,7 +113,7 @@ spec:
     name: pokedex-htmx
   minReplicaCount: 0
   maxReplicaCount: 1
-  # Seconds without traffic before scaling back to zero.
+  # Seconds without a request before scaling back to zero.
   cooldownPeriod: 900
   triggers:
     - type: external-push

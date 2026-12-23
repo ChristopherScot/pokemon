@@ -11,15 +11,15 @@ spec:
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
-        # Keep both nginx controllers as a fallback if the Ingresses
-        # point directly to the service again.
+        # Keep nginx access so removing scaleToZero can route traffic
+        # directly to the app without a policy change.
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: ingress-nginx
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: ingress-nginx-public
-        # The interceptor forwards requests from the keda namespace.
+        # With scaleToZero, the interceptor forwards requests from keda.
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: keda
