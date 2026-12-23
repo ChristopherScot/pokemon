@@ -26,8 +26,8 @@ list.
 
 | path | what | regenerate with |
 |---|---|---|
-| `api/oas_*.go` | server interface, types, validation, Go client | `homelabctl regen` |
-| `clients/ts/` | TypeScript client: types, SDK, retries, paging | `homelabctl regen` |
+| `api/` | server interface, types, validation, Go client | `homelabctl regen` |
+| `clients/ts/` | TypeScript client: types, SDK, retries, paging (its `dist/` is build output, which a consumer's `make test` rebuilds) | `homelabctl regen` |
 
 **Change the API in `openapi.yml`, never in Go.** Add a path, run
 `homelabctl regen`, and the build will fail until you write the handler:
