@@ -31,7 +31,7 @@ func recordError(string, error) {}
 // handleCreateBattleRequest handles createBattle operation.
 //
 // Choose up to three Pokemon. The server fills empty slots at random. The battle stays in `waiting`
-// until an opponent joins. The trainer who opened it moves first.
+// until an opponent joins or the invitation expires. The trainer who opened it moves first.
 //
 // POST /battles
 func (s *Server) handleCreateBattleRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

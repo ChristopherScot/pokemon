@@ -15,8 +15,7 @@ import (
 var migrationFS embed.FS
 
 // Replicas share a database-wide advisory lock while applying migrations.
-// It serializes test runs even across schemas. Three concurrent runs
-// spent about two seconds here, so tests use the same lock as the service.
+// The lock also serializes migrations from tests using different schemas.
 const migrationLockID int64 = 0x706f6b65 // "poke"
 
 type migration struct {

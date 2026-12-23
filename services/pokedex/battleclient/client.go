@@ -155,8 +155,8 @@ func Register(ctx context.Context, apiURL, name string, caller Caller) (Identity
 	}
 }
 
-// Create opens a battle. The server fills empty team slots at random
-// and rejects a second open invitation from the same trainer.
+// Create opens a battle. The server checks for a pending invitation from
+// this trainer before filling empty team slots at random.
 func (c *Client) Create(ctx context.Context, team []string) (*api.Battle, error) {
 	if len(team) == 0 {
 		team = nil

@@ -11,7 +11,7 @@ type Handler interface {
 	// CreateBattle implements createBattle operation.
 	//
 	// Choose up to three Pokemon. The server fills empty slots at random. The battle stays in `waiting`
-	// until an opponent joins. The trainer who opened it moves first.
+	// until an opponent joins or the invitation expires. The trainer who opened it moves first.
 	//
 	// POST /battles
 	CreateBattle(ctx context.Context, req *CreateBattle, params CreateBattleParams) (CreateBattleRes, error)

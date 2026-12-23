@@ -24,7 +24,7 @@ type Invoker interface {
 	// CreateBattle invokes createBattle operation.
 	//
 	// Choose up to three Pokemon. The server fills empty slots at random. The battle stays in `waiting`
-	// until an opponent joins. The trainer who opened it moves first.
+	// until an opponent joins or the invitation expires. The trainer who opened it moves first.
 	//
 	// POST /battles
 	CreateBattle(ctx context.Context, request *CreateBattle, params CreateBattleParams) (CreateBattleRes, error)
@@ -161,7 +161,7 @@ func (c *Client) requestURL(ctx context.Context) *url.URL {
 // CreateBattle invokes createBattle operation.
 //
 // Choose up to three Pokemon. The server fills empty slots at random. The battle stays in `waiting`
-// until an opponent joins. The trainer who opened it moves first.
+// until an opponent joins or the invitation expires. The trainer who opened it moves first.
 //
 // POST /battles
 func (c *Client) CreateBattle(ctx context.Context, request *CreateBattle, params CreateBattleParams) (CreateBattleRes, error) {

@@ -662,7 +662,7 @@ export type CreateBattleErrors = {
      */
     401: Error;
     /**
-     * This trainer already has an open invitation. Wait for someone to join or for the invitation to expire before opening another.
+     * This trainer already has an open invitation. Wait for an opponent to join. After 24 hours, refresh GET /trainers/waiting to trigger cleanup of expired invitations before trying again.
      */
     409: Error;
     /**

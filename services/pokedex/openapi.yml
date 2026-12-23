@@ -1,9 +1,10 @@
-# Edit the API here and run `go generate ./...` to rebuild the server
+# Edit the API here and run `homelabctl regen` to rebuild the server
 # interface and both clients. Implement new operations on service.
 openapi: 3.0.3
 info:
   title: pokedex
   # Bump this version for API changes. Clients send it in Client-Version.
+  # Keep the two-space indent and omit quotes. CI reads this line with awk.
   version: 0.10.0
   description: pokedex, owned by me-myself-and-i.
 
@@ -317,8 +318,8 @@ paths:
       summary: Open a battle and wait for an opponent.
       description: >
         Choose up to three Pokemon. The server fills empty slots at random. The
-        battle stays in `waiting` until an opponent joins. The trainer who
-        opened it moves first.
+        battle stays in `waiting` until an opponent joins or the invitation
+        expires. The trainer who opened it moves first.
       parameters:
         - $ref: '#/components/parameters/TrainerToken'
       requestBody:
@@ -348,8 +349,9 @@ paths:
                 $ref: '#/components/schemas/Error'
         '409':
           description: >-
-            This trainer already has an open invitation. Wait for someone to
-            join or for the invitation to expire before opening another.
+            This trainer already has an open invitation. Wait for an opponent
+            to join. After 24 hours, refresh GET /trainers/waiting to trigger
+            cleanup of expired invitations before trying again.
           content:
             application/json:
               schema:

@@ -51,8 +51,11 @@ Register a name with `POST /trainers`. Save the token from the response
 and send it as `X-Trainer-Token` on battle writes. Anyone with that token
 can play as that trainer.
 
-1. Open an invitation with `POST /battles`. Each trainer can have one
-   waiting invitation at a time.
+1. Open an invitation with `POST /battles`. The server checks for an
+   existing invitation from that trainer. Postgres also enforces the
+   limit of one when requests arrive together. If a waiting invitation
+   is over 24 hours old, refresh `GET /trainers/waiting` to trigger
+   cleanup before trying again.
 2. Another trainer can find it at `GET /trainers/waiting` and join with
    `POST /battles/{id}/join`. Both players can name up to three Pokemon.
    The server fills empty slots at random.
@@ -97,7 +100,9 @@ in-memory store skips serialization.
 ## Change the API
 
 Edit [openapi.yml](openapi.yml), bump `info.version` for API changes and
-run `homelabctl regen`. Implement new operations on `service` in
+run `homelabctl regen`. Keep the two spaces before `version:` and leave
+the number unquoted so the tag job can read it with `awk`.
+Implement new operations on `service` in
 [server.go](server.go) or [battle_handlers.go](battle_handlers.go).
 The compiler reports missing methods on `api.Handler`. CI reruns
 generation and fails if tracked output changes.
