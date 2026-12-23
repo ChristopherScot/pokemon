@@ -293,10 +293,14 @@ function spectating(b: Battle, floats: Float[], prefix: (si: number) => string):
 //    is in flight is dropped. It never cancels a choice or a turn, and an
 //    answer slower than the interval still lands.
 //  - The turn (the form in battlePage) replaces whatever is in flight.
-// Each of them says for itself how its answer becomes the board (INTO_BOARD),
-// and the board passes nothing down to the poll inside it (hx-disinherit), so
-// a setting meant for choosing, such as disabling the button, cannot reach a
-// request sent every second. The board and the poll send the turn form, and
+// Each of them says for itself how its answer becomes the board (INTO_BOARD).
+// hx-disinherit on the board stops htmx's closest-attribute lookups there,
+// for the board's settings and for any above it (target, swap, sync, include,
+// disabled-elt, confirm and the like), so a setting meant for choosing, such
+// as disabling the button, cannot reach a request sent every second. It does
+// not stop hx-ext, hx-request, hx-vals, hx-vars or hx-headers, which htmx
+// merges from every ancestor: one of those put on the board is sent by the
+// poll too. The board and the poll send the turn form, and
 // the form sends itself, so the selection round-trips: morph forces `checked`
 // to match server markup, so client-only state would be reset.
 // ignoreActiveValue keeps morph from clobbering the value the user is typing
@@ -315,8 +319,9 @@ export const ANSWER_WITHIN_MS = 10_000
 // a margin for the answer to arrive.
 const GIVE_UP = ` hx-request='{"timeout":${ANSWER_WITHIN_MS + 5_000}}'`
 
-// How an answer becomes the board. htmx finds the morph extension from the
-// element that made the request, so each requester names it.
+// How an answer becomes the board. Each requester names all of it, so each
+// reads whole on its own element; the turn form, outside the board, would
+// otherwise find no morph extension.
 const INTO_BOARD =
   ` hx-target="#board" hx-ext="morph" hx-swap="morph:{ignoreActiveValue:true}"${GIVE_UP}`
 

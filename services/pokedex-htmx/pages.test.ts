@@ -140,7 +140,7 @@ test('a choice replaces any board request in flight, and the poll yields to it',
   assert.match(own, /hx-disabled-elt="#go"/, 'the button waits for the board to name the choice')
   assert.match(poll, /hx-trigger="every 1s \[!document\.hidden\]"/)
   assert.match(poll, /hx-sync="#board:drop"/)
-  assert.match(own, /hx-disinherit="\*"/, 'a poll inherits nothing, so it does not disable the button')
+  assert.match(own, /hx-disinherit="\*"/, 'the poll looks up none of the board\'s settings, so it does not disable the button')
   for (const [who, t] of [['the board', own], ['the poll', poll]]) {
     assert.match(t, /hx-target="#board"/, `${who} names its target`)
     assert.match(t, /hx-ext="morph"/, `${who} names the morph extension`)
