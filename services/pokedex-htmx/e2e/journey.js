@@ -79,11 +79,11 @@ const isBoard=(r)=>r.method()==='GET'&&new URL(r.url()).pathname.endsWith('/boar
 const isTurn=(r)=>r.method()==='POST'&&r.url().endsWith('/turn')
 // Holds the next request `match` accepts until release(): before it reaches
 // the server, or with the server's answer. A request the page cancels while
-// it is held is simply dropped.
-function hold(p,match,beforeServer=false){
+// it is held is simply dropped. `sent` settles once one is held; see out().
+async function hold(p,match,beforeServer=false){
   let release,held,taken=false
   const gate=new Promise((r)=>{release=r}), sent=new Promise((r)=>{held=r})
-  p.route('**/*',async(route)=>{
+  await p.route('**/*',async(route)=>{
     if(taken||!match(route.request())) return route.fallback()
     taken=true
     try{
@@ -93,6 +93,13 @@ function hold(p,match,beforeServer=false){
     }catch{ /* cancelled by the page */ }
   })
   return {sent,release}
+}
+// Waits for a held request to leave the page, and fails the check if none
+// does within 5s, rather than waiting forever for a request that never comes.
+async function out(h,what){
+  let timer
+  const late=new Promise((_,no)=>{ timer=setTimeout(()=>no(new Error('no '+what+' left the page within 5s')),5000) })
+  try{ await Promise.race([h.sent,late]) }finally{ clearTimeout(timer) }
 }
 const turnLands=(p)=>Promise.race([
   p.waitForResponse((r)=>isTurn(r.request()),{timeout:10000}).then(()=>true,notYet),
@@ -105,8 +112,8 @@ const targetNames=async(p)=>(await p.locator('[id^="mon-them-"] .name').allTextC
 
 async function races(br){
   where='races: a choice and a poll already on its way'
-  let p=await raceBoard(br), h=hold(p,isBoard)
-  await h.sent
+  let p=await raceBoard(br), h=await hold(p,isBoard)
+  await out(h,'poll')
   ok((await board(p)).goOff===false,'a poll on its way leaves the attack button usable')
   await p.click('#mon-them-2')
   let names=await targetNames(p)
@@ -117,9 +124,9 @@ async function races(br){
 
   where='races: attacking before the board has caught up with a choice'
   // Held: the request that carries the choice, not a poll that got out first.
-  p=await raceBoard(br); h=hold(p,(r)=>isBoard(r)&&new URL(r.url()).searchParams.get('target')==='2')
+  p=await raceBoard(br); h=await hold(p,(r)=>isBoard(r)&&new URL(r.url()).searchParams.get('target')==='2')
   const sent=[]; p.on('request',(r)=>{ if(isTurn(r)) sent.push(new URLSearchParams(r.postData()).get('target')) })
-  await p.click('#mon-them-2'); await h.sent
+  await p.click('#mon-them-2'); await out(h,'board request carrying the choice')
   names=await targetNames(p)
   const label=(await p.locator('#go').textContent()).trim()
   await p.click('#go',{force:true,timeout:2000}).catch(notYet); await p.waitForTimeout(300)
@@ -133,8 +140,8 @@ async function races(br){
     'once the board catches up, the button names the choice and can be pressed: '+JSON.stringify(b))
 
   where='races: attacking with a poll on its way'
-  p=await raceBoard(br); h=hold(p,isBoard)
-  await h.sent
+  p=await raceBoard(br); h=await hold(p,isBoard)
+  await out(h,'poll')
   const landed=turnLands(p); await p.click('#go')
   ok(await landed,'the turn lands')
   await p.waitForFunction(()=>/waiting on/.test(document.querySelector('#banner').textContent),null,{timeout:5000}).catch(notYet)
@@ -145,8 +152,8 @@ async function races(br){
 
   where='races: a poll while the turn is on its way'
   p=await raceBoard(br)
-  let t=hold(p,isTurn,true); h=hold(p,isBoard)
-  let lands=turnLands(p); await p.click('#go'); await t.sent
+  let t=await hold(p,isTurn,true); h=await hold(p,isBoard)
+  let lands=turnLands(p); await p.click('#go'); await out(t,'turn')
   // The first poll that gets out, or two ticks' worth if none does.
   await Promise.race([h.sent,p.waitForTimeout(2500)])
   t.release(); ok(await lands,'the turn lands')
@@ -155,8 +162,8 @@ async function races(br){
     'a poll sent while the turn is on its way does not redraw the board as it was: '+await banner(p))
 
   where='races: a choice while the turn is on its way'
-  p=await raceBoard(br); t=hold(p,isTurn,true)
-  lands=turnLands(p); await p.click('#go'); await t.sent
+  p=await raceBoard(br); t=await hold(p,isTurn,true)
+  lands=turnLands(p); await p.click('#go'); await out(t,'turn')
   await p.click('#mon-them-2',{force:true,timeout:2000}).catch(notYet)
   t.release()
   ok(await lands,'a target clicked while the turn is on its way does not cancel the turn')
