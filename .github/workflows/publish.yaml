@@ -8,7 +8,7 @@ on:
   # with the service name.
   push:
     tags: ['v*']
-  # Run manually if a tag didn't start a workflow or a publish failed.
+  # Run on the API tag manually. GITHUB_TOKEN pushes skip this workflow.
   workflow_dispatch:
 
 jobs:
@@ -48,8 +48,9 @@ jobs:
             fi
 
             echo "publishing $name@$version"
-            # Attach build provenance to the published package.
-            ( cd "$dir" && npm publish --provenance )
+            # The client's prepack script needs tsc to compile dist/.
+            # Publish with provenance once the build tools are installed.
+            ( cd "$dir" && npm install --no-audit --no-fund && npm publish --provenance )
             published=$((published + 1))
           done < <(find . -path '*/clients/ts/package.json' -not -path './node_modules/*' | sort)
 

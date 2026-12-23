@@ -183,9 +183,9 @@ jobs:
 
           git tag "v$version"
           git push origin "v$version"
-          echo "tagged v$version - consumers can now: go get $GITHUB_REPOSITORY@v$version"
+          echo "tagged v$version"
           echo "publish=true" >> $GITHUB_OUTPUT
         id: spec
 
-      # npm's trusted publisher settings name publish.yaml. If the tag
-      # push doesn't start that workflow, run it manually.
+      # The push uses GITHUB_TOKEN. Run publish.yaml manually on this
+      # tag to publish the npm client from the same commit.
