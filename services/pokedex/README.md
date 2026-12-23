@@ -158,14 +158,19 @@ To test just the web client from this directory, run
 
 Both web Makefiles rebuild `clients/ts/dist/` before typechecking and
 running tests. Calling `npm test` alone can pick up a previous build.
-The web app's `build:client` npm script builds its browser assets.
-Restart `npm run dev` after rebuilding the linked API client because the
-Vite watcher can miss edits through the symlink.
 
-The Vite server builds and Node startup scripts preserve symlinks, so
-the linked client can resolve packages from the consumer's `node_modules`.
-The API client uses `fetch` and has no runtime dependencies. If you add
-one, check that both consumers install a compatible version.
+After `homelabctl regen`, run `make client` in either front end to compile
+the new TypeScript. Both servers import the compiled files from `dist/`.
+Their `npm run dev` and `npm run dev:fast` watchers restart the server
+after that build. [The watcher check](../../scripts/dev-watch-check.sh)
+exercises both commands. The web app's separate `build:client` npm script
+builds the browser assets.
+
+The API client uses `fetch` and has no runtime dependencies. Node and Vite
+resolve its imports from the client directory. If it needs a dependency,
+add it to [homelabctl's package template](https://github.com/ChristopherScot/homelabctl/blob/main/internal/runtime/templates/go-service/clients_ts_package.json.tmpl).
+Regeneration replaces the client's `package.json`. The Makefiles and
+Dockerfiles run `npm ci` in `clients/ts/` to install its dependencies.
 
 ### CI paths for consumers
 
