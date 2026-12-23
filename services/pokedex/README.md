@@ -112,6 +112,7 @@ generation and fails if tracked output changes.
 | `openapi.yml` | `api/oas_*_gen.go` contains the server interface, validation, Go types and client |
 | oapi-gen templates | `api/client.go`, `api/paging.go` and `api/paging_ops.go` add transport defaults and cursor iteration |
 | `openapi.yml` and oapi-gen | `clients/ts/` contains the TypeScript client, types and transport |
+| `migrations/` and `queries/` | sqlc generates `internal/dbgen/` |
 
 [generate_clients.go](generate_clients.go) pins oapi-gen. Its repository
 contains the generated transport tests for retries, circuit breaking and
@@ -119,19 +120,27 @@ contains the generated transport tests for retries, circuit breaking and
 
 ### The database layer
 
-For schema changes, add a file named `<version>_<name>.sql` under
-[migrations/](migrations/) with a new, higher number. The service records
-applied versions in `schema_migrations`. Editing or reverting a file
-cannot undo a migration on an existing database. Use a new migration and
-keep previous numbers reserved.
+After changing [queries/](queries/) or adding a migration, run
+`homelabctl regen`. It runs `go generate ./...`, including the sqlc
+command pinned in [generate.go](generate.go). sqlc reads both directories
+and writes `internal/dbgen/`. CI checks that the generated files match.
 
-After changing [queries/](queries/) or adding a migration, regenerate the
-Go database package in `internal/dbgen/` with the version of sqlc recorded
-in its file headers.
+Add a file under [migrations/](migrations/) with a new, higher version.
+Use three digits, such as `006_add_index.sql`. sqlc reads the files
+in name order. [migrate.go](migrate.go) sorts them by number, so
+`10_` and `6_` would run in different orders.
+
+The service records applied versions in `schema_migrations`. Editing
+or reverting a file leaves existing databases unchanged. Reserve the
+numbers of deleted migrations too. To find them, run
 
 ```sh
-go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate
+git log --diff-filter=D --name-only --format= -- migrations/
 ```
+
+Undo a change with a new migration. If the original file is gone,
+handle a fresh database where that change never ran. For example,
+use `DROP COLUMN IF EXISTS` to remove a column that may be absent.
 
 ### Test consumers before publishing
 
@@ -210,7 +219,7 @@ its own span.
 
 Edit [config.yaml](config.yaml) for service settings and patches, or
 [db.yaml](db.yaml) and [networkpolicy.yaml](networkpolicy.yaml) for the
-raw Kubernetes resources.
+raw Kubernetes resources. Save any edits in `deploy/` before rendering.
 
 ```sh
 homelabctl diff
@@ -218,14 +227,25 @@ homelabctl render
 homelabctl check deploy
 ```
 
-`diff` compares a fresh render against `deploy/`, ignoring comments and
-masking image references. Commit the rendered manifests with their
-sources. CI runs `render` and checks the tracked files in `deploy/`.
+`diff` compares a fresh render against `deploy/`. It skips blank lines
+and whole-line comments and masks `image:`, `digest:` and `newTag:`
+lines. Check `git status --short` and `git diff -- deploy/` after rendering.
+Commit the manifests with their sources. CI checks the tracked files
+in `deploy/` against a fresh render.
 
 On a matching push to `main`, the [service workflow](../../.github/workflows/pokedex.yaml)
 builds and pushes the image. Argo CD reads `deploy/pokedex/` from this
-repository. Check the live Application's `spec.source.kustomize.images`
-for the digest pinned by Image Updater.
+repository. Compare the digest Image Updater pinned on the live Argo CD
+Application with the images on the pods.
+
+```sh
+kubectl -n argocd get application pokedex -o jsonpath='{.spec.source.kustomize.images}'
+kubectl -n pokedex get pods -l app=pokedex -o jsonpath='{..imageID}'
+```
+
+Pods may still run the previous image during a rollout or after a failed
+sync. A code revert needs a successful build and push before Image Updater
+can pick it up. A manifest revert takes effect on the next successful sync.
 
 ## Releasing the clients
 

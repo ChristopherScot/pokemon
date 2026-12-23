@@ -1,5 +1,5 @@
 # Regenerate internal/dbgen after changing a query or adding a migration.
-# Run `go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate`.
+# Run `homelabctl regen` or `go generate ./...`. generate.go pins sqlc.
 version: "2"
 sql:
   - engine: postgresql
