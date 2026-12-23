@@ -73,9 +73,10 @@ This target runs `go vet ./...` and `go test -race ./...` locally and in CI.
 `POKEDEX_TEST_DSN` unless you set it yourself. Use a dedicated test
 database if another checkout might restart the shared Compose container.
 
-Outside CI, plain `go test ./...` skips database tests without a DSN. CI
-fails in that case and disables test caching. To run the database tests
-directly against the running Compose instance, set the DSN for that command.
+Without `POKEDEX_TEST_DSN`, plain `go test ./...` skips database tests
+locally and fails when `CI` is set. In CI, `make test` also passes
+`-count=1` to bypass the Go test cache. To run directly against the
+running Compose instance, supply its DSN for that command.
 
 ```sh
 POKEDEX_TEST_DSN='postgres://postgres:test@127.0.0.1:15432/pokedex?sslmode=disable' \
@@ -134,9 +135,11 @@ The Go clients use a `replace` directive in each `go.mod` to import
 to `file:../pokedex/clients/ts`. You can test an API change with all five
 clients before publishing a package.
 
-Run `make test` at the repository root to start Postgres and test all
-services. To check one consumer after regeneration, run its own
-`make test`. For example, from this directory use
+The [root test instructions](../../README.md) cover all six services.
+Use a temporary home and config directory for the full suite. The CLI
+and mobile tests can delete your saved trainer.
+
+To test just the web client from this directory, run
 `make -C ../pokedex-web test`.
 
 Both web Makefiles rebuild `clients/ts/dist/` before typechecking and
@@ -145,13 +148,12 @@ The web app's `build:client` npm script builds its browser assets.
 Restart `npm run dev` after rebuilding the linked API client because the
 Vite watcher can miss edits through the symlink.
 
-Keep `resolve.preserveSymlinks` in the Vite configs and
-`--preserve-symlinks` in the Node source scripts. These settings let
-the linked client resolve packages from the consumer's `node_modules`.
+The Vite server builds and Node startup scripts preserve symlinks, so
+the linked client can resolve packages from the consumer's `node_modules`.
 The API client uses `fetch` and has no runtime dependencies. If you add
 one, check that both consumers install a compatible version.
 
-### The consumer's CI has to watch this directory
+### CI paths for consumers
 
 Include the API inputs in both `push` and `pull_request` path filters.
 Go reads the module and its imported packages. The web workflows rebuild
@@ -222,5 +224,10 @@ for the digest pinned by Image Updater.
 
 After a successful build on a push to `main`, the tag job checks for a
 repository tag named `v<info.version>` and pushes it if missing.
+To release this nested Go module, [prefix its tag with the module directory](https://go.dev/ref/mod#vcs-version),
+for example `services/pokedex/v0.10.0`.
+
 [publish.yaml](../../.github/workflows/publish.yaml) accepts `v*` tag
 pushes or a manual dispatch and skips client versions already on npm.
+The tag job uses `GITHUB_TOKEN`, so [its push skips the publish workflow](https://docs.github.com/en/actions/concepts/security/github_token).
+Run that workflow manually for a new npm version.

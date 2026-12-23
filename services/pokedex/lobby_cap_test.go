@@ -8,8 +8,8 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// The lobby lists the newest 100 invitations. A trainer with unlimited
-// invitations could hide all the others.
+// The Postgres lobby lists the newest 100 invitations. Without a cap,
+// one trainer could fill all 100 slots.
 func TestATrainerCannotFillTheLobby(t *testing.T) {
 	_, store, dex := freshPG(t)
 	s := service{dex: dex, battles: store, rng: rngFor(1)}
