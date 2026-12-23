@@ -249,11 +249,11 @@ function legalTurn(sel: Turn, mine: Side, theirs: Side): Turn {
     for (let i = 0; i < n; i++) if (ok(i)) return i
     return at
   }
-  const choice = (team: BattlePokemon[], field: Field, at: number) =>
+  const allowedOrFirst = (team: BattlePokemon[], field: Field, at: number) =>
     keepOrFirst(at, team.length, (i) => team[i] !== undefined && MAY_FILL[field](team[i]))
 
-  const attacker = choice(mine.team, 'attacker', sel.attacker)
-  const target = choice(theirs.team, 'target', sel.target)
+  const attacker = allowedOrFirst(mine.team, 'attacker', sel.attacker)
+  const target = allowedOrFirst(theirs.team, 'target', sel.target)
   const a = mine.team[attacker]
   const move = a ? keepOrFirst(sel.move, a.moves.length, (i) => moveUsable(a, i)) : sel.move
   return { attacker, move, target }
@@ -325,7 +325,7 @@ const GIVE_UP = ` hx-request='{"timeout":${ANSWER_WITHIN_MS + 5_000}}'`
 const INTO_BOARD =
   ` hx-target="#board" hx-ext="morph" hx-swap="morph:{ignoreActiveValue:true}"${GIVE_UP}`
 
-const choosing = (url: string): string =>
+const redrawOnChoice = (url: string): string =>
   ` hx-get="${url}" hx-trigger="change" hx-sync="this:replace" hx-include="#turn"` +
   ` hx-disabled-elt="#go"${INTO_BOARD}`
 
@@ -338,7 +338,7 @@ const boardUrl = (id: string): string => `/battle/${encodeURIComponent(id)}/boar
 // The opening of a board that is still being played or watched: it carries
 // every request that redraws it, the poll among them.
 const liveBoard = (id: string): string =>
-  `<div class="board" id="board" hx-disinherit="*"${choosing(boardUrl(id))}>${poll(boardUrl(id))}`
+  `<div class="board" id="board" hx-disinherit="*"${redrawOnChoice(boardUrl(id))}>${poll(boardUrl(id))}`
 
 export function board(
   { b, me, sel, rejected, now }:
