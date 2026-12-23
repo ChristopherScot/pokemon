@@ -28,8 +28,9 @@ POKEDEX_URL=http://127.0.0.1:3000 PORT=3001 INSECURE_COOKIES=1 make run
 
 Open <http://localhost:3001>. Both services default to port 3000, so
 the front end needs its own port. `make run` builds the shared
-TypeScript client, installs dependencies and runs `npm start`. Node
-uses `--preserve-symlinks` to load the local client.
+TypeScript client, installs dependencies and runs `npm start`. That
+script builds the browser assets before starting `node server.ts`.
+Starting Node without those assets fails with `no asset manifest`.
 
 Use `INSECURE_COOKIES` only for local HTTP. The trainer cookie carries
 the API token and stays `HttpOnly`. Any nonempty value, including `0`,

@@ -2,10 +2,6 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
-  // Match the server build's symlink handling for local dependencies.
-  resolve: {
-    preserveSymlinks: true,
-  },
   plugins: [react()],
   build: {
     outDir: 'dist/assets',

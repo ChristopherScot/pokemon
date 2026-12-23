@@ -27,7 +27,9 @@ POKEDEX_URL=http://127.0.0.1:3000 PORT=3002 INSECURE_COOKIES=1 make run
 ```
 
 Open <http://localhost:3002>. `make run` builds the shared TypeScript
-client and runs `npm start` with Node's `--preserve-symlinks` flag.
+client, installs dependencies and runs `npm start` (`node server.ts`).
+If Node reports `ERR_MODULE_NOT_FOUND` for `pokedex-client/dist/index.js`,
+run `make client` to rebuild the API client.
 
 Use `INSECURE_COOKIES` only for local HTTP. Any nonempty value removes
 `Secure` from the trainer and battle cookies. Both stay `HttpOnly`.

@@ -3,11 +3,6 @@
 import { defineConfig } from 'vite'
 
 export default defineConfig({
-  // Resolve the linked API client's imports through this service's node_modules.
-  // The start script sets --preserve-symlinks for the same reason.
-  resolve: {
-    preserveSymlinks: true,
-  },
   build: {
     ssr: true,
     target: 'node22',
