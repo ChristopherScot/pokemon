@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Refuse to publish an APK a modern phone will not install.
+"""Check the APK's ZIP layout before installation.
 
-Both checks here are things that shipped broken. gogio writes every
-zip entry with Deflate and aligns to 4 bytes; Android needs native
-libraries STORED so the loader can mmap them out of the APK, and
-Android 15 needs them on a 16 KB page boundary. When it fails, the
-installer churns and then says "app not installed" with nothing else -
-so this fails the build instead, where the reason is visible.
+Android can map a native library directly from the APK when the entry
+is uncompressed and page-aligned. Require 16 KiB alignment for devices
+with 16 KiB pages. A failed install may only say "App not installed".
+
+Also look for the manifest, classes.dex and a v1 RSA signature file.
+Use apksigner verify to check the signature itself.
 """
 import struct
 import sys
@@ -16,7 +16,7 @@ PAGE = 16 * 1024
 
 
 def data_offset(path, info):
-    """Where an entry's bytes actually start, past its local header."""
+    """Return the byte offset of the entry's data after its local ZIP header."""
     with open(path, "rb") as f:
         f.seek(info.header_offset + 26)
         name_len, extra_len = struct.unpack("<HH", f.read(4))

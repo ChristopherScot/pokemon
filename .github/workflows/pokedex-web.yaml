@@ -1,15 +1,14 @@
-# Builds and pushes the image. Deployment happens in-cluster:
-# argocd-image-updater watches the registry and commits the new digest to
-# the homelab repo itself, so this workflow needs no homelab credential -
-# GITHUB_TOKEN is issued per run and can only push packages.
+# Publish the image to GHCR outside pull requests. Argo CD Image
+# Updater tracks :latest and writes its digest to the live Application.
+# This workflow needs no credentials for the homelab repository.
 name: build pokedex-web
 
 on:
   push:
     branches: [main]
-    # Also the generated client this service compiles against: a spec
-    # change regenerates it, and a type break there is this service's
-    # problem, not pokedex's.
+    # Check this consumer whenever its linked TypeScript client or the
+    # OpenAPI spec changes. The API's own tests can't catch type errors
+    # in the front end.
     paths: ['services/pokedex-web/**', 'services/pokedex/clients/ts/**',
             'services/pokedex/openapi.yml', '.github/workflows/pokedex-web.yaml']
   pull_request:
@@ -17,8 +16,7 @@ on:
             'services/pokedex/openapi.yml', '.github/workflows/pokedex-web.yaml']
   workflow_dispatch:
 
-# Two pushes in quick succession otherwise race to publish :latest, and
-# whichever loses is the digest image-updater may pick up.
+# Cancel older builds on the same ref so they don't race to push :latest.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -35,11 +33,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # cache-dependency-path is an ACTION INPUT and resolves from the
-      # repository root, not from defaults.run.working-directory. Without
-      # it, a monorepo service fails with "Dependencies lock file is not
-      # found in /home/runner/work/<repo>/<repo>" before installing
-      # anything.
+      # setup-node resolves its lockfile path from the repository root.
+      # defaults.run.working-directory applies to shell steps only.
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -49,41 +44,20 @@ jobs:
       - name: Install
         run: npm ci
 
-      # Not --if-present: the scaffold always ships tests, so a missing
-      # script means someone removed them, and CI should say so rather
-      # than skip silently.
-      # Before the tests, because a type error is a faster and clearer
-      # failure than whatever it causes at runtime.
-      #
-      # --if-present, because not every node service consumes a generated
-      # client and one without a typecheck script should not fail here.
-      # A service that HAS one gets its API contract checked: this is
-      # what catches a client that has drifted from the spec, which
-      # otherwise shows up as a 404 in production or not at all.
-      # make test, not the commands themselves: the Makefile says it
-      # runs "what CI runs", and that is only true if this IS it. Two
-      # copies of the same command drift, and the one that drifts is
-      # whichever nobody is looking at.
+      # Use the local test target. It rebuilds the linked client, runs
+      # typecheck when defined and requires the test script.
       - name: Test
         run: make test
 
-      # Build the bundle AND run it.
-      #
-      # Locally this service runs `node server.ts`; the image runs a Vite
-      # bundle. Those are two paths, and a bundler that drops something -
-      # a dynamic import, a package whose ESM entry differs from its
-      # CommonJS one - produces an artifact that only fails in
-      # production. Building proves it compiles; starting it and getting
-      # a 200 proves it runs.
+      # `make run` starts server.ts directly. The image runs Vite's bundle,
+      # which can fail at startup if Vite drops a dynamic import.
       - name: Build the production bundle
         run: npm run build
 
-      # Through `make run-dist`, so the target a developer uses to run the
-      # bundle the way the image lays it out keeps working. A file the
-      # server reads at start-up that the target does not copy fails here;
-      # the Dockerfile's COPY lines are not checked here. The target builds
-      # first, hence the long wait, which ends early if make exits. Then a
-      # plain kill of make has to stop the server too.
+      # run-dist rebuilds and starts a copy in a temporary directory.
+      # Give the build time to finish, then check that stopping make
+      # also stops the server. This exercises the Makefile's copy list.
+      # The Dockerfile has its own COPY instructions.
       - name: Smoke-test the bundle
         run: |
           make run-dist PORT=8099 &
@@ -114,32 +88,18 @@ jobs:
           curl -fsSL https://github.com/ChristopherScot/homelabctl/releases/latest/download/homelabctl_linux_amd64.tar.gz | tar -xz
           ./homelabctl check deploy
 
-      # The manifests are derived from config.yaml, so a config change
-      # that nobody re-rendered leaves them describing the old service -
-      # and `check deploy` would not notice, because it validates what
-      # is there rather than comparing it to what the config says.
-      #
-      # render takes no image ref and preflight degrades to a notice
-      # without a cluster, so this is deterministic here: the same
-      # config always produces the same files.
+      # check deploy validates the files on disk. Render from config.yaml
+      # and compare the result to catch a config edit with stale manifests.
       - name: Check manifests match config.yaml
         run: |
           ./homelabctl render
           git diff --exit-code -- deploy/ \
             || { echo "::error::manifests are stale - run 'homelabctl render' and commit"; exit 1; }
 
-      # ghcr.io specifically: github.actor + GITHUB_TOKEN authenticate
-      # to GitHub's registry and nothing else. Pointing image.repository
-      # at ECR or Docker Hub means replacing this step with that
-      # registry's login action and a stored credential. The image NAME
-      # needs no edit here - it is read from config.yaml below - so this
-      # step is the only thing a registry change touches.
-      #
-      # Note `homelabctl init --overwrite` rewrites this file from the
-      # template, which would discard that edit.
-      # buildx, because cache-from/cache-to type=gha below need it: the
-      # default docker driver cannot export a cache and fails the build
-      # with "Cache export is not supported for the docker driver".
+      # Use Buildx for the GitHub Actions layer cache.
+      # GITHUB_TOKEN authenticates this job to GHCR. Switching registries
+      # also requires changing the login and credentials. Keep those edits
+      # if you regenerate this workflow with homelabctl init --overwrite.
       - uses: docker/setup-buildx-action@v3
 
       - uses: docker/login-action@v3
@@ -149,23 +109,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Asked, not remembered.
-      #
-      # This used to be the literal image name, written once by `init`
-      # and never regenerated - while config.yaml, which names the same
-      # image, is regenerated on every `render`. Renaming the image
-      # therefore moved the manifests and left CI pushing the old name,
-      # and nothing reported it: the build was green because it pushed
-      # SOMETHING, render was clean because the manifests matched the
-      # config, and Argo said Synced because it applied what it was
-      # given. The only symptom was ImagePullBackOff - and on a first
-      # deploy there is no previous image to fall back to, so the
-      # service never started at all.
-      #
-      # Reading it here means config.yaml is the only place the image is
-      # named, so the two cannot disagree. `homelabctl image` exits
-      # non-zero if it is unset, which fails the job here rather than
-      # pushing an untagged image.
+      # Read the same repository as the manifests from config.yaml.
+      # A hard-coded name once left CI publishing the old image after a
+      # rename. Argo CD synced the manifests but pods hit ImagePullBackOff.
+      # homelabctl image fails here if the repository is missing.
       - id: image
         run: echo "ref=$(./homelabctl image)" >> "$GITHUB_OUTPUT"
 
@@ -173,40 +120,33 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ steps.image.outputs.ref }}
-          # Full SHA: an abbreviated one is not a registry tag and gives
-          # ImagePullBackOff.
+          # Publish the full commit hash in the SHA tag. An abbreviated hash
+          # names a different tag.
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha,format=long
 
       - uses: docker/build-push-action@v6
         with:
-          # The REPOSITORY root, so a `file:` dependency on a generated
-          # client in a sibling directory is inside the context. The
-          # Dockerfile changes into this service's directory itself.
+          # The `file:` dependency on the API client lives in a sibling
+          # directory. Docker needs the repository root as its context.
           context: .
           file: services/pokedex-web/Dockerfile
-          # Stamps the commit into the image so log lines name their build.
+          # Set VERSION so the server logs the commit hash.
           build-args: |
             VERSION=${{ github.sha }}
           push: ${{ github.event_name != 'pull_request' }}
-          # Also into the runner's docker, so the next step can run it.
-          # On a pull request nothing is pushed, and without this there
-          # would be no image to start.
+          # Load the image locally for the smoke test, including on pull
+          # requests where this step skips the push.
           load: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # The IMAGE, not the working tree.
-      #
-      # The bundle smoke test above runs `make run-dist`, which copies what
-      # the Makefile lists rather than what the Dockerfile COPYs. The
-      # image only has what its Dockerfile COPYs, and a missing COPY is
-      # invisible to a test that never starts a container: that is how
-      # cd9a3d2 shipped an image which crashlooped 1805 times, and how a
-      # hand-applied template block dropped the same line a second time.
+      # Start the container too. The bundle test missed a Dockerfile
+      # COPY that cd9a3d2 dropped, and the service restarted 1,805 times.
+      # A later template edit dropped the same line again.
       - name: Smoke-test the image
         run: |
           ref=$(echo "${{ steps.meta.outputs.tags }}" | head -n1)

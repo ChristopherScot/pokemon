@@ -1,32 +1,27 @@
 #!/usr/bin/env bash
-# Does the README's quick start work from a fresh clone?
+# Check the README's setup and run commands in a fresh clone.
+# Commit first. By default the clone sees this checkout's HEAD.
 #
-#   scripts/quickstart-check.sh               this checkout's HEAD, as committed
-#   scripts/quickstart-check.sh <repo> [<ref>]  a ref of any repo, by default
-#                                               its HEAD, for example
+#   scripts/quickstart-check.sh [repo [ref]]
 #   scripts/quickstart-check.sh https://github.com/ChristopherScot/pokemon main
 #
-# Clones into an empty directory, runs `make setup` and then `make run`
-# as a newcomer would, and passes once the API and both front ends
-# answer with a pokemon from the database. A front end that cannot load
-# the generated API client, or cannot reach the API, fails it.
+# The API and both front pages must return a body containing Pikachu.
+# This catches a missing client build or an unreachable API. The same
+# Pokémon also exists in memory, so a pass can't verify persistence.
 #
-# Needs what README section 1 lists, and port 15432 free, because
-# services/pokedex/compose.yaml fixes postgres to it: stop the postgres
-# `make db` started for you first. The one this starts is a compose
-# project of its own and is removed afterwards. The three servers run
-# on 19000-19002 rather than 3000-3002, so they can run beside yours;
-# PORT_API, PORT_WEB and PORT_HTMX override them.
+# Use the tools in README section 1. Leave port 15432 free for the
+# temporary Compose project. Stopping an existing Compose database
+# on that port discards its data. PORT_API, PORT_WEB and PORT_HTMX
+# default to 19000, 19001 and 19002. QUICKSTART_TIMEOUT sets the wait
+# in seconds for each response (default 180).
 #
-# CI does not run it. Run it - or `make quickstart-check` - before
-# merging a change to any of:
-#   - the root Makefile
-#   - README.md sections 1, 2 or 4
-#   - a front end's package.json, package-lock.json, .npmrc or Makefile
-#   - services/pokedex/clients/ts: its package.json, tsconfig or lockfile
-#   - services/pokedex/compose.yaml, the postgres `make setup` starts
+# CI skips this check. Run `make quickstart-check` before merging
+# changes to any of these files.
 #
-# A clone sees only what is committed: commit before checking.
+#   - the root Makefile or README.md sections 1, 2 or 4
+#   - either front end's package.json, package-lock.json, .npmrc or Makefile
+#   - the package manifest, tsconfig or lockfile in services/pokedex/clients/ts
+#   - services/pokedex/compose.yaml
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -34,26 +29,22 @@ repo=${1:-$root}
 ref=${2:-HEAD}
 timeout=${QUICKSTART_TIMEOUT:-180}
 
-# The root Makefile reads these from the environment, so a caller's
-# could point the clone at another database or API, or change how it
-# starts postgres. A newcomer's shell has none of them.
+# Keep the caller's database, API and nested make settings out of the clone.
 unset CI DATABASE_URL PGPORT POKEDEX_URL MAKEFLAGS MAKELEVEL
 
-# make's `?=` lets the environment set these, so `make run` stays the
-# literal command the README gives.
+# Make's ?= defaults let us move the ports without changing the README command.
 export PORT_API=${PORT_API:-19000} PORT_WEB=${PORT_WEB:-19001} PORT_HTMX=${PORT_HTMX:-19002}
 export COMPOSE_PROJECT_NAME="pokedex-quickstart-$$"
 
 work=$(mktemp -d)
 clone="$work/pokemon"
-# Apart from the clone, so they can outlive it when the check fails.
+# Keep logs outside the clone so they survive a failed check.
 logs=$(mktemp -d)
 run_pid=""
 passed=""
 
 cleanup() {
-	# Out of the clone before deleting it: a process started from a
-	# deleted directory cannot find where it is.
+	# Leave the clone before removing the working directory.
 	cd /
 	if [ -n "$run_pid" ]; then
 		kill -TERM -- "-$run_pid" 2>/dev/null || true
@@ -82,9 +73,8 @@ fail() {
 	exit 1
 }
 
-# Waits for $url to answer 200 with pikachu in the body. The body is
-# captured rather than piped to `grep -q`, which exits on the first
-# match and under pipefail turns curl's broken pipe into a failure.
+# Capture the body first. Piping curl to grep -q can close the pipe
+# on the first match, which pipefail would report as a failed request.
 answers() {
 	local name=$1 url=$2 body
 	local deadline=$((SECONDS + timeout))
@@ -99,30 +89,27 @@ answers() {
 	done
 }
 
-# Fetched by ref rather than cloned by branch name, so a detached HEAD
-# and a commit on no branch work as well as a branch does.
+# Fetch a ref so a detached HEAD or commit ID also works.
 echo "==> clone $repo ($ref)"
-# init.defaultBranch only quiets git's hint when the source's HEAD is
-# detached; the checkout below is detached whatever it names.
+# Suppress Git's default branch hint. The checkout below is detached.
 git -c init.defaultBranch=main clone --quiet --no-local --no-checkout "$repo" "$clone"
-# origin, not "$repo": the clone records it as an absolute path, where
-# a relative "$repo" would resolve against the clone.
+# origin records the absolute local path. A relative $repo would
+# resolve from inside the clone.
 git -C "$clone" fetch --quiet origin "$ref"
 git -C "$clone" checkout --quiet --detach FETCH_HEAD
 cd "$clone"
 echo "    $(git log -1 --format='%h %s')"
 echo "    node $(node --version), postgres project $COMPOSE_PROJECT_NAME"
-# A kill this script cannot trap (kill -9, a tool's hard timeout) skips
-# the cleanup, and its postgres then holds port 15432 for every clone on
-# the machine. Say up front how to remove it by hand.
+# SIGKILL skips cleanup and can leave port 15432 occupied. Print the
+# project name and cleanup command while they're still available.
 echo "    if killed before cleaning up: docker compose -p $COMPOSE_PROJECT_NAME down -v"
 
 echo "==> make setup"
 make setup >"$logs/setup.log" 2>&1 || fail "make setup"
 
 echo "==> make run"
-# Its own process group, so stopping it stops the three servers it
-# starts - and so its `kill 0` on exit cannot reach this script.
+# Give make and its servers their own process group. Cleanup can
+# signal them together, and make's `kill 0` can't reach this script.
 set -m
 make run >"$logs/run.log" 2>&1 </dev/null &
 run_pid=$!
