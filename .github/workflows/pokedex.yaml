@@ -75,11 +75,11 @@ jobs:
       # from its documentation, or a query change merges while the
       # service still runs the old SQL.
       #
-      # Two commands because two things own parts of this service:
-      # homelabctl owns the scaffolding and the deploy manifests, and
-      # `go generate` owns everything derived from openapi.yml,
-      # migrations/ and queries/. Each runs what a developer runs, so CI
-      # cannot check a different thing than they regenerate.
+      # `homelabctl regen` rewrites the files homelabctl owns, then runs
+      # `go generate ./...`, which runs oapi-gen (generate_clients.go) and
+      # sqlc (generate.go). The explicit `go generate` after it repeats
+      # that, cheaply from the build cache. Each is what a developer runs,
+      # so CI cannot check a different thing than they regenerate.
       #
       # Both are deterministic - they generate from committed inputs and
       # do not touch dependencies - so the whole tree can be diffed.
