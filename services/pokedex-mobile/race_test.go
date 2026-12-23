@@ -1,7 +1,5 @@
 package main
 
-// The race detector should catch any request that reads a.bc while useIdentity replaces it.
-
 import (
 	"sync"
 	"testing"
@@ -15,7 +13,6 @@ func TestBackgroundCallsTouchNothingTheUIOwns(t *testing.T) {
 		Name: "ash", Token: "t", API: "https://example.invalid/api",
 	}, "pokedex-mobile")
 
-	// Replace the client while lobby requests are in flight.
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {

@@ -1,9 +1,5 @@
-# pokedex-mobile
-#
-# We maintain this copy of homelabctl's go-mobile template by hand.
-# Review the diff if you use `homelabctl init` with `--overwrite Makefile`.
-# Here `make regen` runs go mod tidy. Run it at the repository root to
-# regenerate the shared API client in ../pokedex.
+# Run make regen at the repository root to rebuild the API client. Here it
+# only tidies this module.
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -34,7 +30,6 @@ MINSDK  ?= 31
 VERSION_CODE ?= 1
 VERSION      ?= $(shell head -n1 VERSION 2>/dev/null || echo v0.0.1)
 
-# Use the newest installed build-tools unless BUILD_TOOLS is set.
 BUILD_TOOLS ?= $(shell ls -d "$(ANDROID_HOME)"/build-tools/* 2>/dev/null | sort -V | tail -1)
 APKSIGNER   ?= $(BUILD_TOOLS)/apksigner
 KEYSTORE    ?= $(HOME)/.android/debug.keystore
@@ -56,8 +51,8 @@ build-apk: apk-tools
 		-o pokedex-mobile.raw.apk .
 	@$(MAKE) --no-print-directory repack
 
-# Store each .so uncompressed on a 16 KB boundary so Android can map it
-# from the APK. zipalign alone skips compressed entries.
+# zipalign skips compressed libraries. Store them uncompressed on 16 KiB
+# boundaries before signing.
 .PHONY: repack
 repack:
 	@python3 repack_apk.py pokedex-mobile.raw.apk pokedex-mobile.aligned.apk
@@ -79,11 +74,8 @@ repack:
 	@python3 check_apk.py pokedex-mobile.apk
 	@echo "built pokedex-mobile.apk ($(VERSION))"
 
-# Check prerequisites before starting the APK build. Like gogio, count
-# only platforms with a numeric API level. gogio checks for an NDK.
-# d8 and apksigner use java on PATH. d8 needs Java 11 or newer.
-# Older releases print 1.x, so read the second number for those.
-# gogio uses $JAVA_HOME/bin/javac if set, or javac on PATH otherwise.
+# gogio checks the NDK and looks for javac under JAVA_HOME first. d8 and
+# apksigner use java on PATH. Older JDKs report 1.x.
 .PHONY: apk-tools
 apk-tools:
 	@fail=0; \
@@ -119,7 +111,6 @@ run:
 apk:
 	@$(MAKE) --no-print-directory build TARGET=apk
 
-# A missing gogio is fine here. The APK build installs it.
 .PHONY: apk-check
 apk-check: apk-tools
 	@command -v gogio >/dev/null && echo "gogio present" || echo "gogio missing (make apk installs it)"
@@ -134,5 +125,4 @@ clean:
 	go clean
 	rm -f pokedex-mobile pokedex-mobile*.apk
 
-# Put local targets in Makefile.local. Define help-local to list them in make help.
 -include Makefile.local

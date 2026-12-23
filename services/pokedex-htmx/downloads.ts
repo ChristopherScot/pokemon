@@ -45,7 +45,6 @@ export function pickLinks(releases: Release[], os: string, arch: string): Link[]
       const asset = (release.assets ?? []).find((a) => a.name === tool.prefix + want)
       // Escaping HTML doesn't prevent a javascript: URL. Accept HTTPS links only.
       if (asset && asset.browser_download_url.startsWith('https://')) {
-        // Strip the tool prefix from tags such as "pokedex-cli/v0.1.3".
         const tag = release.tag_name.includes('/')
           ? release.tag_name.slice(release.tag_name.lastIndexOf('/') + 1)
           : release.tag_name
@@ -71,7 +70,6 @@ export async function downloadsFooter(
   try {
     const res = await fetchImpl(RELEASES, {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'pokedex-htmx' },
-      // If GitHub takes too long, omit the optional footer.
       signal: AbortSignal.timeout(3000),
     })
     if (!res.ok) return ''
@@ -87,14 +85,12 @@ export async function downloadsFooter(
   const row = links.map(({ tool, url, tag }) =>
     `<a class="dl" href="${esc(url)}" download>${tool.icon}<span>` +
     `<span class="dl-name">${esc(tool.name)}</span><br>` +
-    // Tools have independent versions, so each carries its own tag.
     `<span class="dl-meta">${esc(tool.blurb)} · ${esc(tag)}</span></span></a>`).join('')
 
   return `<footer id="downloads">` +
     `<h2>Play from a terminal</h2>` +
     `<p class="sub">for ${esc(label(os, arch))}</p>` +
     `<div class="dl-row" id="dl-row">${row}</div>` +
-    // Offer a manual download if platform detection guessed wrong.
     `<p class="dl-other"><a href="${ALL_RELEASES}"` +
     ` target="_blank" rel="noopener">All downloads &amp; other platforms</a></p>` +
     `</footer>`

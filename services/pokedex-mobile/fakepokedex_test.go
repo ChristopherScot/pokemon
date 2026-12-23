@@ -8,14 +8,11 @@ import (
 	"testing"
 )
 
-// reply describes one HTTP response from the test server.
 type reply struct {
 	status int            // 0 means 200 OK
 	body   json.Marshaler // nil sends no body
 }
 
-// fakePokedex looks up "METHOD /path" on each request so tests can
-// change replies mid-battle. An unexpected request fails the test.
 func fakePokedex(t *testing.T, routes map[string]func() reply) string {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +36,7 @@ func fakePokedex(t *testing.T, routes map[string]func() reply) string {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
-		w.Write(body) // The client reports a truncated response.
+		w.Write(body)
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL

@@ -9,8 +9,8 @@ Enter an unused trainer name if prompted.
 
 ## Run locally
 
-Use Node 24 or later for the front end and Go 1.27 or later for the API.
-Start an in-memory API from the repository root in a separate terminal.
+Use Node 24+ for the front end and Go 1.27+ for the API. Start the API
+in one terminal at the repository root.
 
 ```sh
 cd services/pokedex
@@ -36,7 +36,7 @@ Use `INSECURE_COOKIES` only for local HTTP. The trainer cookie carries
 the API token and stays `HttpOnly`. Any nonempty value, including `0`,
 removes `Secure` so browsers can accept the cookie over HTTP.
 
-## How a page loads
+## Page rendering
 
 Fastify serves the HTML shell and initial data in a JSON script with
 `id="boot"`. React reads that data and renders into `#root`.
@@ -64,23 +64,22 @@ make build             # build dist/server.js and dist/assets/
 Restart it after changing anything the browser imports, including
 files in `client/` and shared modules such as `types.ts`.
 
-To try the production image’s file layout, use the same environment
-as above and replace `make run` with `make run-dist`. It builds the
-app, copies `dist/server.js` and `dist/assets/` into a temporary
-directory, runs the server there and removes the directory on exit.
-`npm run start:dist` runs an existing build in place.
+Use `make run-dist` with the same environment as `make run` to check
+the production image's file layout. It builds the app and runs a copy
+of `dist/server.js` and `dist/assets/` in a temporary directory that it
+removes on exit. To run an existing build in place, use `npm run start:dist`.
 
 ## Deployment
 
 The [workflow](../../.github/workflows/pokedex-web.yaml) builds an image
-when the service, shared client, API spec or workflow changes. It publishes to
-GHCR on matching pushes to `main`. Pull requests build without pushing.
+for changes to this service, the shared client, the API spec or the
+workflow itself. Matching pushes to `main` publish the image to GHCR.
 
 KEDA can scale this front end to zero after 15 idle minutes. The
 next visitor may see [the waking page](waking-page.html) while the
 pod starts. The browser retries every five seconds.
 
-Edit [config.yaml](config.yaml), [networkpolicy.yaml](networkpolicy.yaml)
-or the waking page here. Run `homelabctl render` and
-`homelabctl check deploy`, then commit the updated files in `deploy/`
-with your changes. CI checks for stale manifests.
+After editing [config.yaml](config.yaml), [networkpolicy.yaml](networkpolicy.yaml)
+or the waking page, run `homelabctl render` and `homelabctl check deploy`.
+Commit the updated files in `deploy/` with their sources. CI checks for
+stale manifests.

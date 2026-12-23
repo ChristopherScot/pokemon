@@ -9,32 +9,27 @@ import (
 	"testing"
 )
 
-// javaHome controls where gogio looks for javac.
 type javaHome int
 
 const (
-	noJavaHome  javaHome = iota // gogio uses the javac on PATH
-	jreJavaHome                 // a runtime with no bin/javac
-	jdkJavaHome                 // a JDK whose bin/javac works
+	noJavaHome javaHome = iota
+	jreJavaHome
+	jdkJavaHome
 )
 
-// sdkLayout controls which directories the test creates under ANDROID_HOME.
 type sdkLayout int
 
 const (
-	fullSDK          sdkLayout = iota // build-tools and a platform gogio uses
-	noBuildTools                      // a platform, no build-tools
-	noPlatform                        // build-tools, no platforms
-	unusablePlatform                  // build-tools, and only a platform gogio skips
+	fullSDK sdkLayout = iota
+	noBuildTools
+	noPlatform
+	unusablePlatform
 )
 
-// Check the exit status of make apk-check with stand-in tools on PATH.
-// The build leaves the NDK check to gogio.
 func TestAPKCheckFailsWhenAToolIsMissingOrTooOld(t *testing.T) {
 	if _, err := exec.LookPath("make"); err != nil {
 		t.Skipf("make not installed: %v", err)
 	}
-	// Make runs /bin/bash even if PATH has a different bash.
 	if _, err := os.Stat("/bin/bash"); err != nil {
 		t.Skipf("no /bin/bash, which the Makefile's SHELL names: %v", err)
 	}
@@ -50,14 +45,13 @@ func TestAPKCheckFailsWhenAToolIsMissingOrTooOld(t *testing.T) {
 	)
 	cases := []struct {
 		name     string
-		java     string // body of the stand-in java on PATH
-		javac    string // body of the stand-in javac on PATH
+		java     string
+		javac    string
 		javaHome javaHome
 		sdk      sdkLayout
 		wantOK   bool
 	}{
 		{
-			// The macOS java and javac stubs can exist without a JDK.
 			name:   "java and javac stubs without a JDK",
 			java:   cannotRun,
 			javac:  cannotRun,
@@ -72,7 +66,6 @@ func TestAPKCheckFailsWhenAToolIsMissingOrTooOld(t *testing.T) {
 			wantOK: false,
 		},
 		{
-			// Java 11 meets the minimum version check for d8.
 			name:   "JDK 11",
 			java:   `echo 'openjdk version "11.0.22" 2024-01-16' >&2`,
 			javac:  works,
@@ -87,7 +80,6 @@ func TestAPKCheckFailsWhenAToolIsMissingOrTooOld(t *testing.T) {
 			wantOK: false,
 		},
 		{
-			// gogio needs at least one numbered platforms/android-NN directory.
 			name:   "SDK without a platform",
 			java:   jdk17,
 			javac:  works,
@@ -95,7 +87,6 @@ func TestAPKCheckFailsWhenAToolIsMissingOrTooOld(t *testing.T) {
 			wantOK: false,
 		},
 		{
-			// gogio skips a platform whose suffix is not a number.
 			name:   "SDK whose only platform gogio skips",
 			java:   jdk17,
 			javac:  works,
@@ -103,7 +94,6 @@ func TestAPKCheckFailsWhenAToolIsMissingOrTooOld(t *testing.T) {
 			wantOK: false,
 		},
 		{
-			// Setting JAVA_HOME takes precedence over a working javac on PATH.
 			name:     "JAVA_HOME is a runtime without javac",
 			java:     jdk17,
 			javac:    works,
@@ -120,7 +110,6 @@ func TestAPKCheckFailsWhenAToolIsMissingOrTooOld(t *testing.T) {
 			wantOK:   true,
 		},
 		{
-			// Without JAVA_HOME, gogio tries the javac stub on PATH.
 			name:   "Java runtime on PATH, javac a stub",
 			java:   jdk17,
 			javac:  cannotRun,
@@ -206,7 +195,6 @@ func writeStub(t *testing.T, dir, name, body string) {
 	}
 }
 
-// envWithout removes the named variables from a copy of the environment.
 func envWithout(names ...string) []string {
 	var env []string
 	for _, kv := range os.Environ() {

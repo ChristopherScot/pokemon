@@ -56,7 +56,6 @@ func TestPlayATurnByTapping(t *testing.T) {
 		t.Fatalf("after picking a pokemon, stage = %q", h.ui.sel.stage())
 	}
 
-	// One opponent remains, so tapping the move also picks the target.
 	h.tapOn("choose Thunderbolt  ·  90")
 	want := pick{attacker: 0, move: 0, target: 0, haveAttacker: true, haveMove: true}
 	if h.ui.lastSent != want {

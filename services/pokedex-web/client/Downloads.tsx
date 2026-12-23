@@ -61,7 +61,6 @@ export function pickLinks(releases: Release[], plat: Platform): Link[] {
   return links
 }
 
-// The link already names the tool. Show just its version.
 function versionOf(tag: string): string {
   return tag.slice(tag.lastIndexOf('/') + 1)
 }
@@ -82,7 +81,7 @@ export function Downloads() {
         const links = pickLinks(releases as Release[], plat)
         if (links.length) setState({ plat, links })
       } catch {
-        // Leave the footer hidden if the release lookup fails.
+        // An unavailable releases page should only hide the downloads footer.
       }
     })()
     return () => { live = false }
@@ -93,7 +92,6 @@ export function Downloads() {
   return (
     <footer id="downloads">
       <h2>Play from a terminal</h2>
-      {/* Show each tool's own version because the CLI and TUI release separately. */}
       <p className="sub">for {state.plat.label}</p>
       <div className="dl-row" id="dl-row">
         {state.links.map(({ tool, url, tag }) => (
@@ -106,7 +104,6 @@ export function Downloads() {
           </a>
         ))}
       </div>
-      {/* Offer a manual download if platform detection guessed wrong. */}
       <p className="dl-other">
         <a href={ALL_RELEASES}
            target="_blank" rel="noopener">All downloads &amp; other platforms</a>

@@ -12,7 +12,6 @@ const ENTITIES: Record<string, string> = {
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }
 
-// Escape text and quoted attribute values before inserting them into HTML.
 export const esc = (s: unknown): string =>
   String(s).replace(/[&<>"']/g, (c) => ENTITIES[c] ?? c)
 

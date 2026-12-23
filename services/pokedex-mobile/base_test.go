@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// Android needs an HTTPS endpoint off the device. Desktop builds use loopback.
 func TestTheDefaultSuitsThePlatform(t *testing.T) {
 	t.Setenv("POKEDEX_URL", "")
 	got := apiBase()

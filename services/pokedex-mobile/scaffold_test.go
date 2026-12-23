@@ -50,7 +50,6 @@ func TestToggleTeamStopsAtThree(t *testing.T) {
 	if got := toggleTeam(team, "d"); len(got) != 3 {
 		t.Errorf("a fourth pick was accepted: %v", got)
 	}
-	// A full team still needs a way to swap a pick.
 	if got := toggleTeam(team, "b"); len(got) != 2 {
 		t.Errorf("could not deselect from a full team: %v", got)
 	}
@@ -105,7 +104,6 @@ func TestSummariseUsesTheSharedWording(t *testing.T) {
 	}
 }
 
-// The server uses the original team positions even after a Pokémon faints.
 func TestAliveIndexesArePositions(t *testing.T) {
 	side := api.Side{Team: []api.BattlePokemon{
 		mon("a", 0, 20, true),
@@ -183,7 +181,6 @@ func TestPickStageNamesTheNextTap(t *testing.T) {
 	}
 }
 
-// The app has no rename screen, so check the name before registration.
 func TestBadTrainerNamesAreRefusedBeforeTheyStick(t *testing.T) {
 	for name, wantBad := range map[string]bool{
 		"":              true,

@@ -1,7 +1,6 @@
 export type Radio = { name: string; value: number; checked: boolean }
 
-// The radios sit outside the form. Look for form="turn" regardless
-// of attribute order and keep the checked state of each input.
+// Match form="turn" because the radios sit outside the form.
 export function turnRadios(html: string): Radio[] {
   const out: Radio[] = []
   for (const [tag] of html.matchAll(/<input\b[^>]*>/g)) {

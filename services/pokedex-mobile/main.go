@@ -71,7 +71,6 @@ type ui struct {
 	// Closing done releases background senders when the window closes.
 	done chan struct{}
 
-	// confirmLeave asks for a second Back press to leave an active battle.
 	confirmLeave bool
 
 	sprites *spriteCache
@@ -84,30 +83,25 @@ type ui struct {
 	busy   bool
 	status string
 
-	// browse
 	dex       []api.Pokemon
 	dexList   widget.List
 	dexClicks []widget.Clickable
 	filter    widget.Editor
 
-	// register
 	nameInput widget.Editor
 	regBtn    widget.Clickable
 
-	// team
 	joining  string
 	team     []string
 	startBtn widget.Clickable
 	teamBack widget.Clickable
 
-	// lobby
 	lobby      *api.WaitingList
 	lobbyList  widget.List
 	lobbyBtns  []widget.Clickable
 	newBattle  widget.Clickable
 	refreshBtn widget.Clickable
 
-	// battle
 	battle *api.Battle
 	sel    pick
 	// lastSent lets tests inspect the turn after the selection resets.
@@ -118,15 +112,11 @@ type ui struct {
 	leaveBtn widget.Clickable
 	backBtn  widget.Clickable
 	logList  widget.List
-	// watchingID identifies the battle whose updates we accept.
-	// An earlier watch may still be running after a switch.
-	watchingID string
-	// watchTimeout limits how long we poll for a new version.
+	// An earlier watch can still deliver replies after a switch.
+	watchingID   string
 	watchTimeout time.Duration
-	// lastVersion is the latest battle version on screen.
-	lastVersion int
+	lastVersion  int
 
-	// nav
 	navBtns [4]widget.Clickable
 }
 
@@ -144,7 +134,6 @@ func newUI(w *app.Window) *ui {
 	return a
 }
 
-// start restores a saved trainer or asks for a name.
 func (a *ui) start() {
 	id, err := battleclient.LoadIdentity()
 	if err == nil {
@@ -179,7 +168,6 @@ func (a *ui) invalidate() {
 	}
 }
 
-// drain applies pending results before each frame's layout.
 func (a *ui) drain() {
 	for {
 		select {
@@ -219,13 +207,12 @@ func (a *ui) apply(r result) {
 	}
 }
 
-// applyWatch ignores late replies for other battles. Leave busy
-// alone because a foreground request may still be running.
+// Ignore late replies from other battles. A foreground request may still own
+// busy.
 func (a *ui) applyWatch(r result) {
 	if r.battleID != a.watchingID {
 		return
 	}
-	// Let keepWatching retry even if this watch failed.
 	a.watchingID = ""
 	if a.battle == nil || a.battle.ID != r.battleID {
 		return
@@ -234,14 +221,12 @@ func (a *ui) applyWatch(r result) {
 		a.fail(r.err)
 		return
 	}
-	// An idle timeout also clears the previous error.
 	a.status = ""
 	if r.kind == resWatch {
 		a.show(r.battle)
 	}
 }
 
-// fail sends the player back to registration if the server rejects their token.
 func (a *ui) fail(err error) {
 	a.status = statusFor(err)
 	if errors.Is(err, battleclient.ErrStaleIdentity) {
@@ -256,7 +241,6 @@ func (a *ui) fail(err error) {
 	}
 }
 
-// show resets the player's choices for a new battle state.
 func (a *ui) show(b *api.Battle) {
 	a.battle = b
 	a.sel.reset()
@@ -264,12 +248,11 @@ func (a *ui) show(b *api.Battle) {
 		return
 	}
 	a.screen = screenBattle
-	// Watch compares versions. A single turn can add several log
-	// entries, so using len(Log) here could hide the next update.
+	// One turn can append several log entries. Using len(Log) as the version
+	// could hide the next turn.
 	a.lastVersion = b.Version
 }
 
-// statusFor turns an error into the one line the UI has room for.
 func statusFor(err error) string {
 	if err == nil {
 		return ""
@@ -289,18 +272,15 @@ func statusFor(err error) string {
 		return "The server rejected that. Try a different name."
 	case strings.Contains(msg, "context deadline exceeded"),
 		strings.Contains(msg, "Client.Timeout"):
-		// Some errors preserve only the timeout text.
 		return "No answer from the server. Check your connection."
 	case strings.Contains(msg, "401"), strings.Contains(msg, "403"):
 		return "That trainer is not recognised. Register again."
 	case strings.Contains(msg, "no such host"), strings.Contains(msg, "dial tcp"):
 		return "Cannot reach the server."
 	case strings.Contains(msg, "is taken"):
-		// Keep the advice at the end of a long "name is taken" reply.
 		return msg
 	}
 
-	// Keep the last complete rune within the byte limit.
 	const limit = 100
 	if len(msg) > limit {
 		cut := msg[:limit]
@@ -317,7 +297,6 @@ var (
 	dim    = color.NRGBA{R: 0x77, G: 0x77, B: 0x77, A: 0xFF}
 )
 
-// tapTarget sets the minimum height for buttons and navigation tabs.
 const tapTarget = unit.Dp(48)
 
 func (a *ui) layout(gtx layout.Context, th *material.Theme) layout.Dimensions {

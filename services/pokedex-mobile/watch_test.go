@@ -11,7 +11,6 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/battleclient"
 )
 
-// An old watch can still return after the player switches battles.
 func TestAWatchOnABattleYouLeftCannotReplaceTheOneYouAreIn(t *testing.T) {
 	// Misty moves next in bA. In bC, Brock moves first, so Ash
 	// must start a new watch after joining.
@@ -50,7 +49,6 @@ func TestAWatchOnABattleYouLeftCannotReplaceTheOneYouAreIn(t *testing.T) {
 	h.ui.apply(result{kind: resBattle, battle: left})
 	h.frame()
 
-	// Leave bA while the app waits for Misty.
 	h.tapOn("Leave")
 	if !h.frameUntil(5*time.Second, h.offered("Brock")) {
 		t.Fatalf("brock's battle never appeared in the lobby; visible: %v", h.visible())
@@ -62,7 +60,6 @@ func TestAWatchOnABattleYouLeftCannotReplaceTheOneYouAreIn(t *testing.T) {
 		t.Fatalf("joining brock's battle never put it on screen; status %q", h.ui.status)
 	}
 
-	// Release the old watch after Ash has joined Brock's battle.
 	aMoved.Store(true)
 	if !h.frameUntil(5*time.Second, movedServed.Load) {
 		t.Fatal("the watch on the battle ash left never asked about it again")
@@ -77,7 +74,6 @@ func TestAWatchOnABattleYouLeftCannotReplaceTheOneYouAreIn(t *testing.T) {
 	}
 }
 
-// An idle timeout should clear an earlier error even if nobody has moved.
 func TestAWatchThatRunsOutClearsAnEarlierError(t *testing.T) {
 	b := testBattle("ash", "misty")
 	b.Turn = api.NewOptString("misty")
@@ -95,7 +91,6 @@ func TestAWatchThatRunsOutClearsAnEarlierError(t *testing.T) {
 	h := newHarness(t)
 	t.Cleanup(func() { close(h.ui.done) })
 	h.ui.useIdentity(battleclient.Identity{Name: "ash", Token: "t", API: url})
-	// Leave time for the one-second retry delay.
 	h.ui.watchTimeout = 2 * time.Second
 	h.ui.apply(result{kind: resBattle, battle: b})
 
@@ -108,7 +103,6 @@ func TestAWatchThatRunsOutClearsAnEarlierError(t *testing.T) {
 	}
 }
 
-// Leave while a watch is in flight, then deliver the opponent's move.
 func TestAMoveInABattleYouLeftDoesNotPullYouBack(t *testing.T) {
 	left := testBattle("ash", "misty")
 	left.Version, left.Turn = 3, api.NewOptString("misty")
@@ -153,7 +147,6 @@ func TestAMoveInABattleYouLeftDoesNotPullYouBack(t *testing.T) {
 	}
 }
 
-// shownBattle formats the current battle ID for test failures.
 func (h *harness) shownBattle() string {
 	if h.ui.battle == nil {
 		return "no battle"

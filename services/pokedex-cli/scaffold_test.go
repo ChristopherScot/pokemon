@@ -35,7 +35,6 @@ func TestIsNewer(t *testing.T) {
 		{"v1.1.0", "v1.1.0", false, "equal is not newer"},
 		{"v1.1.1", "v1.1", true, "an omitted patch reads as .0"},
 
-		// String comparison sorts "10" before "2".
 		{"v1.10.0", "v1.2.0", true, "10 is newer than 2, not older"},
 		{"v1.2.0", "v1.10.0", false, "and the reverse still holds"},
 		{"v2.0.0", "v1.99.99", true, "major wins over any minor"},
@@ -54,7 +53,6 @@ func TestIsNewer(t *testing.T) {
 	}
 }
 
-// semver.IsValid rejects versions without a leading v.
 func TestEnsureVAcceptsEitherSpelling(t *testing.T) {
 	for _, in := range []string{"1.2.3", "v1.2.3"} {
 		if got := ensureV(in); got != "v1.2.3" {
@@ -101,7 +99,6 @@ func TestTheNewestOfOursWins(t *testing.T) {
 	}
 }
 
-// Accept old, unprefixed tags if the release has our platform's archive.
 func TestLegacyUnprefixedReleasesStayReachable(t *testing.T) {
 	if tagPrefix == "" {
 		t.Skip("no prefix, so nothing is legacy")
@@ -126,7 +123,6 @@ func TestDraftsAndPrereleasesAreSkipped(t *testing.T) {
 	}
 }
 
-// semver rejects tags that still include the tool name.
 func TestTheVersionComparedHasNoPrefix(t *testing.T) {
 	if got := releaseVersion(tagPrefix + "v1.2.3"); got != "v1.2.3" {
 		t.Errorf("releaseVersion(%q) = %q, want v1.2.3", tagPrefix+"v1.2.3", got)

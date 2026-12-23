@@ -119,7 +119,6 @@ export const POKEDEX_CSS = `
   /* Let the slots and button participate separately in the topbar layout. */
   #team-form { display:contents; }
 
-  /* Show progress while htmx waits for a response. */
   .htmx-indicator { opacity:0; transition:opacity .15s; }
   .htmx-request .htmx-indicator { opacity:1; }
   .htmx-request.card { opacity:.6; }
@@ -209,7 +208,6 @@ export const BATTLE_CSS = `
   /* Show the labels and keep the radios available to screen readers. */
   .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px;
              overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
-  /* Give selectable rows the sizing and border of a button. */
   label.mon { cursor:pointer; width:fit-content; text-align:center;
               border:1px solid #333a4d; }
   label.mon:has(input:focus-visible) { outline:2px solid #a78bfa; outline-offset:2px; }

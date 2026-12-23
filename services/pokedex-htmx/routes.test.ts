@@ -15,7 +15,6 @@ after(() => app.close())
 
 const req = (cookie: string) => ({ headers: { cookie } }) as never
 
-// A malformed cookie returns on every request until it expires or is cleared.
 test('a malformed resume cookie does not break the page', async () => {
   const res = await app.inject({ method: 'GET', url: '/', headers: { cookie: 'battle=%zz' } })
   assert.notEqual(res.statusCode, 500)
@@ -29,10 +28,8 @@ test('a trainer cookie that is not a trainer is no trainer', () => {
   assert.deepEqual(ok, { name: 'ash', token: 't' })
 })
 
-// The API allows duplicate Pokémon. The team form keeps distinct picks.
 test('a team cannot be three of the same pokemon', () => {
   assert.deepEqual(readTeam(['pikachu', 'pikachu', 'pikachu']), ['pikachu'])
-  // Remove duplicates before trimming to three so the last distinct pick survives.
   assert.deepEqual(readTeam(['a', 'a', 'b', 'c']), ['a', 'b', 'c'])
   assert.deepEqual(readTeam(['a', 'b', 'c', 'd']), ['a', 'b', 'c'])
   assert.deepEqual(readTeam(undefined), [])
@@ -49,8 +46,6 @@ test('a turn index is always one the board could have produced', () => {
     { attacker: 2, move: 3, target: 1 })
 })
 
-// Submit the checked radios from the rendered board to a test API.
-// Compare the posted turn to the flags in the captured battle response.
 test('submitting the board as rendered sends a turn the API accepts', async () => {
   const captured = readFileSync(new URL('./testdata/leads-fainted.json', import.meta.url), 'utf8')
   const b = JSON.parse(captured) as Battle

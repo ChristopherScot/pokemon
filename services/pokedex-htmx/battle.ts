@@ -5,8 +5,7 @@ import { BATTLE_CSS } from './css.ts'
 import { colour, esc } from './types.ts'
 
 
-// Match the 2.4s floatUp animation in css.ts. A stable ID keeps each
-// damage number moving across polls.
+// Match the floatUp duration in css.ts.
 export const LIFE_MS = 2400
 
 export const effectBand = (e: number | null | undefined): string => {
@@ -35,8 +34,7 @@ export function observe(b: Battle, now = Date.now()): void {
 
   if (!history.some((h) => h.logLength >= b.log.length)) {
     history.push({ at: now, logLength: b.log.length })
-    // Keep timestamps for the full animation. Discarding one early
-    // can make an older damage number look new.
+    // Expiring a timestamp too soon can replay an old hit.
     while (history.length > 1 && now - history[0].at > LIFE_MS) history.shift()
     seen.set(b.id, history)
   }
@@ -79,8 +77,7 @@ const hpColour = (hp: number, max: number): string => {
   return f <= 0.2 ? 'var(--danger)' : f <= 0.5 ? 'var(--warn)' : 'var(--good)'
 }
 
-// Use the API's flags for each role. Omit the choice if the flag
-// is missing. A Pokémon that hasn't fainted can still be ineligible.
+// Require an explicit role flag. A conscious Pokémon can still be ineligible.
 const ROLE = {
   me: { field: 'attacker', allows: (p: BattlePokemon) => p.canAct === true },
   them: { field: 'target', allows: (p: BattlePokemon) => p.canBeTargeted === true },
@@ -88,7 +85,6 @@ const ROLE = {
 
 type SideKey = keyof typeof ROLE
 
-// A missing usableMoves entry also rules out that move.
 const moveUsable = (p: BattlePokemon, i: number): boolean =>
   i < p.moves.length && p.usableMoves?.[i] === true
 
@@ -102,8 +98,7 @@ export function mon(
   const pct = p.maxHp > 0 ? Math.max(0, (p.hp / p.maxHp) * 100) : 0
   const mine = floats.filter((f) => f.slot === slot)
 
-  // Keep the hit class unchanged during the animation so a poll
-  // doesn't restart the shake.
+  // Changing the hit class during a poll would restart the shake.
   const hit = mine.some((f) => f.band !== 'immune')
   const hard = mine.some((f) => f.band === 'super')
 
@@ -124,8 +119,8 @@ export function mon(
   if (!selectable) {
     return `<div class="${cls}" id="mon-${slot}" data-slot="${slot}">${inner}</div>`
   }
-  // Idiomorph can reset the live radio selection to match the markup.
-  // Render checked on each poll and link the radio to the outer turn form.
+  // Idiomorph can reset a radio to the state in the markup. Render checked on
+  // each poll.
   const field = ROLE[side].field
   return `<label class="${cls}" id="mon-${slot}" data-slot="${slot}"` +
     `${selected ? ' style="outline:2px solid #6d5ae0"' : ''}>` +
@@ -146,7 +141,6 @@ function banner(b: Battle, me: string, myTurn: boolean): string {
     text = myTurn ? 'your turn' : `waiting on ${b.turn}…`
     cls = myTurn ? 'mine' : 'theirs'
   }
-  // Preserve the live region when the turn changes.
   return `<div class="banner ${cls}" id="banner" role="status" aria-live="polite"` +
     ` aria-atomic="true">${esc(text)}</div>`
 }
@@ -173,14 +167,12 @@ const sideBlock = (
   })).join('') +
   `</div>`
 
-// Render move controls for the selected attacker on the player's turn.
 function pick(b: Battle, mine: Side, theirs: Side, sel: Turn): string {
   const attacker = mine.team[sel.attacker]
   if (!attacker || !ROLE.me.allows(attacker)) return ''
 
   const moves = attacker.moves.map((m, i) => {
-    // Show "disabled this turn" only when the API says false.
-    // Omit moves with no usableMoves entry.
+    // An absent entry hides the move. Explicit false displays it as disabled.
     if (!moveUsable(attacker, i)) {
       return attacker.usableMoves?.[i] === false
         ? `<span class="move-off">${esc(m.name)} <small>disabled this turn</small></span>`
@@ -192,7 +184,6 @@ function pick(b: Battle, mine: Side, theirs: Side, sel: Turn): string {
       `${esc(m.name)} <span style="opacity:.6">${m.power || '—'}</span></label>`
   }).join('')
 
-  // Offer the attack button only when the move and target are valid.
   const target = theirs.team[sel.target]
   let commit: string
   if (!target || !ROLE.them.allows(target)) {
@@ -203,8 +194,7 @@ function pick(b: Battle, mine: Side, theirs: Side, sel: Turn): string {
     commit = `<button id="go" type="submit" form="turn">attack ${esc(target.name)}</button>`
   }
 
-  // Keep IDs on the wrappers so a poll can reuse the attack button
-  // and preserve a click in progress.
+  // Stable wrapper IDs keep the attack button under a pending click.
   return `<div class="pick" id="pick">` +
     `<strong id="pick-who">${esc(attacker.name)}</strong> uses…` +
     `<div class="moves" id="moves">${moves}</div>` +
@@ -214,11 +204,9 @@ function pick(b: Battle, mine: Side, theirs: Side, sel: Turn): string {
 
 export type Turn = { attacker: number; move: number; target: number }
 
-// Keep valid choices across polls. Replace each invalid choice with
-// the first option the API allows, even if the lead has fainted.
+// Keep valid picks across polls. The first eligible slot can change after a
+// knockout.
 function legalTurn(sel: Turn, mine: Side, theirs: Side): Turn {
-  // Leave the index alone when nothing qualifies. pick hides the
-  // attack button if any choice is unavailable.
   const keepOrFirst = (at: number, n: number, ok: (i: number) => boolean) => {
     if (ok(at)) return at
     for (let i = 0; i < n; i++) if (ok(i)) return i
@@ -255,9 +243,8 @@ function spectating(b: Battle, floats: Float[]): string {
       : '')
 }
 
-// The board carries its own trigger. Finished boards omit it.
-// Include the turn form so polls preserve the selected radio buttons.
-// A new poll replaces any unfinished one to keep requests from piling up.
+// Omit the trigger on finished boards. Replace in-flight polls to avoid a
+// backlog.
 const POLL =
   ` hx-get="{url}" hx-trigger="every 1s [!document.hidden]"` +
   ` hx-sync="this:replace" hx-swap="morph:{ignoreActiveValue:true}"` +
@@ -294,8 +281,7 @@ export function board(
     `</div>`
 }
 
-// Keep the form outside the polled board. Its radio buttons and submit
-// button link to it with form="turn".
+// Keep the form outside the board so a poll cannot replace it mid-submit.
 export function battlePage(
   { id, trainer, first }: { id: string; trainer: string; first: string },
 ): string {
@@ -319,7 +305,6 @@ export function battlePage(
 </body></html>`
 }
 
-// Omit the trigger to stop polling after an error.
 export const goneBoard = (message: string): string =>
   `<div class="board" id="board">` +
   `<div class="banner over" id="banner" role="status">${esc(message)}</div>` +

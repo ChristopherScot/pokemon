@@ -14,7 +14,6 @@ export default defineConfig({
         entryFileNames: 'server.js',
         inlineDynamicImports: true,
       },
-      // Node supplies its own built-in modules.
       external: [/^node:/],
     },
   },

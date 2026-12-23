@@ -73,8 +73,6 @@ test('the grid carries every pokemon the server returned', () => {
   assert.equal(grid(ctx()).match(/class="card/g)?.length, 4)
 })
 
-// Use the turn and fainted state to fill in missing role flags.
-// Tests can supply their own flags and usable moves.
 const battle = (over: Record<string, unknown> = {}) => {
   const b = ({
     id: 'b1', status: 'active', version: 1, turn: 'ash',
@@ -96,8 +94,7 @@ const battle = (over: Record<string, unknown> = {}) => {
   return b
 }
 
-// Ash moves next after Rattata and Weedle faint. To capture a fresh
-// GET /battles/{id} response, run testdata/capture-leads-fainted.mjs.
+// Run testdata/capture-leads-fainted.mjs against a fresh in-memory API.
 const leadsFainted = () => JSON.parse(readFileSync(
   new URL('./testdata/leads-fainted.json', import.meta.url), 'utf8')) as Parameters<typeof board>[0]['b']
 
@@ -159,8 +156,6 @@ test('targets come from the server\'s verdict, not from fainted', () => {
   assert.doesNotMatch(html, /id="go"/)
 })
 
-// Omit choices with missing API flags, even if fainted or disabledMove
-// would suggest the player can use them.
 test('without the server\'s verdict, nothing is offered', () => {
   const noRoles = battle()
   for (const s of noRoles.sides) for (const p of s.team) { delete p.canAct; delete p.canBeTargeted }
@@ -192,7 +187,6 @@ test('a chosen target the server allows stays chosen', () => {
   assert.match(html, />attack caterpie<\/button>/)
 })
 
-// Use different indices to catch switched attacker and target fields.
 test('the attacker and the target are each read from their own field', () => {
   const html = board({ b: leadsFainted(), me: 'ash', sel: { attacker: 1, move: 0, target: 2 }, rejected: '' })
   assert.deepEqual(checked(html, 'attacker'), [1])
@@ -292,7 +286,6 @@ test('a tool released under its own tag shows its version, and the full list is 
   assert.match(html, /href="https:\/\/example\/c"/)
   assert.match(html, / · v0\.1\.3</)
   assert.doesNotMatch(html, /pokedex-cli\/v/)
-  // The mobile release has no CLI archive.
   assert.match(html, /<a href="https:\/\/github\.com\/ChristopherScot\/pokemon\/releases"/)
   assert.doesNotMatch(html, /releases\/latest/)
 })
@@ -308,8 +301,6 @@ test('a download url that is not https never reaches an href', () => {
   assert.equal(pickLinks(good, 'darwin', 'arm64').length, 1)
 })
 
-// Check that fetch receives an AbortSignal. The fake rejects immediately
-// to avoid waiting for the three-second timeout.
 test('a github fetch that never answers gives up rather than hanging', async () => {
   let deadlineRequested = false
   const slow = ((_u: string, opts: { signal?: AbortSignal }) => {
@@ -362,7 +353,6 @@ test('the move picker keeps ids so a poll cannot detach the attack button', () =
   }
 })
 
-// htmx skips 4xx responses by default. Send the error form with HTTP 200.
 test('a rejected name comes back as something htmx will actually swap', async () => {
   const res = await app.inject({
     method: 'POST', url: '/battle/register',
@@ -401,7 +391,6 @@ test('picking cards in a hurry cannot lose a pick', () => {
   assert.match(html, /class="remove"[^>]*hx-sync="#team-form:queue all"|hx-sync="#team-form:queue all"[^>]*class="remove"/s)
 })
 
-// Replacing the grid would drop queued clicks on the old cards.
 test('an out-of-band grid swap does not destroy the cards it swaps', () => {
   const html = grid(ctx({ team: ['pikachu'] }), true)
   assert.match(html, /hx-swap-oob="morph"/)
@@ -410,9 +399,8 @@ test('an out-of-band grid swap does not destroy the cards it swaps', () => {
   assert.match(filters(ctx(), true), /hx-swap-oob="morph"/)
 })
 
-// In hx-swap-oob the text after a colon is a CSS selector.
-// "morph:outerHTML" targets a nonexistent outerHTML element and drops
-// the update. Use "morph" so htmx matches the fragment by ID.
+// hx-swap-oob treats the part after a colon as a selector. "morph:outerHTML"
+// drops the update because no outerHTML element exists.
 test('no out-of-band swap carries a colon', () => {
   for (const [what, html] of [
     ['grid', grid(ctx({ team: ['pikachu'] }), true)],

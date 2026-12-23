@@ -1,6 +1,7 @@
 # pokedex-tui
 
-Owned by me-myself-and-i.
+Browse the Pokédex and play battles in a full-screen terminal.
+The `me-myself-and-i` team maintains this TUI.
 
 ## Install
 
@@ -15,7 +16,8 @@ The latest release may belong to another tool. Choose `darwin` or
 `linux` and `arm64` or `amd64`. Compare the archive's SHA-256 digest
 with the matching entry in that release's `checksums.txt`.
 
-On an Apple Silicon Mac, if `~/bin` is on your `PATH`, run
+On an Apple Silicon Mac, unpack the archive in your downloads directory
+and move the binary into `~/bin`. Add that directory to your `PATH` if needed.
 
 ```sh
 tar -xzf pokedex-tui_darwin_arm64.tar.gz
@@ -30,13 +32,13 @@ If macOS can't verify the developer, follow
 
 Run `pokedex-tui` to browse the Pokédex without a trainer. To use the
 lobby or start a battle, register with [pokedex-cli](../pokedex-cli)
-first. The TUI reads
-`pokedex/trainer.json` in your user config directory at startup.
+first. At startup the TUI reads `pokedex/trainer.json` from your user
+config directory.
 
-Both programs use the deployed API by default. To play against a
-local API, start it on port 3000 and choose an unused name. Registering
-replaces the trainer shared with the CLI and desktop app. Use a temporary
-profile for both commands to keep your usual trainer.
+Both programs default to the deployed API and share a trainer with
+the desktop app. To play locally without replacing that trainer, start
+the API on port 3000 and run both commands in a temporary profile.
+Choose an unused name.
 
 ```sh
 (
@@ -98,9 +100,8 @@ client in `../pokedex`, run `make regen` from the repository root.
 
 ## Releases
 
-After tests pass, CI releases a build if the tip commit on `main`
-changes this directory's `VERSION`. Find the macOS and Linux archives on
-[GitHub Releases](https://github.com/ChristopherScot/pokemon/releases).
+CI publishes macOS and Linux archives to [GitHub Releases](https://github.com/ChristopherScot/pokemon/releases)
+when tests pass and the tip commit on `main` changes this directory's `VERSION`.
 
 Use `pokedex-tui update --check` to check for an update and
 `pokedex-tui update` to install it. Local `dev` builds skip updates.

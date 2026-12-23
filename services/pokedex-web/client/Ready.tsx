@@ -30,7 +30,6 @@ export function Ready({
       location.href = `/battle/${id}`
       return true
     }
-    // A missing or stale trainer needs registration before we can retry.
     if (res.status === 401) return false
     throw new Error(String(out.message ?? 'that did not work'))
   }

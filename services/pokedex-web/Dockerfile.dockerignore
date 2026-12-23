@@ -1,5 +1,4 @@
-# Docker reads this file for builds with the service's Dockerfile.
-# The context is the repository root, so ** matches across services.
+# Patterns apply to the entire repository because CI builds from the root.
 .git
 .github
 **/node_modules

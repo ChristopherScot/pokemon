@@ -1,7 +1,5 @@
 package main
 
-// Render the UI offscreen so tests can tap real widgets without a phone.
-
 import (
 	"image"
 	"image/png"
@@ -41,7 +39,6 @@ func newHarness(t *testing.T) *harness {
 	t.Helper()
 	w, err := headless.NewWindow(phoneW, phoneH)
 	if err != nil {
-		// A skip on CI would pass a build whose screens were never drawn.
 		if onCI() {
 			t.Fatalf("no GPU available for headless rendering on CI (does the job set EGL_PLATFORM=surfaceless?): %v", err)
 		}
@@ -51,10 +48,8 @@ func newHarness(t *testing.T) *harness {
 
 	th := material.NewTheme()
 	th.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
-	// Use the app's colours in screenshots.
 	applyScheme(th)
 
-	// newUI allocates the slices of battle buttons.
 	return &harness{
 		t: t, th: th, win: w,
 		ui:  newUI(nil),
@@ -84,8 +79,7 @@ func (h *harness) frame() *image.RGBA {
 	return h.img
 }
 
-// onCI treats an empty CI or a value that parses as false as a local run.
-// An unfamiliar value still makes a missing GPU fail the test.
+// Treat unfamiliar CI values as CI so a missing GPU fails the run.
 func onCI() bool {
 	v := os.Getenv("CI")
 	if v == "" {
@@ -95,7 +89,6 @@ func onCI() bool {
 	return err != nil || ci
 }
 
-// frameUntil applies background replies on each frame until done or timeout.
 func (h *harness) frameUntil(d time.Duration, done func() bool) bool {
 	h.t.Helper()
 	deadline := time.Now().Add(d)
@@ -111,7 +104,6 @@ func (h *harness) frameUntil(d time.Duration, done func() bool) bool {
 	}
 }
 
-// framesFor keeps drawing for d to let pending replies reach the UI.
 func (h *harness) framesFor(d time.Duration) {
 	h.t.Helper()
 	h.frameUntil(d, func() bool { return false })
@@ -131,8 +123,8 @@ func (h *harness) tap(x, y int) {
 	h.frame()
 }
 
-// drag sends moves while the pointer is down. Gio derives Drag events
-// itself and panics if we queue one directly.
+// Send pointer moves while pressed. Gio derives Drag and panics if we enqueue
+// it ourselves.
 func (h *harness) drag(x, y0, y1 int) {
 	h.t.Helper()
 	base := time.Since(time.Time{})
@@ -158,7 +150,6 @@ func (h *harness) drag(x, y0, y1 int) {
 	}
 }
 
-// scroll sends a mouse wheel event.
 func (h *harness) scroll(x, y, dy int) {
 	h.t.Helper()
 	h.rtr.Queue(pointer.Event{
@@ -171,25 +162,19 @@ func (h *harness) scroll(x, y, dy int) {
 	h.frame()
 }
 
-// pressBack queues Back after the previous frame and reports whether
-// Gio claimed it. If so, draw the frames that handle the press.
+// pressBack mirrors Gio's Android Back handling. GioActivity.onBackPressed
+// delegates to Android unless GioView.backPressed claims the key. See
+// app/os_android.go and Window.processEvent in app/window.go.
 //
-// This mirrors Gio's Android path in the version pinned below.
-// GioActivity.onBackPressed delegates to Android if GioView.backPressed
-// returns false (app/GioActivity.java and app/GioView.java). The native
-// onBack in app/os_android.go sends key.NameBack to Window.processEvent
-// in app/window.go. It checks the router's WakeupTime after queuing the
-// event. The router uses the last frame's key filters (io/input/router.go).
-//
-// Consume the previous wakeup as Window.updateState does. Otherwise
-// a blinking caret or a ripple can look like a handled Back press.
+// The router uses the previous frame's key filters. Consume its pending
+// wakeup as Window.updateState does, or a blinking caret can look like a
+// handled press.
 func (h *harness) pressBack() (kept bool) {
 	h.t.Helper()
 	h.rtr.WakeupTime()
 	h.rtr.Queue(key.Event{Name: key.NameBack})
 	_, kept = h.rtr.WakeupTime()
 	if kept {
-		// The handler can request another frame to draw the destination.
 		h.frame()
 		if _, again := h.rtr.WakeupTime(); again {
 			h.frame()
@@ -198,8 +183,7 @@ func (h *harness) pressBack() (kept bool) {
 	return kept
 }
 
-// pressBackCopiesGio pins the version whose Android event handling
-// we reproduce. Check pressBack against Gio before updating this constant.
+// Recheck pressBack against Gio before changing this version.
 const pressBackCopiesGio = "v0.10.3"
 
 func TestPressBackCopiesTheGioInUse(t *testing.T) {
@@ -223,7 +207,6 @@ func TestPressBackCopiesTheGioInUse(t *testing.T) {
 	t.Fatal("gioui.org is not in the build info")
 }
 
-// find returns a point on a widget with the given description or label.
 func (h *harness) find(desc string) (image.Point, bool) {
 	h.t.Helper()
 	return h.findFrom(desc, 0, 4)
@@ -240,12 +223,10 @@ func (h *harness) tapTab(label string) {
 	h.tap(p.X, p.Y)
 }
 
-// findFrom searches rows starting at y0 in steps of dy.
 func (h *harness) findFrom(desc string, y0, dy int) (image.Point, bool) {
 	h.t.Helper()
-	// Probe a 4px grid because SemanticNode hides the widget bounds.
-	// Prefer a description over a matching label so a tap on "Join battle"
-	// hits the button even when the heading has the same text.
+	// SemanticNode hides bounds, so probe a 4px grid. Prefer a description
+	// over a label to hit the button instead of a matching heading.
 	described, labelled := map[input.SemanticID]bool{}, map[input.SemanticID]bool{}
 	var walk func([]input.SemanticNode)
 	walk = func(ns []input.SemanticNode) {
@@ -286,7 +267,6 @@ func (h *harness) tapOn(desc string) {
 	h.tap(p.X, p.Y)
 }
 
-// visible lists widget descriptions for failed taps.
 func (h *harness) visible() []string {
 	var out []string
 	var walk func([]input.SemanticNode)
@@ -302,7 +282,6 @@ func (h *harness) visible() []string {
 	return out
 }
 
-// shot writes a screenshot when SHOTS is set.
 func (h *harness) shot(name string) {
 	h.t.Helper()
 	if os.Getenv("SHOTS") == "" {
@@ -318,7 +297,6 @@ func (h *harness) shot(name string) {
 	}
 }
 
-// notBlank samples the frame for a second colour.
 func notBlank(img *image.RGBA) bool {
 	first := img.RGBAAt(0, 0)
 	for y := 0; y < img.Bounds().Dy(); y += 7 {

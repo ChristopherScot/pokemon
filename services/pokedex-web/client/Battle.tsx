@@ -95,7 +95,6 @@ export function BattleBoard({ battle: b, me }: { battle: Battle; me: string }) {
               </button>
             ))}
           </div>
-          {/* Keep the button that submits the turn separate from the move choices. */}
           <div className="commit">
             <button id="go" type="button" onClick={send} disabled={sending}>
               {sending ? 'attacking…' : `attack ${theirs.team[picked.target]?.name ?? ''}`}

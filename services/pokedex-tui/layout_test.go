@@ -18,13 +18,11 @@ var terminalSizes = []struct{ w, h int }{
 
 const probeStatus = "probe status line"
 
-// sizedTo sends the same message as a terminal resize.
 func sizedTo(m model, w, h int) model {
 	out, _ := m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	return out.(model)
 }
 
-// press returns the model after one keystroke.
 func press(m model, k string) model {
 	msg := tea.KeyPressMsg{Code: []rune(k)[0], Text: k}
 	if k == "esc" {
@@ -34,8 +32,6 @@ func press(m model, k string) model {
 	return out.(model)
 }
 
-// assertFits adds a status after sizing to check that the screen
-// reserved a row for it.
 func assertFits(t *testing.T, m model, h int) {
 	t.Helper()
 	m.status = probeStatus
@@ -49,7 +45,6 @@ func assertFits(t *testing.T, m model, h int) {
 	}
 }
 
-// withTrainer supplies the client and name for lobby and battle tests.
 func withTrainer(t *testing.T, m model) model {
 	t.Helper()
 	m.bc = testBattleState(t).client
@@ -57,7 +52,6 @@ func withTrainer(t *testing.T, m model) model {
 	return m
 }
 
-// fullDex fills several pages of the list.
 func fullDex(t *testing.T) model {
 	t.Helper()
 	dex := make([]api.Pokemon, 60)
@@ -119,15 +113,15 @@ func TestTheListRefitsWhenTheScreenChanges(t *testing.T) {
 		t.Run(fmt.Sprintf("%dx%d", sz.w, sz.h), func(t *testing.T) {
 			m := sizedTo(fullDex(t), sz.w, sz.h)
 
-			m = press(m, "b") // browse -> lobby
-			m = press(m, "n") // lobby -> team picker
+			m = press(m, "b")
+			m = press(m, "n")
 			if m.screen != screenTeam {
 				t.Fatalf("on %v, want the team picker", m.screen)
 			}
 			assertFits(t, m, sz.h)
 
-			m = press(m, "esc") // team picker -> lobby
-			m = press(m, "esc") // lobby -> browse
+			m = press(m, "esc")
+			m = press(m, "esc")
 			if m.screen != screenBrowse {
 				t.Fatalf("on %v, want browse", m.screen)
 			}
@@ -136,7 +130,6 @@ func TestTheListRefitsWhenTheScreenChanges(t *testing.T) {
 	}
 }
 
-// A lobby taller than the terminal shows the part with the cursor.
 func TestTheLobbyKeepsTheCursorOnScreen(t *testing.T) {
 	m := fullDex(t)
 	m.screen = screenLobby
@@ -152,7 +145,6 @@ func TestTheLobbyKeepsTheCursorOnScreen(t *testing.T) {
 	}
 }
 
-// A stale cursor must keep the scroll window within the shorter list.
 func TestTheLobbyDrawsWithACursorPastTheEnd(t *testing.T) {
 	m := fullDex(t)
 	m.screen = screenLobby
@@ -168,7 +160,6 @@ func TestTheLobbyDrawsWithACursorPastTheEnd(t *testing.T) {
 	}
 }
 
-// In a short terminal the log drops the oldest entries first.
 func TestTheBattleLogUsesTheRoomItHas(t *testing.T) {
 	build := func() model {
 		m := withTrainer(t, testModel(t))
@@ -189,7 +180,6 @@ func TestTheBattleLogUsesTheRoomItHas(t *testing.T) {
 	}
 }
 
-// battleWithLog starts on ash's turn with two full teams and n events.
 func battleWithLog(t *testing.T, n int) *battleState {
 	t.Helper()
 	bs := testBattleState(t)

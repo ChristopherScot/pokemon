@@ -1,23 +1,19 @@
 {
   "compilerOptions": {
-    // Vite builds the bundle. tsc only checks types.
     "noEmit": true,
 
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "target": "es2023",
 
-    // Node runs the server source by stripping types. Reject syntax that
-    // needs a transform and require type-only imports to be explicit.
+    // Node strips types at startup. Avoid syntax that needs a transform.
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
-    // Node resolves the .ts paths as written.
     "allowImportingTsExtensions": true,
 
     "jsx": "react-jsx",
 
     "strict": true,
-    // Skip declaration checks while still checking our use of the API client.
     "skipLibCheck": true
   },
   "include": ["*.ts", "client/**/*.ts", "client/**/*.tsx"],

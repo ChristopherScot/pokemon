@@ -1,5 +1,4 @@
 bin/
 dist/
 
-# `go build` names the binary after the last part of the module path.
 /pokedex-cli

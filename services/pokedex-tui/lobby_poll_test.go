@@ -33,7 +33,6 @@ func TestAPolledFailureLeavesTheStatusAlone(t *testing.T) {
 	}
 }
 
-// Show errors when the player asks for a refresh.
 func TestAnAskedForFailureIsReported(t *testing.T) {
 	m := model{screen: screenLobby, bc: &battleclient.Client{}, status: "important"}
 	got, _ := m.Update(lobbyMsg{err: errTest})

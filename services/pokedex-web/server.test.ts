@@ -168,7 +168,6 @@ test('the lobby boot island carries no auth token', async () => {
   assert.match(html, /"name":"ash"/, 'but the name is still there')
 })
 
-// Inject a client with its own fetch so the test needs no API server or global mock.
 test('a route renders from an injected client', async () => {
   const seen: string[] = []
   const client = createClient({
@@ -201,7 +200,6 @@ test('a route renders from an injected client', async () => {
   }
 })
 
-// Accept registration and reject the token so we can check both Set-Cookie headers.
 function trainerPokedex() {
   return createClient({
     baseUrl: 'http://pokedex.invalid',
@@ -237,7 +235,6 @@ async function trainerCookies(options?: BattleOptions) {
   }
 }
 
-// Cookie attribute names are case-insensitive.
 const attributes = (setCookie: string) =>
   setCookie.split(';').slice(1).map((a) => a.trim().toLowerCase())
 
@@ -253,7 +250,6 @@ test('a stale trainer cookie is cleared with the flags it was set with', async (
   expect(cleared).toMatch(/^trainer=;/)
   expect(attributes(cleared)).toEqual(
     expect.arrayContaining(['max-age=0', 'httponly', 'secure']))
-  // All cookie attributes except Max-Age should match.
   const flags = (cookie: string) =>
     attributes(cookie).filter((a) => !a.startsWith('max-age=')).sort()
   expect(flags(cleared)).toEqual(flags(set))
@@ -268,8 +264,7 @@ test('without secure cookies, both trainer cookies drop Secure and keep HttpOnly
   }
 })
 
-// Use the app from server.ts to test how it reads INSECURE_COOKIES.
-// Vitest sets it to an empty string to match the deployed default.
+// Vitest clears INSECURE_COOKIES so the app starts with deployed defaults.
 test('the server as deployed sends the trainer cookie HttpOnly and Secure', async () => {
   vi.stubGlobal('fetch', async () =>
     Response.json({ name: 'ash', token: 'secret-token-value' }, { status: 201 }))

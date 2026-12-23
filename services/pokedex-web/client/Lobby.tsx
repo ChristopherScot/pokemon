@@ -6,7 +6,6 @@ import { V } from './shared.ts'
 import { useWaiting } from './useWaiting.ts'
 
 type Waiting = WaitingBattle
-// The page gets the trainer name. The token stays in an HttpOnly cookie.
 export type Trainer = { name: string }
 
 const POLL = 3000
@@ -25,8 +24,7 @@ export function Lobby({ me, initial }: { me: Trainer | null; initial: Waiting[] 
         {me && <> · <button type="button" className="linkish" onClick={() => setRenaming(true)}>not you?</button></>}
       </p>
 
-      {/* Keep registration available through "not you?". A cookie can
-          outlive the trainer when the in-memory API restarts. */}
+      {/* A cookie can outlive the trainer after an in-memory API restart. */}
       {(!me || renaming) && <Register onError={setError} />}
       {error && <p className="sub" role="alert">{error}</p>}
 

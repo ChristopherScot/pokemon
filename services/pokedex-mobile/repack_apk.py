@@ -35,7 +35,7 @@ def repack(src_path, dst_path):
 
             if info.filename.endswith(".so"):
                 zi.compress_type = zipfile.ZIP_STORED
-                # Pad the header so the library data starts on a page boundary.
+                # The fixed part of the local ZIP header takes 30 bytes.
                 header = out.fp.tell() + 30 + len(zi.filename.encode())
                 zi.extra = b"\0" * ((-header) % PAGE)
                 stored += 1

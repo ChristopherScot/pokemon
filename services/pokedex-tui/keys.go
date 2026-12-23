@@ -139,7 +139,6 @@ func (m model) teamKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "tab":
 		return m, m.startBattle()
 	}
-	// Pass unhandled keys to the list so the player can filter the team picker.
 	var cmd tea.Cmd
 	m.list, cmd = m.list.Update(msg)
 	return m, cmd
@@ -155,12 +154,10 @@ func (m model) battleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "esc":
 		m.screen = screenLobby
 		m.battle = nil
-		// Keep battle errors out of the lobby.
 		m.status = ""
 		return m, fetchLobby(m.bc)
 	}
 
-	// Players can leave or quit while waiting for their turn.
 	if bs.battle == nil || !m.bc.MyTurn(bs.battle) {
 		return m, nil
 	}
@@ -213,9 +210,8 @@ func (m model) battleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// nextPick and prevPick wrap around the team and keep the current index
-// if no slot qualifies. Use CanAct for attackers and CanBeTargeted for
-// targets. The API sets CanAct to false for the entire opposing team.
+// Keep the current index if no slot qualifies. Check targets with
+// CanBeTargeted because CanAct is false for the entire opposing team.
 func nextPick(team []api.BattlePokemon, i int, selectable func(api.BattlePokemon) bool) int {
 	for step := 1; step <= len(team); step++ {
 		j := (i + step) % len(team)

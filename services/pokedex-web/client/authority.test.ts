@@ -1,4 +1,3 @@
-// checkTurn should honour the API's eligibility fields even when older fields disagree.
 import { expect, test } from 'vitest'
 
 import type { Battle } from '@christopherscot/pokedex-client'

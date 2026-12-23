@@ -47,7 +47,6 @@ func (m model) waitingRows(room int) string {
 	waiting := m.lobby.Waiting
 	from, to := 0, len(waiting)
 	if room > 0 && len(waiting) > room {
-		// The list may have shrunk since the player moved the cursor.
 		cursor := min(max(m.lobbyIdx, 0), len(waiting)-1)
 		from = max(cursor-room+1, 0)
 		to = from + room

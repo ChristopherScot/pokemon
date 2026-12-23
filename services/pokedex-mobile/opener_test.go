@@ -10,15 +10,12 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/battleclient"
 )
 
-// openerServer models a waiting battle with one side and no turn.
-// Joining adds the second side and gives the host the first move.
-// After a sweep, the server returns 404 for that battle.
 type openerServer struct {
 	url    string
 	joined atomic.Bool
 	swept  atomic.Bool
 	turns  atomic.Int32
-	gets   atomic.Int32 // requests for b1
+	gets   atomic.Int32
 }
 
 func newOpenerServer(t *testing.T) *openerServer {
@@ -58,7 +55,6 @@ func newOpenerServer(t *testing.T) *openerServer {
 
 func (s *openerServer) join() { s.joined.Store(true) }
 
-// openerHarness starts Ash on the team screen with three picks.
 func openerHarness(t *testing.T, s *openerServer) *harness {
 	t.Helper()
 	h := newHarness(t)
@@ -70,7 +66,6 @@ func openerHarness(t *testing.T, s *openerServer) *harness {
 	return h
 }
 
-// openABattle taps Start battle and waits for the server's reply.
 func openABattle(t *testing.T, h *harness) {
 	t.Helper()
 	h.tapOn("Start battle")
@@ -79,7 +74,6 @@ func openABattle(t *testing.T, h *harness) {
 	}
 }
 
-// offered gives frameUntil a condition to check for a visible control.
 func (h *harness) offered(desc string) func() bool {
 	return func() bool {
 		_, ok := h.find(desc)
@@ -101,7 +95,6 @@ func TestTheOpenerPlaysOnceSomeoneJoins(t *testing.T) {
 	h.shot("battle-opened")
 
 	s.join()
-	// Allow time for several polls after the join.
 	if !h.frameUntil(5*time.Second, h.offered("choose Pikachu")) {
 		t.Fatalf("misty joined but the opener was never offered a move; battle version %d, visible: %v",
 			h.ui.battle.Version, h.visible())
@@ -114,8 +107,6 @@ func TestTheOpenerPlaysOnceSomeoneJoins(t *testing.T) {
 	}
 }
 
-// The server keeps a waiting battle open. The Battle tab must still
-// take the host back to it after a visit to the lobby.
 func TestGoingBackToTheLobbyKeepsAWaitingBattle(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -123,7 +114,6 @@ func TestGoingBackToTheLobbyKeepsAWaitingBattle(t *testing.T) {
 	}{
 		{"button", func(h *harness) { h.tapOn("Back to lobby") }},
 		{"back_key", func(h *harness) {
-			// Allow for a confirmation prompt.
 			for i := 0; i < 2 && h.ui.screen == screenBattle; i++ {
 				h.pressBack()
 			}
@@ -155,7 +145,6 @@ func TestGoingBackToTheLobbyKeepsAWaitingBattle(t *testing.T) {
 	}
 }
 
-// Wait on the Team tab across several timeouts before the opponent joins.
 func TestAJoinWhileYouAreOnAnotherTabTakesYouToTheBattle(t *testing.T) {
 	const watchTimeout = 200 * time.Millisecond
 	s := newOpenerServer(t)
@@ -184,8 +173,8 @@ func TestAJoinWhileYouAreOnAnotherTabTakesYouToTheBattle(t *testing.T) {
 	}
 }
 
-// The server can remove a waiting battle after 24 hours. A fast 404
-// must still leave a poll interval between requests.
+// Even a fast 404 for an expired battle must leave a poll interval between
+// requests.
 func TestAWatchOnASweptBattleAsksAtMostOnceASecond(t *testing.T) {
 	const wait = 3 * time.Second
 	s := newOpenerServer(t)
