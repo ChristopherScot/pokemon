@@ -32,7 +32,26 @@ ingress:
           # Per client IP, on this host only. The LAN name above is
           # where a battle board polls every second; that is the
           # household, not abuse.
+          #
+          # With scaleToZero below, this host routes to the cluster's
+          # KEDA interceptor, so the interceptor is reachable from the
+          # internet through it. nginx applies this limit before a
+          # request reaches the interceptor, so it bounds that too.
           rateLimitRPS: 20
+
+# Sleeps after idleSeconds without a request and wakes on the next one,
+# through the KEDA HTTP interceptor. The first visitor after a sleep sees
+# waking-page.html, which reloads itself until the app answers.
+#
+# The pokedex API deliberately does NOT sleep: both front ends call
+# http://pokedex.pokedex.svc.cluster.local from code, and a
+# service-direct call to a sleeping app is refused - nothing wakes it.
+# Only what is reached through the interceptor can sleep. /api on the
+# shared host never reaches the interceptor either: the API Ingress's
+# regex path outranks this app's /, so nginx sends it straight to the API.
+scaleToZero:
+    idleSeconds: 900
+    wakingPage: waking-page.html
 
 # secrets:
 #   vaultPath: <name>/config      # one Vault path per service

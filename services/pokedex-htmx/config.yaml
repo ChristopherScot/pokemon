@@ -24,6 +24,12 @@ ingress:
     hosts:
         - pokedex-htmx.home.chrisscotmartin.com
 
+# Sleeps like pokedex-web, and the API stays awake for the same reason:
+# see scaleToZero in pokedex-web's config.yaml.
+scaleToZero:
+    idleSeconds: 900
+    wakingPage: waking-page.html
+
 # The NetworkPolicy this service owns.
 manifests:
   - networkpolicy.yaml
