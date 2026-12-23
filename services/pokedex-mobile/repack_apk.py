@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Store native libraries uncompressed on 16 KB boundaries.
+"""Store native libraries uncompressed on 16 KiB boundaries.
 
 Android can then map each .so directly from the APK. zipalign skips
 compressed entries. Sign the new archive after repacking.
