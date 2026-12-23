@@ -317,14 +317,38 @@ Bump `info.version` in `openapi.yml` when the API changes, then
 Once that is on main and the build passes, the `tag` job in
 `.github/workflows/pokedex.yaml` tags the commit `v<version>`, unless that
 tag already exists. That tag releases neither client; both are a step by
-hand. Take both from that tag, so that one version is one commit: neither
-step can be redone, because npm never accepts a version twice and Go's
-module proxy and checksum database keep what they first saw for a version.
+hand. Take both from that tag, so that one version is one commit. Neither
+can be replaced once it succeeds: npm never accepts a version twice, and
+Go's module proxy and checksum database keep what they first saw for a
+version. Do npm first, because it is the one that can fail on the tag.
+
+**npm.** `publish.yaml` publishes `@christopherscot/pokedex-client` from
+`clients/ts`, skipping a version npm already has. It also starts on a
+pushed `v*` tag, but not on CI's: the tag job pushes with `GITHUB_TOKEN`,
+and a push made with that token starts no workflow. Run it on the tag — in
+GitHub, Actions → publish → Run workflow, choosing the tag on the Tags tab
+under "Use workflow from", or:
+
+```sh
+gh workflow run publish.yaml --ref v<version>
+```
+
+A run checks out the ref it runs on, so this builds the client from the
+tagged commit. It also runs `publish.yaml` as it is on that tag: if it
+fails because `tsc` is not found, the tag predates the step that installs
+the client's build tools, so bump `info.version` and release the new
+version instead.
+
+Consumers then run:
+
+```sh
+npm install @christopherscot/pokedex-client
+```
 
 **Go.** This is the module `github.com/christopherscot/pokemon/services/pokedex`.
 It sits in a subdirectory, so Go reads its versions only from tags named
-`services/pokedex/v<version>` — a bare `v<version>` is not one. Put that tag
-on the commit CI tagged:
+`services/pokedex/v<version>` — a bare `v<version>` is not one. Once npm has
+the version, put that tag on the commit CI tagged:
 
 ```sh
 git fetch --tags origin
@@ -341,29 +365,6 @@ go get github.com/christopherscot/pokemon/services/pokedex@latest
 The path is all lowercase; spelled `ChristopherScot`, `go get` fails with
 "module declares its path as". Until a `services/pokedex/v…` tag exists,
 `@latest` resolves to a pseudo-version of main.
-
-**npm.** `publish.yaml` publishes `@christopherscot/pokedex-client` from
-`clients/ts`, skipping a version npm already has. It also starts on a
-pushed `v*` tag, but not on CI's: the tag job pushes with `GITHUB_TOKEN`,
-and a push made with that token starts no workflow. Run it on the tag — in
-GitHub, Actions → publish → Run workflow, choosing the tag under "Use
-workflow from", or:
-
-```sh
-gh workflow run publish.yaml --ref v<version>
-```
-
-A run checks out the ref it runs on, so this builds the client the Go tag
-names. It also runs `publish.yaml` as it is on that tag: if it fails
-because `tsc` is not found, the tag predates the step that installs the
-client's build tools, so bump `info.version` and release the new version
-instead.
-
-Consumers then run:
-
-```sh
-npm install @christopherscot/pokedex-client
-```
 
 ## Deploy
 
