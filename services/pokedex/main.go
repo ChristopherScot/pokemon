@@ -20,8 +20,6 @@ func main() {
 		"version", version,
 	))
 
-	// `pokedex seed` loads the reference data and exits: separate
-	// from startup so a pod restart is not a re-seed.
 	if len(os.Args) > 1 && os.Args[1] == "seed" {
 		if err := runSeed(); err != nil {
 			slog.Error("seeding", "err", err)

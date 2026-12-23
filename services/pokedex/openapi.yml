@@ -1,12 +1,8 @@
-# The API contract. This file is the source of truth: `go generate`
-# turns it into the server interface, request/response types, validation
-# and a typed client, and the compiler then refuses to build until the
-# handlers match. Change the API here, not in Go.
 openapi: 3.0.3
 info:
   title: pokedex
-  # Bump this when the API changes. The generated client reports it in
-  # Client-Version, so one version covers the API and its clients.
+  # Bump this for API changes. The tag job expects two spaces before version
+  # and an unquoted value.
   version: 0.10.0
   description: pokedex, owned by me-myself-and-i.
 
@@ -14,7 +10,7 @@ paths:
   /healthz:
     get:
       operationId: getHealthz
-      summary: Liveness and readiness probe.
+      summary: Liveness probe. Responds without querying the database.
       responses:
         '200':
           description: The service is up.
@@ -52,13 +48,8 @@ paths:
       operationId: listPokemon
       summary: List Pokemon, optionally filtered by type.
       description: >
-        One page. Check nextCursor to find out whether more follow: a
-        response is not the whole list just because you did not set a
-        limit.
-      # Says this operation pages. Empty because the spec already
-      # uses the generator's default names - `after` to ask and
-      # `nextCursor` to answer - and the response object holds one
-      # array, so there is nothing to disambiguate.
+        Read one page at a time. Even with the default limit, check nextCursor
+        for another page.
       x-oapi-gen-pagination: {}
       parameters:
         - name: type
@@ -71,8 +62,7 @@ paths:
           in: query
           required: false
           description: >
-            How many to return, at most 50. Asking for more is rejected
-            rather than clamped.
+            Page size, from 1 to 50. The server rejects larger values.
           schema:
             type: integer
             minimum: 1
@@ -82,9 +72,8 @@ paths:
           in: query
           required: false
           description: >
-            A nextCursor from a previous response. Omit it for the first
-            page. Opaque: pass it back unchanged rather than parsing or
-            constructing one.
+            Omit this parameter for the first page. For subsequent pages, pass
+            the previous nextCursor unchanged.
           schema:
             type: string
       responses:
@@ -137,10 +126,8 @@ paths:
       operationId: listPokemonMoves
       summary: Every move this Pokemon can learn.
       description: >-
-        The full learnable set, which runs to 86 moves for Bulbasaur and
-        167 for Mewtwo. This is why it is its own endpoint: putting it on
-        the Pokemon object would dominate every list response. The six a
-        Pokemon brings to a battle are on the Pokemon itself.
+        Bulbasaur has 86 learnable moves in the catalogue. The Pokemon object
+        lists up to six of them for battle.
       parameters:
         - name: name
           in: path
@@ -235,25 +222,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
-  # ---------------------------------------------------------------- battles
-  #
-  # Battles are server-authoritative: damage, turn order, legality and the
-  # win condition are decided here. Clients post intents and render what
-  # comes back. Three client implementations agreeing on a damage formula
-  # is three chances to disagree, and a disagreement looks like cheating.
-  #
-  # Clients poll GET /battles/{id} and compare `version`, which increases
-  # on every change. Websockets would need hand-written transport in each
-  # client and an ingress that negotiates upgrades; polling is what the
-  # generated client already does well.
-
   /readyz:
     get:
       operationId: getReadyz
-      summary: Readiness probe. Checks the database.
+      summary: Readiness probe. Pings Postgres when configured.
       responses:
         '200':
-          description: The service can reach its database.
+          description: The database responded or the service is running in memory.
           content:
             application/json:
               schema:
@@ -276,11 +251,9 @@ paths:
       operationId: registerTrainer
       summary: Claim a trainer name and receive a token.
       description: >
-        The token authorises this trainer's moves; the name is public.
-        This is not authentication - it stops one player moving another
-        player's Pokemon, nothing more. Names are first-come, and a name
-        already in use is a 409. Surrounding whitespace is trimmed, and a
-        name that is blank once trimmed is a 400.
+        Use the token to play under this public name. Anyone with the token can
+        act as that trainer. The server trims surrounding whitespace and
+        rejects blank names with 400. A name already in use returns 409.
       requestBody:
         required: true
         content:
@@ -289,7 +262,7 @@ paths:
               $ref: '#/components/schemas/RegisterTrainer'
       responses:
         '201':
-          description: Registered. Keep the token; it is shown once.
+          description: Save the token now. The server returns it once.
           content:
             application/json:
               schema:
@@ -300,10 +273,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-        # The blank-name 400 is answered here, not as a listed '400':
-        # a second listed Error response makes ogen replace the 409's
-        # Go type, *api.Error, with RegisterTrainerConflict, which
-        # breaks battleclient.Register and the server's handler.
+        # Keep 400 under default. A second named Error response changes the
+        # generated 409 type from *api.Error to RegisterTrainerConflict.
         default:
           description: A name that is blank once trimmed (400), or an unexpected error.
           content:
@@ -316,8 +287,9 @@ paths:
       operationId: listWaitingTrainers
       summary: Trainers who have an open battle invitation.
       description: >
-        The matchmaking lobby. A trainer appears here after creating a
-        battle and disappears when someone joins it or it expires.
+        Creating a battle adds an invitation to the lobby. It leaves when an
+        opponent joins or the server removes the expired battle. Postgres
+        returns up to 100 invitations.
       responses:
         '200':
           description: Open invitations, newest first.
@@ -337,8 +309,9 @@ paths:
       operationId: createBattle
       summary: Open a battle and wait for an opponent.
       description: >
-        Names three Pokemon. The battle sits in `waiting` until another
-        trainer joins. The trainer who opened it moves first.
+        Choose up to three Pokemon. The server fills empty slots at random. The
+        battle stays in `waiting` until an opponent joins or the invitation
+        expires. The trainer who opened it moves first.
       parameters:
         - $ref: '#/components/parameters/TrainerToken'
       requestBody:
@@ -355,7 +328,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Battle'
         '400':
-          description: Not three known Pokemon.
+          description: Invalid team or unknown Pokemon.
           content:
             application/json:
               schema:
@@ -368,10 +341,9 @@ paths:
                 $ref: '#/components/schemas/Error'
         '409':
           description: >-
-            This trainer already has a battle waiting for an opponent.
-            One at a time: a trainer can only play the battle they are
-            in, and without the limit one client can fill the lobby and
-            keep it.
+            This trainer already has an open invitation. Wait for an opponent
+            to join. After 24 hours, refresh GET /trainers/waiting to trigger
+            cleanup of expired invitations before trying again.
           content:
             application/json:
               schema:
@@ -388,8 +360,7 @@ paths:
       operationId: getBattle
       summary: The full state of one battle.
       description: >
-        Poll this. `version` increases on every change, so a client that
-        has seen a version can skip re-rendering until it moves.
+        Poll this endpoint and redraw the battle when `version` increases.
       parameters:
         - name: id
           in: path
@@ -441,7 +412,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Battle'
         '400':
-          description: Not three known Pokemon.
+          description: Invalid team or unknown Pokemon.
           content:
             application/json:
               schema:
@@ -476,10 +447,9 @@ paths:
       operationId: takeTurn
       summary: Attack with one of your Pokemon.
       description: >
-        Names the attacker, the move and the target. The server decides
-        damage and whether the battle is over. Out-of-turn moves, fainted
-        attackers and illegal targets are 409s rather than silent no-ops,
-        so a client bug is visible instead of looking like lag.
+        Send the indices of the attacker, move and target. The server checks
+        the turn, resolves the move and determines the winner. A fainted
+        attacker or target causes a 409.
       parameters:
         - name: id
           in: path
@@ -495,7 +465,7 @@ paths:
               $ref: '#/components/schemas/TakeTurn'
       responses:
         '200':
-          description: The turn resolved; state reflects it.
+          description: Battle state after the turn.
           content:
             application/json:
               schema:
@@ -514,8 +484,8 @@ paths:
                 $ref: '#/components/schemas/Error'
         '409':
           description: >-
-            Not your turn, the move is not legal, or the battle is not
-            in progress: nobody has joined it yet, or it is finished.
+            Another trainer has the turn, the move is illegal, or the battle is
+            waiting for an opponent or has ended.
           content:
             application/json:
               schema:
@@ -534,8 +504,7 @@ components:
       in: header
       required: true
       description: >
-        The token returned by POST /trainers. Identifies who is acting,
-        so one player cannot move another player's Pokemon.
+        Send the token from POST /trainers to act as that trainer.
       schema:
         type: string
 
@@ -549,8 +518,8 @@ components:
           minLength: 1
           maxLength: 32
           description: >
-            Displayed to other trainers in the lobby. Surrounding
-            whitespace is trimmed.
+            Other trainers see this name in the lobby. The server trims
+            surrounding whitespace.
 
     Trainer:
       type: object
@@ -561,7 +530,7 @@ components:
         token:
           type: string
           description: >
-            Send as X-Trainer-Token. Returned once, at registration.
+            Save this token at registration and send it in X-Trainer-Token.
 
     WaitingList:
       type: object
@@ -584,7 +553,7 @@ components:
           type: string
         team:
           type: array
-          description: Who they are bringing, so you can pick a counter.
+          description: Names of the Pokemon on the inviting trainer's team.
           items:
             type: string
         createdAt:
@@ -600,11 +569,8 @@ components:
           items:
             type: string
           description: >
-            Up to three Pokemon names. Anything you leave out is chosen
-            at random, so a client can offer "pick the ones you care
-            about" rather than all-or-nothing - and omitting the field
-            entirely is a full random team, which makes "just start a
-            battle" one click.
+            Choose up to three Pokemon by name. The server fills empty slots at
+            random. Omit team for a random team of three.
 
     JoinBattle:
       type: object
@@ -615,7 +581,8 @@ components:
           items:
             type: string
           description: >
-            Up to three Pokemon names; anything left out is random.
+            Choose up to three Pokemon by name. The server fills empty slots at
+            random.
 
     TakeTurn:
       type: object
@@ -626,7 +593,7 @@ components:
           description: Index into your own team, 0-2.
         move:
           type: integer
-          description: Index into that Pokemon's moves.
+          description: Zero-based index into the attacker's moves.
         target:
           type: integer
           description: Index into the opponent's team, 0-2.
@@ -643,9 +610,7 @@ components:
         version:
           type: integer
           description: >
-            Increases on every change. A client that has rendered version
-            N can skip re-rendering until it sees something higher, which
-            is what makes polling cheap.
+            Increases when a trainer joins or completes a turn.
         turn:
           type: string
           description: >
@@ -654,18 +619,18 @@ components:
         winner:
           type: string
           description: >
-            Set when status is finished, and always set then: a battle
-            ends only when one team is wiped out, so there are no draws.
+            Name of the winning trainer. Present once a team has lost all its
+            Pokemon and the battle has finished.
         sides:
           type: array
-          description: Always two once active; one while waiting.
+          description: One side while waiting and two after an opponent joins.
           items:
             $ref: '#/components/schemas/Side'
         log:
           type: array
           description: >
-            What happened, oldest first. Clients animate from this rather
-            than recomputing events from state diffs.
+            Battle events in chronological order. Use new entries to animate
+            the turn.
           items:
             $ref: '#/components/schemas/BattleEvent'
 
@@ -683,9 +648,8 @@ components:
     StatStages:
       type: object
       description: >
-        Stat changes accumulated this battle, -6 to +6. Zero everywhere
-        is the normal state, so a client can skip drawing any of it
-        until something moves.
+        Stat changes for this battle range from -6 to +6. The server omits
+        stages when all values are zero.
       properties:
         attack:
           type: integer
@@ -723,36 +687,29 @@ components:
         confused:
           type: boolean
           description: >
-            A confused Pokemon can hit itself instead of attacking, so a
-            client should say so before the player commits a turn.
+            A confused Pokemon can hurt itself in place of its intended attack.
         disabledMove:
           type: integer
           description: >
-            Index of a move this Pokemon cannot currently use, or absent.
-            Prefer usableMoves: this is the input the server used, and a
-            client that reads it is re-deriving a conclusion the server
-            has already drawn.
+            Zero-based index of the disabled move, if any. Use usableMoves to
+            decide which moves to offer.
         canAct:
           type: boolean
           description: >
-            Whether this Pokemon can be chosen as the attacker right
-            now. The server decides; a client that computes it from
-            fainted, status and whose turn it is has a second copy of
-            the rules that will drift.
+            True for an unfainted Pokemon on the side whose turn it is.
         canBeTargeted:
           type: boolean
           description: >
-            Whether this Pokemon is a legal target right now.
+            During an active battle, true for an unfainted Pokemon on the side
+            awaiting its turn.
         usableMoves:
           type: array
           items:
             type: boolean
           description: >
-            One entry per move, in the same order, saying whether it can
-            be selected this turn. Only a move that Disable has switched
-            off is false: battles do not track PP, so every other move
-            can be used as often as you like. A client greys out the
-            false ones and needs no rules of its own to do it.
+            One flag per move in list order. Disable sets the affected flag to
+            false. Check canAct separately to see whether this Pokemon can
+            attack. Battles do not consume PP.
 
     BattleEvent:
       type: object
@@ -763,8 +720,7 @@ components:
         text:
           type: string
           description: >
-            Pre-rendered prose, so three clients narrate a battle
-            identically instead of each inventing wording.
+            Battle narration for clients to display.
         attacker:
           type: string
         target:
@@ -776,8 +732,7 @@ components:
         effectiveness:
           type: number
           description: >
-            Type multiplier applied, e.g. 2 for super effective. Clients
-            use it to colour or animate the hit.
+            Type multiplier for the hit. A value of 2 means double damage.
         fainted:
           type: boolean
 
@@ -811,17 +766,16 @@ components:
         description:
           type: string
           description: >-
-            The Pokedex entry, from the most recent game that has one.
-            Flattened to a single line; the games break it for their own
-            text box.
+            English Pokedex text on a single line. The importer prefers newer
+            games.
         genus:
           type: string
           description: The one-line label the games give it, e.g. "Seed Pokemon".
         habitat:
           type: string
           description: >-
-            Where it is found, e.g. "grassland". Empty for species the
-            games never placed.
+            Habitat, such as "grassland". The server omits this field if the
+            data lacks a habitat.
         types:
           type: array
           items:
@@ -829,21 +783,20 @@ components:
           description: One or two types, e.g. ["grass", "poison"].
         height:
           type: integer
-          description: Decimetres, as the upstream Pokedex reports it.
+          description: Height in decimetres.
         weight:
           type: integer
-          description: Hectograms, as the upstream Pokedex reports it.
+          description: Weight in hectograms.
         sprite:
           type: string
           description: Absolute URL to the front-facing sprite.
         artwork:
           type: string
           description: >-
-            Absolute URL to the official artwork, which is several
-            hundred pixels where sprite is 96.
+            Absolute URL to the larger official artwork, when available.
         evolvesFrom:
           type: string
-          description: Name of the Pokemon this evolves from; empty if it is a base form.
+          description: Previous evolution. The server omits this field for base forms.
         legendary:
           type: boolean
           description: True for legendary and mythical Pokemon.
@@ -852,8 +805,8 @@ components:
           items:
             $ref: '#/components/schemas/Move'
           description: >-
-            The moves this Pokemon brings to a battle. Not everything it
-            could learn - see GET /pokemon/{name}/moves for that.
+            Up to six battle moves. GET /pokemon/{name}/moves lists the full
+            learnable set.
 
     Move:
       type: object
@@ -865,33 +818,30 @@ components:
           type: string
         power:
           type: integer
-          description: Base power; 0 for status moves that deal no damage.
+          description: Base power. The battle engine handles zero-power moves separately.
         description:
           type: string
           description: >-
-            How the move looks, in the games' own words. Flattened to a
-            single line.
+            The game's English text for this move, on one line.
         effect:
           type: string
           description: >-
-            What the move does mechanically, where description says how
-            it looks.
+            PokeAPI's short description of the move's effect in the games.
         accuracy:
           type: integer
           description: >-
-            Percent chance to hit. Omitted for moves that cannot miss,
-            which is not the same as 100.
+            Accuracy percentage from PokeAPI, including 100. The server
+            omits this field when PokeAPI supplies a null accuracy.
         pp:
           type: integer
           description: >-
-            How many times the games let it be used. Battles here do not
-            spend PP.
+            Number of uses in the games. Battles here do not consume PP.
         damageClass:
           type: string
           description: >-
-            "physical", "special" or "status". Physical moves read
-            attack and defense, special ones the special stats, and
-            status moves deal no damage.
+            PokeAPI classifies moves as physical, special or status. This
+            battle engine uses attack and defense for all moves with positive
+            power.
 
     MoveList:
       type: object
@@ -910,7 +860,7 @@ components:
       properties:
         count:
           type: integer
-          description: How many are in THIS response, not how many match.
+          description: Number of Pokemon on this page.
         pokemon:
           type: array
           items:
@@ -918,9 +868,8 @@ components:
         nextCursor:
           type: string
           description: >
-            Pass back as `after` for the next page. Absent on the last
-            page. A client that ignores it reads the first page and
-            stops, which is not an error and shows up nowhere else.
+            Pass this value as `after` for the next page. The last page omits
+            it.
 
     TypeSummary:
       type: object
@@ -933,10 +882,8 @@ components:
         strongAgainst:
           type: array
           description: >
-            Types this one deals double damage to. Served here so the
-            clients do not each carry a copy of the chart the server
-            computes damage from - three copies is three chances to
-            disagree with the server, and the server is what decides.
+            Defending types that take double damage from this type. The battle
+            engine uses the same matchup chart.
           items:
             type: string
         weakAgainst:
@@ -959,10 +906,8 @@ components:
           items:
             $ref: '#/components/schemas/TypeSummary'
 
-    # Declaring a `default` response with this shape is what lets ogen
-    # generate convenient errors: a handler can return a plain error and
-    # the generated code renders it, instead of every operation needing
-    # its own error union.
+    # A shared default response lets ogen send handler errors through
+    # service.NewError.
     Error:
       type: object
       required: [message]

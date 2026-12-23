@@ -7,18 +7,12 @@ import (
 	"time"
 )
 
-// The sweep deletes in bounded batches, since it runs inside a user's
-// request and an unbounded DELETE would drop that request's latency
-// onto a whole-table cascade.
 func TestTheSweepIsBoundedButStillDrains(t *testing.T) {
 	pool, store, dex := freshPG(t)
 	s := service{dex: dex, battles: store, rng: rngFor(1)}
 	ctx := context.Background()
 	_ = s
 
-	// Derived so the test follows sweepBatchSize; the assertions
-	// compare to it, so raising the constant cannot make the test
-	// vacuous.
 	const backlog = sweepBatchSize + 250
 	for i := 0; i < backlog; i++ {
 		if _, err := pool.Exec(ctx,
@@ -57,7 +51,6 @@ func TestTheSweepIsBoundedButStillDrains(t *testing.T) {
 			"someone's request", afterOne, backlog-sweepBatchSize, sweepBatchSize)
 	}
 
-	// Successive sweeps drain the backlog.
 	for i := 0; i < 5 && count() > 0; i++ {
 		if _, err := store.waiting(ctx); err != nil {
 			t.Fatalf("sweep %d: %v", i+2, err)
@@ -69,7 +62,6 @@ func TestTheSweepIsBoundedButStillDrains(t *testing.T) {
 	}
 }
 
-// Oldest first, or a backlog leaves arbitrary rows behind.
 func TestTheSweepTakesTheOldestFirst(t *testing.T) {
 	pool, store, dex := freshPG(t)
 	s := service{dex: dex, battles: store, rng: rngFor(1)}
@@ -77,7 +69,7 @@ func TestTheSweepTakesTheOldestFirst(t *testing.T) {
 	_ = s
 
 	for i := 0; i < sweepBatchSize+10; i++ {
-		// Lower ids are older battles.
+		// Lower IDs represent older battles.
 		age := time.Duration(sweepBatchSize+10-i)*time.Minute + 3*time.Hour
 		if _, err := pool.Exec(ctx,
 			`INSERT INTO battles (id, status, version, turn, turn_number, winner,

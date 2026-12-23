@@ -1,30 +1,16 @@
-# sqlc generates the database layer from the schema and the queries,
-# so a typo in SQL is a build error rather than a 500 in the cluster.
-#
-# Run `homelabctl regen` or `go generate ./...` after changing queries/
-# or adding a migration. The //go:generate line that runs sqlc is in
-# generate.go.
+# Run go generate ./... after changing a migration or query. generate.go pins
+# sqlc.
 version: "2"
 sql:
   - engine: postgresql
-    # The migrations ARE the schema. Pointing sqlc at them rather than a
-    # separate schema.sql means the types it generates match what the
-    # migrations build - and so what the database has, as long as no
-    # applied migration is edited (README, "The database layer").
     schema: migrations
     queries: queries
     gen:
       go:
         package: dbgen
         out: internal/dbgen
-        # pgx/v5, matching the driver the service already uses. The
-        # database/sql default would mean two connection stacks.
         sql_package: pgx/v5
         emit_json_tags: false
-        # A pointer for a nullable column - *int32 for moves.accuracy,
-        # say - reads better at the call site than pgtype.Int4, a
-        # struct with a Valid field.
+        # Represent a nullable integer such as moves.accuracy with *int32.
         emit_pointers_for_null_types: true
-        # Interfaces for the generated methods, so a test can supply a
-        # fake without a database.
         emit_interface: true

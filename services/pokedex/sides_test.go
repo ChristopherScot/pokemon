@@ -25,9 +25,8 @@ func TestSidesAreWrittenOnJoinNotOnEveryTurn(t *testing.T) {
 		t.Fatalf("after a join there are %d side rows, want 2", got)
 	}
 
-	// xmin is the transaction that last wrote the row, so an
-	// unchanged xmin proves the row was not rewritten (rather than
-	// merely rewritten to the same value).
+	// xmin identifies the transaction that wrote this row version.
+	// It changes even if an update writes back the same values.
 	var before, after string
 	if err := pool.QueryRow(ctx,
 		"SELECT string_agg(xmin::text, ',' ORDER BY idx) FROM battle_sides WHERE battle_id = $1",

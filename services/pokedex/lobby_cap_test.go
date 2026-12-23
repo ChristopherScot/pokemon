@@ -8,8 +8,6 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// The lobby is ORDER BY created_at DESC LIMIT 100, so an uncapped
-// opener can push everyone else out.
 func TestATrainerCannotFillTheLobby(t *testing.T) {
 	_, store, dex := freshPG(t)
 	s := service{dex: dex, battles: store, rng: rngFor(1)}
@@ -44,7 +42,6 @@ func TestATrainerCannotFillTheLobby(t *testing.T) {
 	}
 }
 
-// A global cap would pass the previous test while breaking the game.
 func TestTheCapIsPerTrainerNotGlobal(t *testing.T) {
 	_, store, dex := freshPG(t)
 	s := service{dex: dex, battles: store, rng: rngFor(1)}
@@ -70,7 +67,6 @@ func TestTheCapIsPerTrainerNotGlobal(t *testing.T) {
 	}
 }
 
-// The cap counts WAITING battles, not battles ever opened.
 func TestTheSlotIsFreedWhenTheBattleIsJoined(t *testing.T) {
 	_, store, dex := freshPG(t)
 	s := service{dex: dex, battles: store, rng: rngFor(1)}

@@ -10,11 +10,8 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// battleState is persisted as JSON, so anything encoding/json cannot
-// see gets silently dropped and reloaded as zero. Walks the whole
-// persisted shape so new fields are covered automatically.
 func TestEveryPersistedFieldCanRoundTrip(t *testing.T) {
-	// Types the encoder handles itself; do not walk into them.
+	// Skip generated API types with their own encoders.
 	opaque := map[reflect.Type]bool{
 		reflect.TypeOf(api.Pokemon{}):     true,
 		reflect.TypeOf(api.BattleEvent{}): true,
@@ -34,7 +31,6 @@ func TestEveryPersistedFieldCanRoundTrip(t *testing.T) {
 		}
 		seen[typ] = true
 
-		// A struct with its own MarshalJSON is opaque.
 		if typ.Implements(reflect.TypeOf((*interface{ MarshalJSON() ([]byte, error) })(nil)).Elem()) ||
 			reflect.PtrTo(typ).Implements(reflect.TypeOf((*interface{ MarshalJSON() ([]byte, error) })(nil)).Elem()) {
 			return
@@ -65,8 +61,6 @@ func TestEveryPersistedFieldCanRoundTrip(t *testing.T) {
 	}
 }
 
-// End-to-end pin of the round-trip: a persisted battle must hit as
-// hard as a fresh one.
 func TestDamageSurvivesPersistence(t *testing.T) {
 	dex, err := loadPokedex()
 	if err != nil {
@@ -123,12 +117,8 @@ func (fixedRoll) Intn(n int) int {
 }
 func (fixedRoll) Float64() float64 { return 0.5 }
 
-// Round-trip walk above proves everything IN battleState survives,
-// but a field only on `combatant` and not on `combatantState` compiles
-// clean and silently resets every turn under Postgres. Compare the two
-// shapes directly to catch that class.
 func TestEveryEngineFieldHasSomewhereToBePersisted(t *testing.T) {
-	// Deliberately-partial pairs list themselves in `except` with why.
+	// List fields omitted by design in except and give the reason.
 	pairs := []struct {
 		live, stored any
 		except       map[string]string

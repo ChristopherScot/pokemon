@@ -30,8 +30,8 @@ func recordError(string, error) {}
 
 // handleCreateBattleRequest handles createBattle operation.
 //
-// Names three Pokemon. The battle sits in `waiting` until another trainer joins. The trainer who
-// opened it moves first.
+// Choose up to three Pokemon. The server fills empty slots at random. The battle stays in `waiting`
+// until an opponent joins or the invitation expires. The trainer who opened it moves first.
 //
 // POST /battles
 func (s *Server) handleCreateBattleRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -141,8 +141,7 @@ func (s *Server) handleCreateBattleRequest(args [0]string, argsEscaped bool, w h
 
 // handleGetBattleRequest handles getBattle operation.
 //
-// Poll this. `version` increases on every change, so a client that has seen a version can skip
-// re-rendering until it moves.
+// Poll this endpoint and redraw the battle when `version` increases.
 //
 // GET /battles/{id}
 func (s *Server) handleGetBattleRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -237,7 +236,7 @@ func (s *Server) handleGetBattleRequest(args [1]string, argsEscaped bool, w http
 
 // handleGetHealthzRequest handles getHealthz operation.
 //
-// Liveness and readiness probe.
+// Liveness probe. Responds without querying the database.
 //
 // GET /healthz
 func (s *Server) handleGetHealthzRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -256,7 +255,7 @@ func (s *Server) handleGetHealthzRequest(args [0]string, argsEscaped bool, w htt
 		mreq := middleware.Request{
 			Context:          ctx,
 			OperationName:    GetHealthzOperation,
-			OperationSummary: "Liveness and readiness probe.",
+			OperationSummary: "Liveness probe. Responds without querying the database.",
 			OperationID:      "getHealthz",
 			Body:             nil,
 			RawBody:          rawBody,
@@ -503,7 +502,7 @@ func (s *Server) handleGetPokemonRequest(args [1]string, argsEscaped bool, w htt
 
 // handleGetReadyzRequest handles getReadyz operation.
 //
-// Readiness probe. Checks the database.
+// Readiness probe. Pings Postgres when configured.
 //
 // GET /readyz
 func (s *Server) handleGetReadyzRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -522,7 +521,7 @@ func (s *Server) handleGetReadyzRequest(args [0]string, argsEscaped bool, w http
 		mreq := middleware.Request{
 			Context:          ctx,
 			OperationName:    GetReadyzOperation,
-			OperationSummary: "Readiness probe. Checks the database.",
+			OperationSummary: "Readiness probe. Pings Postgres when configured.",
 			OperationID:      "getReadyz",
 			Body:             nil,
 			RawBody:          rawBody,
@@ -845,8 +844,7 @@ func (s *Server) handleListMovesRequest(args [0]string, argsEscaped bool, w http
 
 // handleListPokemonRequest handles listPokemon operation.
 //
-// One page. Check nextCursor to find out whether more follow: a response is not the whole list just
-// because you did not set a limit.
+// Read one page at a time. Even with the default limit, check nextCursor for another page.
 //
 // GET /pokemon
 func (s *Server) handleListPokemonRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -949,9 +947,8 @@ func (s *Server) handleListPokemonRequest(args [0]string, argsEscaped bool, w ht
 
 // handleListPokemonMovesRequest handles listPokemonMoves operation.
 //
-// The full learnable set, which runs to 86 moves for Bulbasaur and 167 for Mewtwo. This is why it is
-// its own endpoint: putting it on the Pokemon object would dominate every list response. The six a
-// Pokemon brings to a battle are on the Pokemon itself.
+// Bulbasaur has 86 learnable moves in the catalogue. The Pokemon object lists up to six of them for
+// battle.
 //
 // GET /pokemon/{name}/moves
 func (s *Server) handleListPokemonMovesRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -1122,8 +1119,8 @@ func (s *Server) handleListTypesRequest(args [0]string, argsEscaped bool, w http
 
 // handleListWaitingTrainersRequest handles listWaitingTrainers operation.
 //
-// The matchmaking lobby. A trainer appears here after creating a battle and disappears when someone
-// joins it or it expires.
+// Creating a battle adds an invitation to the lobby. It leaves when an opponent joins or the server
+// removes the expired battle. Postgres returns up to 100 invitations.
 //
 // GET /trainers/waiting
 func (s *Server) handleListWaitingTrainersRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -1199,9 +1196,9 @@ func (s *Server) handleListWaitingTrainersRequest(args [0]string, argsEscaped bo
 
 // handleRegisterTrainerRequest handles registerTrainer operation.
 //
-// The token authorises this trainer's moves; the name is public. This is not authentication - it stops
-// one player moving another player's Pokemon, nothing more. Names are first-come, and a name already
-// in use is a 409. Surrounding whitespace is trimmed, and a name that is blank once trimmed is a 400.
+// Use the token to play under this public name. Anyone with the token can act as that trainer. The
+// server trims surrounding whitespace and rejects blank names with 400. A name already in use returns
+// 409.
 //
 // POST /trainers
 func (s *Server) handleRegisterTrainerRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -1296,9 +1293,8 @@ func (s *Server) handleRegisterTrainerRequest(args [0]string, argsEscaped bool, 
 
 // handleTakeTurnRequest handles takeTurn operation.
 //
-// Names the attacker, the move and the target. The server decides damage and whether the battle is
-// over. Out-of-turn moves, fainted attackers and illegal targets are 409s rather than silent no-ops,
-// so a client bug is visible instead of looking like lag.
+// Send the indices of the attacker, move and target. The server checks the turn, resolves the move and
+// determines the winner. A fainted attacker or target causes a 409.
 //
 // POST /battles/{id}/turn
 func (s *Server) handleTakeTurnRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

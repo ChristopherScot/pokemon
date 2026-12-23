@@ -19,7 +19,6 @@ func TestAnAbandonedNameCanBeClaimedAgain(t *testing.T) {
 		t.Fatal("the name should be taken while it is in use")
 	}
 
-	// Nobody has been "ash" in a fortnight.
 	m.mu.Lock()
 	for token := range m.lastSeen {
 		m.lastSeen[token] = time.Now().Add(-2 * trainerTTL)
@@ -32,8 +31,6 @@ func TestAnAbandonedNameCanBeClaimedAgain(t *testing.T) {
 	}
 }
 
-// A trainer IN a battle is never swept: someone waiting in the lobby
-// makes no requests, and deleting their row cascades their side away.
 func TestASweepNeverStrandsSomeoneInABattle(t *testing.T) {
 	ctx := context.Background()
 	m := newMemStore()
@@ -58,8 +55,6 @@ func TestASweepNeverStrandsSomeoneInABattle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Idle far longer than the TTL: sitting in the lobby makes no
-	// requests.
 	m.mu.Lock()
 	m.lastSeen[waiting] = time.Now().Add(-10 * trainerTTL)
 	m.sweepLocked()
@@ -101,8 +96,6 @@ func TestUsingATokenKeepsTheName(t *testing.T) {
 	}
 }
 
-// Same rules against Postgres, since the NOT IN guard is SQL and the
-// mem-store guard is Go.
 func TestSweepOverPostgres(t *testing.T) {
 	pool := emptyPool(t)
 	ctx := context.Background()
@@ -127,8 +120,6 @@ func TestSweepOverPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// mid-game opens a battle then goes quiet, as anyone waiting for
-	// an opponent does.
 	if _, err := s.CreateBattle(ctx,
 		&api.CreateBattle{Team: []string{"pikachu", "onix", "gengar"}},
 		api.CreateBattleParams{XTrainerToken: inGame}); err != nil {
@@ -139,7 +130,6 @@ func TestSweepOverPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// waiting() runs the sweep.
 	s.battles.waiting(ctx)
 
 	if _, err := s.battles.trainerByToken(ctx, inGame); err != nil {

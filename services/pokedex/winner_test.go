@@ -7,10 +7,6 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// The spec promises a finished battle always names a winner: there are
-// no draws. Seeded games with random teams and random legal turns end
-// the usual way, with the mover wiping out the other team;
-// TestAConfusedSelfKnockoutNamesTheOpponent covers the other way.
 func TestEveryFinishedBattleHasAWinner(t *testing.T) {
 	s := testService(t)
 	ctx := t.Context()
@@ -26,8 +22,7 @@ func TestEveryFinishedBattleHasAWinner(t *testing.T) {
 
 	const (
 		games = 300
-		// Generous: an immune matchup can leave a game where neither
-		// side does damage, and such a game never finishes at all.
+		// Bound the run because some matchups leave both teams immune.
 		maxTurns = 200
 	)
 	pick := rand.New(rand.NewSource(1))
@@ -85,9 +80,6 @@ func TestEveryFinishedBattleHasAWinner(t *testing.T) {
 	}
 }
 
-// The other way a battle ends: a confused Pokemon hits itself, and it
-// was its trainer's last one standing. The battle is over and the
-// opponent has won, without ever attacking.
 func TestAConfusedSelfKnockoutNamesTheOpponent(t *testing.T) {
 	b, ashToken, _ := activeBattle(t, testService(t))
 	ash := b.sides[0].team

@@ -24,10 +24,7 @@ const deletePokemonMovesFor = `-- name: DeletePokemonMovesFor :exec
 DELETE FROM pokemon_moves WHERE pokemon_id = $1
 `
 
-// Clears a Pokemon's links before re-seeding them, so a move dropped
-// upstream does not linger. Scoped to one Pokemon rather than
-// truncating the table, which would break the foreign key for every
-// other row mid-seed.
+// Clear this Pokemon's links before seeding so removed moves disappear.
 func (q *Queries) DeletePokemonMovesFor(ctx context.Context, pokemonID int32) error {
 	_, err := q.db.Exec(ctx, deletePokemonMovesFor, pokemonID)
 	return err
@@ -71,13 +68,7 @@ const listPokemon = `-- name: ListPokemon :many
 SELECT id, name, description, genus, habitat, types, height, weight, sprite, artwork, evolves_from, legendary, base_hp, base_attack, base_defense, base_special_attack, base_special_defense, base_speed FROM pokemon ORDER BY id
 `
 
-// Reference data: the Pokedex itself.
-//
-// Read at startup and held in memory. It is 100 Pokemon and 562 moves
-// that never change between deploys, so querying per request would buy
-// nothing and put the database on the path of every /pokemon call.
-// The database is the source of truth; this is a cache of it that
-// lives as long as the process.
+// The API caches the catalogue at startup. Restart it after reseeding.
 func (q *Queries) ListPokemon(ctx context.Context) ([]Pokemon, error) {
 	rows, err := q.db.Query(ctx, listPokemon)
 	if err != nil {
@@ -123,9 +114,7 @@ FROM pokemon_moves
 ORDER BY pokemon_id, kind, slot
 `
 
-// Every Pokemon-to-move link, both kinds, in the order the upstream
-// Pokedex gave them. Loaded whole and grouped in Go rather than joined
-// per Pokemon: it is one query instead of a hundred.
+// The Go loader relies on PokeAPI slot order within each move set.
 func (q *Queries) ListPokemonMoves(ctx context.Context) ([]PokemonMove, error) {
 	rows, err := q.db.Query(ctx, listPokemonMoves)
 	if err != nil {
@@ -242,12 +231,7 @@ type UpsertPokemonParams struct {
 	BaseSpeed          int32
 }
 
-// Seeding. Run once from pokedex.json when the tables are empty.
-//
-// ON CONFLICT DO UPDATE rather than DO NOTHING: re-seeding after the
-// data file changes should update what is there, and a seed that
-// silently skips existing rows would leave the database on an old
-// version of the Pokedex with no sign of it.
+// Reseeding updates existing entries without deleting trainers or battles.
 func (q *Queries) UpsertPokemon(ctx context.Context, arg UpsertPokemonParams) error {
 	_, err := q.db.Exec(ctx, upsertPokemon,
 		arg.ID,
@@ -290,8 +274,6 @@ type UpsertPokemonMovesParams struct {
 	Slots      []int32
 }
 
-// Every link in one statement. unnest turns four parallel arrays into
-// rows, so seeding is one round trip instead of ~9,000.
 func (q *Queries) UpsertPokemonMoves(ctx context.Context, arg UpsertPokemonMovesParams) error {
 	_, err := q.db.Exec(ctx, upsertPokemonMoves,
 		arg.PokemonIds,

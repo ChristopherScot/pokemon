@@ -24,8 +24,7 @@ const maxRetries = 10
 
 const retryBackoff = 2 * time.Millisecond
 
-// maxRetryBackoff caps the doubling so ten retries stay within a
-// turn-latency budget.
+// Jitter can double the capped delay.
 const maxRetryBackoff = 50 * time.Millisecond
 
 type pgStore struct {
@@ -94,8 +93,7 @@ func fromRow(id, status string, version, turn, turnNumber int, winner string,
 	}
 	b := &battle{
 		id: id,
-		// TEXT column to enum: the CHECK constraint is what
-		// validates the string.
+		// battles_status_check validates the stored text before this cast.
 		status:     api.BattleStatus(status),
 		version:    version,
 		turn:       turn,
@@ -130,10 +128,8 @@ func (p *pgStore) create(ctx context.Context, b *battle) error {
 		return fmt.Errorf("marshalling battle state: %w", err)
 	}
 
-	// Sweep on the pool, outside the transaction: a failed statement
-	// inside a Postgres transaction aborts every later statement
-	// (25P02), so this best-effort housekeeping must not share the
-	// user's write's transaction.
+	// Sweep outside the transaction. A failed sweep would abort the remaining
+	// writes with SQLSTATE 25P02.
 	if err := dbgen.New(p.pool).SweepBattles(ctx, dbgen.SweepBattlesParams{
 		ActiveBefore:  pgTime(time.Now().Add(-battleTTL)),
 		WaitingBefore: pgTime(time.Now().Add(-waitingBattleTTL)),
@@ -149,9 +145,8 @@ func (p *pgStore) create(ctx context.Context, b *battle) error {
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := dbgen.New(tx)
 
-	// The unique index on waiting_for_token enforces one open battle
-	// per trainer; it must go null once someone has joined, so the
-	// trainer is free to open again.
+	// The partial unique index covers the opener's token while waiting.
+	// UpdateBattle clears it when another trainer joins.
 	var waitingFor *string
 	if b.status == api.BattleStatusWaiting && len(b.sides) > 0 {
 		tok := b.sides[0].token
@@ -168,7 +163,6 @@ func (p *pgStore) create(ctx context.Context, b *battle) error {
 		Winner:          b.winner,
 		State:           state,
 	}); err != nil {
-		// A concurrent create for the same trainer won the race.
 		if isUniqueViolation(err) {
 			return errAlreadyWaiting
 		}
@@ -234,8 +228,8 @@ func (p *pgStore) update(ctx context.Context, id string, fn func(*battle) error)
 		id, maxRetries, lastErr)
 }
 
-// Serializable so two concurrent turns cannot interleave the read-modify-write;
-// the retry loop above absorbs the 40001 that contention produces.
+// attemptUpdate runs fn in a serializable transaction. On a serialization
+// failure, update retries the transaction, including fn.
 func (p *pgStore) attemptUpdate(ctx context.Context, id string, fn func(*battle) error) error {
 	tx, err := p.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable})
 	if err != nil {
@@ -279,7 +273,6 @@ func (p *pgStore) attemptUpdate(ctx context.Context, id string, fn func(*battle)
 		return fmt.Errorf("writing battle %s: %w", id, err)
 	}
 
-	// Sides change only on a join, so only write them then.
 	if len(b.sides) != sidesBefore {
 		for i, s := range b.sides {
 			if err := q.AddBattleSide(ctx, dbgen.AddBattleSideParams{
@@ -290,9 +283,6 @@ func (p *pgStore) attemptUpdate(ctx context.Context, id string, fn func(*battle)
 				return fmt.Errorf("writing side %d of %s: %w", i, id, err)
 			}
 		}
-		// Delete surplus rows so a shrunk side list cannot leave stale
-		// rows that would let a reconnect land on a battle the trainer
-		// is not in.
 		if err := q.DeleteBattleSidesFrom(ctx, dbgen.DeleteBattleSidesFromParams{
 			BattleID: b.id,
 			Idx:      int32(len(b.sides)),
@@ -321,9 +311,6 @@ func (p *pgStore) waiting(ctx context.Context) ([]api.WaitingBattle, error) {
 	}); err != nil {
 		slog.Warn("sweeping expired battles", "error", err)
 	}
-	// Trainers after battles: a trainer in a battle is spared, so
-	// battles must be swept first for their expired trainers to be
-	// released in the same pass.
 	if err := q.SweepTrainers(ctx, pgTime(time.Now().Add(-trainerTTL))); err != nil {
 		slog.Warn("sweeping idle trainers", "error", err)
 	}
@@ -338,7 +325,7 @@ func (p *pgStore) waiting(ctx context.Context) ([]api.WaitingBattle, error) {
 			int(row.TurnNumber), row.Winner,
 			row.CreatedAt.Time, row.TouchedAt.Time, row.State)
 		if err != nil {
-			// One unreadable row should not empty the lobby.
+			// One unreadable battle shouldn't hide the rest of the lobby.
 			continue
 		}
 		out = append(out, b.toWaiting())
@@ -346,8 +333,8 @@ func (p *pgStore) waiting(ctx context.Context) ([]api.WaitingBattle, error) {
 	return out, nil
 }
 
-// trainerByToken also refreshes last_seen, since every authenticated
-// call comes through here. The touch is best-effort.
+// trainerByToken refreshes last_seen on a successful lookup. A failed
+// timestamp update leaves the trainer's request valid.
 func (p *pgStore) trainerByToken(ctx context.Context, token string) (string, error) {
 	q := dbgen.New(p.pool)
 	t, err := q.TrainerByToken(ctx, token)

@@ -8,8 +8,7 @@ import (
 	"testing"
 )
 
-// A wrapped pgconn error stringifies with SQLSTATE, constraint and
-// table names, which must not reach the client.
+// A wrapped database error can expose SQLSTATE and constraint names.
 func TestInternalErrorsDoNotReachTheClient(t *testing.T) {
 	internal := fmt.Errorf("writing battle abc123: %w",
 		errors.New(`ERROR: duplicate key value violates unique constraint "trainers_name_key" (SQLSTATE 23505)`))
@@ -22,7 +21,6 @@ func TestInternalErrorsDoNotReachTheClient(t *testing.T) {
 			t.Errorf("the 500 body %q leaks %q", body, leak)
 		}
 	}
-	// The correlation id ties the 500 to its Loki entry.
 	if !strings.Contains(body, "internal error (") {
 		t.Errorf("body %q carries no correlation id", body)
 	}

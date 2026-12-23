@@ -8,10 +8,6 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// A turn on a battle nobody has joined is a 409, and the message a
-// player reads has to say why: the battle is still waiting for an
-// opponent. Saying the opposite sends them looking for a bug that is
-// not there.
 func TestATurnBeforeAnyoneJoinsSaysTheBattleIsWaiting(t *testing.T) {
 	h := newHandler(t)
 
@@ -43,8 +39,6 @@ func TestATurnBeforeAnyoneJoinsSaysTheBattleIsWaiting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a turn while waiting: %v", err)
 	}
-	// Wording on purpose: the message is the API's behaviour here, and
-	// it was the bug - the status was already 409.
 	if strings.Contains(msg, "not waiting") || !strings.Contains(msg, "waiting for an opponent") {
 		t.Errorf("a turn while waiting is refused with %q, which does not say the battle is waiting for an opponent", msg)
 	}

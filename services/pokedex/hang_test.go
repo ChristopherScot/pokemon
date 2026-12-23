@@ -5,8 +5,6 @@ import (
 	"time"
 )
 
-// A roller returning always 0 is a legal implementation and must not
-// hang team building.
 type alwaysZero struct{}
 
 func (alwaysZero) Intn(int) int     { return 0 }

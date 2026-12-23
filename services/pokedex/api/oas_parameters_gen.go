@@ -16,8 +16,7 @@ import (
 
 // CreateBattleParams is parameters of createBattle operation.
 type CreateBattleParams struct {
-	// The token returned by POST /trainers. Identifies who is acting, so one player cannot move another
-	// player's Pokemon.
+	// Send the token from POST /trainers to act as that trainer.
 	XTrainerToken string
 }
 
@@ -271,8 +270,7 @@ func decodeGetPokemonParams(args [1]string, argsEscaped bool, r *http.Request) (
 // JoinBattleParams is parameters of joinBattle operation.
 type JoinBattleParams struct {
 	ID string
-	// The token returned by POST /trainers. Identifies who is acting, so one player cannot move another
-	// player's Pokemon.
+	// Send the token from POST /trainers to act as that trainer.
 	XTrainerToken string
 }
 
@@ -382,12 +380,12 @@ func decodeJoinBattleParams(args [1]string, argsEscaped bool, r *http.Request) (
 type ListPokemonParams struct {
 	// Filter to Pokemon having this type, e.g. "fire".
 	Type OptString `json:",omitempty,omitzero"`
-	// How many to return, at most 50. Asking for more is rejected rather than clamped.
+	// Page size, from 1 to 50. The server rejects larger values.
 	//
 	// minimum: 1, maximum: 50.
 	Limit OptInt `json:",omitempty,omitzero"`
-	// A nextCursor from a previous response. Omit it for the first page. Opaque: pass it back unchanged
-	// rather than parsing or constructing one.
+	// Omit this parameter for the first page. For subsequent pages, pass the previous nextCursor
+	// unchanged.
 	After OptString `json:",omitempty,omitzero"`
 }
 
@@ -649,8 +647,7 @@ func decodeListPokemonMovesParams(args [1]string, argsEscaped bool, r *http.Requ
 // TakeTurnParams is parameters of takeTurn operation.
 type TakeTurnParams struct {
 	ID string
-	// The token returned by POST /trainers. Identifies who is acting, so one player cannot move another
-	// player's Pokemon.
+	// Send the token from POST /trainers to act as that trainer.
 	XTrainerToken string
 }
 

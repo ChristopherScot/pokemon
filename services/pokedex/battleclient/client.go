@@ -1,14 +1,10 @@
-// Package battleclient holds trainer identity, typed API calls, and the
-// turn-legality check shared by every Go client (CLI, TUI, Gio app).
+// Package battleclient handles trainer identities and battles for the CLI,
+// TUI and mobile app.
 //
-// The API calls turn each error response the API spec (openapi.yml)
-// declares into an error a player can read: a 401 wraps
-// ErrStaleIdentity, and every other declared error carries the server's
-// message. A request the generated client refuses to send, a transport
-// failure, or a status the spec leaves to `default` comes back as the
-// generated client's own error - except from Register, which returns
-// the server's message for a `default` status as well, because that is
-// how the server answers a blank name.
+// For declared error statuses, clients return the server's message and wrap
+// ErrStaleIdentity on 401. Register also extracts the default error message.
+// Other default responses and transport or validation errors pass through
+// from the generated client.
 package battleclient
 
 import (
@@ -22,10 +18,6 @@ import (
 
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
-
-// declared_errors_test.go holds the calls below to the error contract in
-// the package comment, for every status openapi.yml declares. A method
-// that wraps a new operation needs an entry in its calls table.
 
 const DefaultAPI = "https://pokemon.home.chrisscotmartin.com/api"
 
@@ -105,21 +97,18 @@ type Client struct {
 	Name  string
 }
 
-// A Caller is the name of the binary making the request, sent as
-// Client-Name. Its own type so it cannot be passed where a trainer's
-// name belongs.
+// Caller names the binary in Client-Name. The trainer has a separate name.
 type Caller string
 
-// New builds a client for id, calling as caller. An empty id.API
-// means DefaultAPI.
+// New builds a client for id and sends caller in Client-Name.
+// An empty id.API selects DefaultAPI.
 func New(id Identity, caller Caller) (*Client, error) {
 	base := id.API
 	if base == "" {
 		base = DefaultAPI
 	}
-	// api.New, not api.NewClient: ogen's own constructor installs no
-	// timeout, so a stalled pokedex held the caller until the user
-	// gave up. 5s bounds each attempt, not the whole call.
+	// The raw ogen client has no timeout. api.New limits each attempt to five
+	// seconds.
 	c, err := api.New(base, string(caller))
 	if err != nil {
 		return nil, fmt.Errorf("pokedex api at %s: %w", base, err)
@@ -127,13 +116,9 @@ func New(id Identity, caller Caller) (*Client, error) {
 	return &Client{API: c, Token: id.Token, Name: id.Name}, nil
 }
 
-// Register claims name as a trainer, saves the identity it was given
-// under the user's config dir, and returns it. name is the trainer's;
-// caller is this binary's.
-//
-// A non-nil error can accompany a usable Identity: the claim is made
-// before the save, so a save that fails leaves the name taken. Report
-// the error, but keep the Identity.
+// Register claims a trainer name and saves the identity in the user's config
+// directory. If the save fails after registration, keep the returned
+// Identity. The server issues the token only once.
 func Register(ctx context.Context, apiURL, name string, caller Caller) (Identity, error) {
 	if apiURL == "" {
 		apiURL = DefaultAPI
@@ -144,9 +129,6 @@ func Register(ctx context.Context, apiURL, name string, caller Caller) (Identity
 	}
 	res, err := c.RegisterTrainer(ctx, &api.RegisterTrainer{Name: name})
 	if err != nil {
-		// Whatever the server answers through the spec's default
-		// response - a blank name's 400, or a failure's 500 - arrives
-		// as an error; its message is the part a player can read.
 		var answered *api.ErrorStatusCode
 		if errors.As(err, &answered) {
 			return Identity{}, errors.New(answered.Response.Message)
@@ -164,9 +146,7 @@ func Register(ctx context.Context, apiURL, name string, caller Caller) (Identity
 	}
 }
 
-// Create opens a battle for another trainer to join; an empty team means
-// "server picks". A trainer can have one battle waiting at a time, so
-// Create fails with the server's message while one is.
+// Create opens a battle invitation. The server fills empty team slots at random.
 func (c *Client) Create(ctx context.Context, team []string) (*api.Battle, error) {
 	if len(team) == 0 {
 		team = nil
@@ -190,7 +170,7 @@ func (c *Client) Create(ctx context.Context, team []string) (*api.Battle, error)
 	}
 }
 
-// Join enters a waiting battle; an empty team means "server picks".
+// Join enters a waiting battle. The server fills empty team slots at random.
 func (c *Client) Join(ctx context.Context, id string, team []string) (*api.Battle, error) {
 	if len(team) == 0 {
 		team = nil
@@ -299,8 +279,8 @@ func (c *Client) SideIndex(b *api.Battle) (mine, theirs int, ok bool) {
 	return 0, 0, false
 }
 
-// MoveUsable reads the server's usableMoves; DisabledMove is the fallback
-// for a server older than that field, kept so a mixed deploy degrades.
+// MoveUsable checks usableMoves, falling back to DisabledMove for
+// servers that omit the list.
 func MoveUsable(p api.BattlePokemon, moveIdx int) bool {
 	if u := p.UsableMoves; len(u) > 0 {
 		return moveIdx >= 0 && moveIdx < len(u) && u[moveIdx]
@@ -309,7 +289,7 @@ func MoveUsable(p api.BattlePokemon, moveIdx int) bool {
 	return !ok || i != moveIdx
 }
 
-// CanAct reads the server's verdict; Fainted is the pre-verdict fallback.
+// CanAct reads canAct and falls back to checking Fainted on older servers.
 func CanAct(p api.BattlePokemon) bool {
 	if v, ok := p.CanAct.Get(); ok {
 		return v
@@ -317,7 +297,7 @@ func CanAct(p api.BattlePokemon) bool {
 	return !p.Fainted
 }
 
-// CanBeTargeted reads the server's verdict; Fainted is the pre-verdict fallback.
+// CanBeTargeted reads canBeTargeted and checks Fainted if the field is absent.
 func CanBeTargeted(p api.BattlePokemon) bool {
 	if v, ok := p.CanBeTargeted.Get(); ok {
 		return v
@@ -344,8 +324,7 @@ type Turn struct {
 	Target   int
 }
 
-// CheckTurn refuses a turn the server would 409, reading the server's own
-// canAct/canBeTargeted/usableMoves verdict rather than recomputing rules.
+// CheckTurn validates t against b. The server can still reject a stale turn.
 func (c *Client) CheckTurn(b *api.Battle, t Turn) error {
 	switch b.Status {
 	case api.BattleStatusFinished:
@@ -359,7 +338,6 @@ func (c *Client) CheckTurn(b *api.Battle, t Turn) error {
 		return ErrNotYourTurn
 	}
 
-	// Index checks guard the slice access below.
 	if t.Attacker < 0 || t.Attacker >= len(mine.Team) {
 		return fmt.Errorf("%w: you have no pokemon %d", ErrNoSuchMon, t.Attacker+1)
 	}
@@ -367,7 +345,6 @@ func (c *Client) CheckTurn(b *api.Battle, t Turn) error {
 		return fmt.Errorf("%w: they have no pokemon %d", ErrNoSuchMon, t.Target+1)
 	}
 
-	// Order matches takeTurn's so the two agree on the first reason a turn is illegal.
 	attacker := mine.Team[t.Attacker]
 	if !CanAct(attacker) {
 		return fmt.Errorf("%w: %s", ErrFainted, attacker.Name)

@@ -16,8 +16,6 @@ import (
 func (s service) RegisterTrainer(ctx context.Context, req *api.RegisterTrainer) (api.RegisterTrainerRes, error) {
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
-		// The spec's 409 means the name is taken, so a blank one is
-		// answered through the default response instead.
 		return nil, &api.ErrorStatusCode{
 			StatusCode: http.StatusBadRequest,
 			Response:   api.Error{Message: "name cannot be blank"},
@@ -68,8 +66,8 @@ func (s service) CreateBattle(ctx context.Context, req *api.CreateBattle, params
 
 	b := newBattle(randomID(s.rng, 6), trainer, params.XTrainerToken, team, time.Now())
 	if err := s.battles.create(ctx, b); err != nil {
-		// The count is a fast path; the unique index is the guarantee
-		// against races.
+		// Two requests can pass the count check at once. Postgres
+		// enforces the limit with a unique index.
 		if errors.Is(err, errAlreadyWaiting) {
 			return &api.CreateBattleConflict{
 				Message: "you already have a battle waiting for an opponent; " +

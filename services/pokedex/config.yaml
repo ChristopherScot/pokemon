@@ -1,7 +1,4 @@
 # yaml-language-server: $schema=config.schema.json
-# The single source of truth for this service. `homelabctl render`
-# regenerates every manifest from it, so change things here rather than
-# editing deploy/ by hand.
 name: pokedex
 team: me-myself-and-i
 runtime: go-service
@@ -12,86 +9,35 @@ port: 3000
 hardened: true
 metrics: true
 
-# Shares pokemon.home... with the UI, mounted under /api. The prefix is
-# stripped before requests arrive, so this service still serves /pokemon
-# and /types unprefixed and does not know where it is mounted.
+# The UI shares this host. Ingress strips /api before forwarding
+# requests, so /api/pokemon reaches the service at /pokemon.
 ingress:
     hosts:
         - pokemon.home.chrisscotmartin.com
     path: /api
 
-# secrets:
-#   vaultPath: <name>/config      # one Vault path per service
-#   keys: [SOME_TOKEN]
-
-# One replica, by choice rather than by constraint.
-#
-# Two are now SAFE - state is in Postgres, a name is claimed by a
-# UNIQUE index rather than a mutex, and a turn is one SERIALIZABLE
-# transaction that retries when two players move at once, verified
-# with ten concurrent writers against one battle. They are just not
-# NEEDED. This serves a handful of people on a LAN; a second pod buys
-# availability during a rollout and costs a second set of connections
-# to a single-instance database.
-#
-# Raising it is now a one-line change with nothing behind it, which
-# is the part that took the work.
-#
-# Worth keeping, because it is why the database happened: with state
-# in a map behind a mutex, a second pod made every request a coin
-# flip. register minted a token on pod A and the next command hit pod
-# B and was told the token was unknown; a battle opened on A 404'd
-# when its opponent joined via B. One replica loses everything on a
-# deploy - total, obvious, over in a rollout - where two would have
-# lost about half of every operation, continuously, and looked like a
-# flaky network rather than missing shared state.
+# Pods can overlap during rollouts. Postgres enforces unique trainer names and
+# the API retries conflicting turns.
 replicas: 1
 
-# Readiness and liveness answer different questions, so they get
-# different endpoints.
-#
-# Liveness asks whether to RESTART this pod: /healthz answers from the
-# process alone, so a slow query or a dead database does not get the
-# pod killed and restarted into the same problem.
-#
-# Readiness asks whether to SEND IT TRAFFIC: /readyz pings the pool,
-# so a pod whose database connection is gone is taken out of the
-# Service instead of accepting requests it will fail. Without this the
-# probe hit /healthz and a pod reported Ready with a dead connection.
-#
-# Both paths must exist before this is set - readyPath defaults to
-# path, which is what the services with only /healthz rely on.
+# A failed database ping should stop traffic without restarting the pod.
+# readyPath defaults to the liveness path.
 probes:
   path: /healthz
   readyPath: /readyz
 
-# 64Mi was the template default and too tight here: the whole move
-# catalogue is loaded into memory at startup and ListMoves serves all
-# ~9000 rows uncached, so a few concurrent catalogue reads could
-# OOMKill the only replica. Headroom is nearly free in a homelab; an
-# OOMKill with one replica is an outage.
+# Allow for concurrent /moves responses. The API holds the catalogue
+# in memory and encodes the full list for each request.
 resources:
     memoryRequest: 64Mi
     memoryLimit: 256Mi
 
-# The NetworkPolicy this service owns. Raw Kubernetes, because a
-# policy is about the cluster rather than about the service.
 manifests:
   - networkpolicy.yaml
   - db.yaml
 
-# DATABASE_URL, from the secret CNPG generates for the cluster in
-# db.yaml.
-#
-# Not `secrets:`, which reads Vault. CNPG mints this credential with
-# the cluster and rotates it there, so a copy in Vault would be a
-# second copy to go stale. `uri` is the key it writes a whole
-# connection string to; the same secret also carries host, port, user
-# and password separately.
-#
-# Setting this is what moves trainers and battles out of the process:
-# without it the service falls back to a map behind a mutex and loses
-# everything on a deploy.
+# Read CloudNativePG's Secret at startup instead of copying credentials to
+# Vault. Without DATABASE_URL, a restart loses all trainers and battles.
 env:
     DATABASE_URL:
         secretKeyRef:

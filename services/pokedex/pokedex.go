@@ -25,7 +25,7 @@ type moveEntry struct {
 	Power       int    `json:"power"`
 	Description string `json:"description"`
 	Effect      string `json:"effect"`
-	// Nil means the move cannot miss, which is not the same as 100.
+	// A nil value omits accuracy from the response. Keep 100 explicit.
 	Accuracy    *int   `json:"accuracy"`
 	PP          int    `json:"pp"`
 	DamageClass string `json:"damageClass"`
@@ -65,8 +65,6 @@ type pokedex struct {
 	stats map[int]baseStats
 }
 
-// loadPokedex builds the index from the embedded JSON, for a run
-// with no database.
 func loadPokedex() (*pokedex, error) {
 	var doc dataset
 	if err := json.Unmarshal(pokedexJSON, &doc); err != nil {
@@ -81,8 +79,6 @@ func loadPokedex() (*pokedex, error) {
 	return buildPokedex(doc.Pokemon, doc.Moves)
 }
 
-// buildPokedex is the only place that turns rows into the index, so
-// the embedded and database sources cannot drift.
 func buildPokedex(mons []entry, moves []moveEntry) (*pokedex, error) {
 	p := &pokedex{
 		ordered: make([]api.Pokemon, 0, len(mons)),
@@ -196,23 +192,14 @@ func (p *pokedex) learnableFor(name string) ([]api.Move, bool) {
 	return out, true
 }
 
-// list returns one page, and the cursor to ask for the next one. An
-// empty next means this page reached the end.
-//
-// after is a position, not a filter: it means "the first one ordered
-// after this", so a cursor the dex never issued, or one from a request
-// with a different type, is not an error - it selects the overlap,
-// which may be nothing. Nothing to validate and nothing to reject.
+// list returns one page and a cursor. An empty cursor marks the last
+// page. A nonpositive limit returns all remaining matches.
 func (p *pokedex) list(typ, after string, limit int) (page []api.Pokemon, next string) {
 	out := make([]api.Pokemon, 0, len(p.ordered))
 	typ = strings.TrimSpace(typ)
 
-	// The cursor is the ID: it is the key p.ordered is sorted by, so
-	// sort.Search finds the position directly. A position would break
-	// the moment anything is inserted, and under the type filter it
-	// would mean an offset into a view nothing keeps. An ID the dex
-	// does not have still lands somewhere sensible - the first one
-	// after it - and an unreadable cursor leaves start at zero.
+	// The cursor ID can be absent or fail the filter. Treat an unreadable
+	// cursor as the first page.
 	start := 0
 	if id, err := strconv.Atoi(after); err == nil {
 		start = sort.Search(len(p.ordered), func(i int) bool {
@@ -227,9 +214,7 @@ func (p *pokedex) list(typ, after string, limit int) (page []api.Pokemon, next s
 		}
 		out = append(out, mon)
 		if limit > 0 && len(out) == limit {
-			// Only a cursor if something is actually left after this
-			// one - otherwise a caller fetches an empty final page to
-			// learn it was already done.
+			// Look ahead for another match to avoid an empty final page.
 			for j := i + 1; j < len(p.ordered); j++ {
 				if typ == "" || hasType(p.ordered[j], typ) {
 					return out, strconv.Itoa(mon.ID)
@@ -286,9 +271,8 @@ type baseStats struct {
 	hp, attack, defense, speed int
 }
 
-// Battles are persisted as JSON and encoding/json ignores unexported
-// fields, so baseStats needs an explicit shape or it round-trips as {}
-// and the damage formula divides by a zero defense.
+// Without exported fields, encoding/json writes {} and the damage calculation
+// divides by zero after a reload.
 type baseStatsJSON struct {
 	HP      int `json:"hp"`
 	Attack  int `json:"attack"`

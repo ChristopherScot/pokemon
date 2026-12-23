@@ -5,10 +5,8 @@ import (
 	"testing"
 )
 
-// A missing trainer token gets the same answer as an unknown one, the
-// spec's 401, so a client has one signal to register on. The generated
-// router checks the required header before any handler runs, so only a
-// request through the whole stack reaches the code that answers it.
+// The generated router can reject a missing header before the handler runs.
+// Clients need the same 401 as for an unknown token.
 func TestAMissingTrainerTokenIsUnauthorized(t *testing.T) {
 	h := newHandler(t)
 	for _, req := range []struct{ name, path, body string }{
