@@ -17,25 +17,8 @@ const drainPerFrame = 4
 type frameMsg time.Time
 
 type battleMsg struct {
-	// polled distinguishes a background poll from the result of an
-	// action the player took, the same way lobbyMsg does.
-	//
-	// Without it the handler could not tell them apart and re-armed
-	// pollBattle on every battleMsg - so each attack started a SECOND
-	// poll chain on top of the one already running, and they never
-	// merged or stopped. Ten turns meant eleven GETs a second against
-	// the API, growing for as long as the battle lasted.
 	polled bool
 
-	// id is the battle this reply is about.
-	//
-	// A tea.Cmd cannot be cancelled, so leaving a battle does not stop
-	// its poll - the reply still arrives a second later. The handler
-	// only checked that SOME battle was open, so joining a new one
-	// inside that window applied the old battle's state to the new
-	// one: wrong HP, wrong teams, wrong log, under the new battle's
-	// id. Worse, the foreign Version overwrote `seen`, so real updates
-	// at lower versions stopped animating for the rest of the game.
 	id string
 
 	battle *api.Battle
@@ -60,18 +43,15 @@ type battleState struct {
 	battle *api.Battle
 	err    error
 
-	// misses counts failed polls since the server last returned the
-	// battle, to a poll or a turn. Only a failed poll adds to it; a
-	// turn that fails, refused or not, goes to the status line instead.
+	// Failed turns leave the poll count unchanged. Any successful reply
+	// resets it.
 	misses int
 
-	// shown lags battle for the drain animation.
+	// shown holds the HP on screen while the bars drain to the server values.
 	shown map[slot]int
 
-	// floats are damage numbers rising off a Pokemon; they expire.
 	floats []damageFloat
 
-	// impacts are the shake-and-flash on a row that was just hit.
 	impacts map[slot]*impact
 
 	bannerPulse int
@@ -95,17 +75,8 @@ const (
 type damageFloat struct {
 	slot   slot
 	amount int
-	// kind is battletext.Classify's answer, not the raw effectiveness.
-	//
-	// The TUI used to re-derive "super effective" / "resisted" / "no
-	// effect" from the float at four separate sites, and the copies
-	// had drifted: two guarded the resisted case with e > 0 && e < 1
-	// and two used a bare e < 1, and none of them knew about fainting
-	// at all - so a killing super-effective blow showed the skull icon
-	// from EventIcon and super-effective styling from the local
-	// ladder, in the same row.
-	kind battletext.EventKind
-	// frames remaining; the float rises and fades as this counts down.
+	kind   battletext.EventKind
+	// life counts down the frames until the damage text disappears.
 	life int
 }
 
@@ -180,10 +151,8 @@ func (bs *battleState) applyBattle(b *api.Battle) {
 				continue
 			}
 			if k, found := bs.findSlot(target); found {
-				// One classification, from the package that owns it,
-				// used by every part of the row. faintLife comes from
-				// the same answer rather than a second read of
-				// ev.Fainted.
+				// The API sends damage and fainting separately. Only a
+				// combined event gets the longer flash.
 				kind := battletext.Classify(ev)
 				bs.floats = append(bs.floats, damageFloat{
 					slot:   k,
@@ -253,10 +222,6 @@ func (bs *battleState) advance() bool {
 			delete(bs.impacts, k)
 			continue
 		}
-		// Only for an impact that survives, matching the float and
-		// pulse loops. Claiming motion on the frame that deletes the
-		// last one costs an extra tick and makes advance()'s "is
-		// anything still moving" answer not quite true.
 		moving = true
 	}
 
@@ -296,9 +261,7 @@ func (bs *battleState) clampCursors() {
 	}
 }
 
-// clampPick moves an index onto a Pokemon the cursor may select.
-// Takes the predicate for the same reason nextPick does: an attacker
-// and a target are selected by different rules.
+// clampPick returns zero when no slot qualifies.
 func clampPick(team []api.BattlePokemon, i int, selectable func(api.BattlePokemon) bool) int {
 	if len(team) == 0 {
 		return 0

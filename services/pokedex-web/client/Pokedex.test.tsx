@@ -100,7 +100,6 @@ test('the resume link is hidden while joining that same battle', () => {
   expect(screen.queryByRole('link', { name: /back to it/ })).toBeNull()
 })
 
-// Search is client-side because every card is already on the page.
 test('search narrows the grid and says how many are left', async () => {
   const user = userEvent.setup()
   render(<Pokedex pokemon={dex} types={[]} active="" join="" resume="" />)

@@ -1,4 +1,3 @@
-// Guards against the client re-deriving turn rules from the raw inputs instead of the server's verdict fields.
 import { expect, test } from 'vitest'
 
 import type { Battle } from '@christopherscot/pokedex-client'
@@ -57,7 +56,7 @@ test('the server saying yes is enough, even when the old inputs would say no', (
   expect(checkTurn(b, 'me', turn)).toBe('')
 })
 
-// Backward compat: a battle from a server that predates these fields must still work.
+// Older API responses omit canAct, canBeTargeted and usableMoves.
 test('without the verdict fields it falls back to the inputs', () => {
   const fainted = battle([mon('pikachu', { fainted: true })], [mon('onix')])
   expect(checkTurn(fainted, 'me', turn)).toContain('fainted')

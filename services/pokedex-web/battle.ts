@@ -107,9 +107,8 @@ export function battlePage({ id, trainer }: { id: string; trainer: string }) {
            border-radius:8px; padding:5px 10px; cursor:pointer; transition:all .15s; }
   button:hover:not(:disabled) { background:#2f3547; border-color:#4a5268; }
   button:disabled { opacity:.35; cursor:not-allowed; }
-  /* A mon is a button even when you cannot pick it, so that React
-     reuses the node and the HP bar has a width to animate FROM. It
-     should not look disabled for that - only fainted dims a mon. */
+  /* Keep the same button so the HP bar can animate between turns.
+     Only fainted Pokémon should look dim. */
   .mon:disabled { opacity:1; cursor:default; }
   .mon.fainted:disabled { opacity:.35; }
   button.sel { background:#3b3170; border-color:#6d5ae0; }
@@ -135,18 +134,8 @@ export function battlePage({ id, trainer }: { id: string; trainer: string }) {
   <h1>Battle</h1>
   <p class="sub">you are <strong>${esc(trainer)}</strong> · battle <code>${esc(id)}</code> ·
      <a href="/">back to the pokedex</a></p>
-  <!-- React mounts here. The banner is a component with role=status
-       inside that tree: React updates its text in place rather than
-       replacing the node, so the live region survives and a
-       screen-reader user is actually told their turn began. The old
-       code rebuilt the banner inside a full innerHTML swap, which
-       announces to nobody. -->
   <div id="root"><div class="board">loading…</div></div>
 
-<!-- What the server knows and the browser needs. A JSON island
-     rather than values interpolated into the code, so client/battle.ts
-     is a real module the compiler checks rather than a template
-     literal it cannot see into. -->
 <script type="application/json" id="boot">${island({
   id,
   me: trainer,
@@ -156,11 +145,8 @@ ${preloadURLs('battle').map((u) => `<link rel="modulepreload" href="${u}">`).joi
 </body></html>`
 }
 
-// The trainer cookie carries the API token and only this server reads
-// it, so page scripts never need it: HttpOnly always. Secure unless the
-// server is told it runs on plain HTTP, where a browser may refuse a
-// Secure cookie. The cookie that sets a trainer and the one that clears
-// it share these flags, so both work in either mode.
+// The trainer cookie carries the API token. Match the flags when setting and
+// clearing it.
 export type BattleOptions = { secureCookies?: boolean }
 
 export function registerBattle(
@@ -322,9 +308,6 @@ export function lobbyPage({ me, waiting }: { me: Trainer | null; waiting: Waitin
   .team { display:flex; gap:6px; flex-wrap:wrap; margin:10px 0; }
 </style></head>
 <body>
-  <!-- React mounts here. The server still renders the page shell and
-       ships the first waiting list in the boot island, so the lobby is
-       useful before any JavaScript runs and does not flash empty. -->
   <div id="root"></div>
 
 <script type="application/json" id="boot">${island({ me: me && { name: me.name }, waiting })}</script>

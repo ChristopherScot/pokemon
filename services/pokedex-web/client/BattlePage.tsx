@@ -7,7 +7,7 @@ export function BattlePage({ id, me }: { id: string; me: string }) {
   const state = useBattle(id)
 
   useEffect(() => {
-    try { sessionStorage.setItem('pokedex.battle', id) } catch { /* private mode */ }
+    try { sessionStorage.setItem('pokedex.battle', id) } catch { /* Storage is optional. */ }
   }, [id])
 
   if (state.kind === 'loading') return <div className="board">loading…</div>

@@ -26,7 +26,6 @@ test('metrics are exposed in Prometheus format', async () => {
   assert.match(res.body, /nodejs_heap_size_total_bytes/)
 })
 
-// A raw URL as a label would give Prometheus unbounded cardinality.
 test('an unrouted path is never used as a label', async () => {
   await app.inject({ method: 'GET', url: '/secret-token-value/deadbeef' })
   const res = await app.inject({ method: 'GET', url: '/metrics' })
@@ -35,8 +34,6 @@ test('an unrouted path is never used as a label', async () => {
   assert.match(res.body, /http_requests_total\{[^}]*route="other"/)
 })
 
-// Fail-open cases matter more than the refusing one: probes and scrapers send
-// no version and blocking them would turn a client bug into a service outage.
 test('the client floor refuses only what it should', async () => {
   const cases: Array<[string, string, string, number]> = [
     ['no floor set', '', '0.1.0', 200],
@@ -63,8 +60,6 @@ test('the client floor refuses only what it should', async () => {
   }
 })
 
-// /healthz and /metrics must skip the floor or a raised floor crashloops the
-// pod and blinds Alloy exactly when it needs eyes on.
 test('probes and metrics survive an impossible floor', async () => {
   const was = floor.minVersion
   floor.minVersion = '99.99.99'
@@ -73,7 +68,7 @@ test('probes and metrics survive an impossible floor', async () => {
       const res = await app.inject({
         method: 'GET',
         url,
-        // A version is sent on purpose: fail-open would pass without it.
+        // Without a version the request would pass on any route.
         headers: { 'client-version': '0.0.1' },
       })
       assert.notEqual(res.statusCode, 410, `${url} must never be refused`)

@@ -8,8 +8,6 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/battleclient"
 )
 
-// clientAs is a client that believes it is the named trainer, which is
-// all printBattle needs to pick a side.
 func clientAs(t *testing.T, name string) *battleclient.Client {
 	t.Helper()
 	c, err := battleclient.New(battleclient.Identity{
@@ -21,14 +19,6 @@ func clientAs(t *testing.T, name string) *battleclient.Client {
 	return c
 }
 
-// A position is a whole number or it is a mistake.
-//
-// index1 used fmt.Sscanf, which stops at the first byte that does not
-// match and reports success for the prefix it consumed. So "2x" and
-// "1.9" and "2 3" all parsed, the remainder was discarded, and
-// `attack abc 1 2.9 3` attacked with move 2 without saying anything.
-// A typo in a battle command silently did something other than what
-// was typed.
 func TestAPositionMustBeAWholeNumber(t *testing.T) {
 	for _, in := range []string{"2x", "3abc", "1.9", "2 3", "1,2", "1st"} {
 		if got, err := index1(in, "move"); err == nil {
@@ -64,13 +54,6 @@ func TestAPositionBelowOneIsRejected(t *testing.T) {
 	}
 }
 
-// Printing a battle must not panic, whatever the server sent.
-//
-// The usage hint read mine.Team[0].Moves on the same line that
-// defensively read len(mine.Team) - so a side with an empty team was
-// an index-out-of-range in the player's terminal rather than an
-// error. A malformed response is an ordinary outcome for a client,
-// not an invariant violation worth a stack trace.
 func TestPrintingABattleSurvivesAnEmptyTeam(t *testing.T) {
 	b := &api.Battle{
 		ID:     "abc123",
@@ -89,8 +72,6 @@ func TestPrintingABattleSurvivesAnEmptyTeam(t *testing.T) {
 	printBattle(clientAs(t, "ash"), b)
 }
 
-// And the hint describes a pokemon that can actually act, rather than
-// whatever is in slot 0.
 func TestTheUsageHintDescribesAUsablePokemon(t *testing.T) {
 	fainted := api.BattlePokemon{Name: "pikachu", Hp: 0, MaxHp: 95, Fainted: true}
 	fainted.SetCanAct(api.NewOptBool(false))

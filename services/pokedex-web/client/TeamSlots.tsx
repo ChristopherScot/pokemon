@@ -1,4 +1,3 @@
-// The three slots above the grid, showing what you have picked.
 import { TEAM_SIZE } from './shared.ts'
 import type { Pick } from './useTeam.ts'
 

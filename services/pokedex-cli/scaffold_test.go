@@ -35,8 +35,6 @@ func TestIsNewer(t *testing.T) {
 		{"v1.1.0", "v1.1.0", false, "equal is not newer"},
 		{"v1.1.1", "v1.1", true, "an omitted patch reads as .0"},
 
-		// A pairwise compare gets these backwards and then reports
-		// "already up to date" forever.
 		{"v1.10.0", "v1.2.0", true, "10 is newer than 2, not older"},
 		{"v1.2.0", "v1.10.0", false, "and the reverse still holds"},
 		{"v2.0.0", "v1.99.99", true, "major wins over any minor"},
@@ -55,8 +53,6 @@ func TestIsNewer(t *testing.T) {
 	}
 }
 
-// semver.IsValid rejects an unprefixed version, so if ensureV broke
-// update would go silent rather than fail loudly.
 func TestEnsureVAcceptsEitherSpelling(t *testing.T) {
 	for _, in := range []string{"1.2.3", "v1.2.3"} {
 		if got := ensureV(in); got != "v1.2.3" {
@@ -103,7 +99,6 @@ func TestTheNewestOfOursWins(t *testing.T) {
 	}
 }
 
-// Releases cut before tags were namespaced are still installable.
 func TestLegacyUnprefixedReleasesStayReachable(t *testing.T) {
 	if tagPrefix == "" {
 		t.Skip("no prefix, so nothing is legacy")
@@ -117,7 +112,6 @@ func TestLegacyUnprefixedReleasesStayReachable(t *testing.T) {
 	}
 }
 
-// /releases returns drafts and prereleases; /releases/latest did not.
 func TestDraftsAndPrereleasesAreSkipped(t *testing.T) {
 	got := pickRelease([]githubRelease{
 		testRelease(tagPrefix+"v3.0.0", true, false, assetName()),
@@ -129,7 +123,6 @@ func TestDraftsAndPrereleasesAreSkipped(t *testing.T) {
 	}
 }
 
-// The prefix must not reach semver, or every release reads as a downgrade.
 func TestTheVersionComparedHasNoPrefix(t *testing.T) {
 	if got := releaseVersion(tagPrefix + "v1.2.3"); got != "v1.2.3" {
 		t.Errorf("releaseVersion(%q) = %q, want v1.2.3", tagPrefix+"v1.2.3", got)

@@ -26,11 +26,10 @@ export function Ready({
     if (res.ok) {
       const id = join || String(out.id)
       onCommitted()
-      try { sessionStorage.setItem('pokedex.battle', id) } catch { /* private mode */ }
+      try { sessionStorage.setItem('pokedex.battle', id) } catch { /* Storage is optional. */ }
       location.href = `/battle/${id}`
       return true
     }
-    // 401 is the only recoverable one: there is no trainer yet.
     if (res.status === 401) return false
     throw new Error(String(out.message ?? 'that did not work'))
   }

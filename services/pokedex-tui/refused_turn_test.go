@@ -14,10 +14,6 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/battleclient"
 )
 
-// refusingPokedex refuses every turn with 409 "not your turn" and
-// answers every battle GET with 404 "no such battle", the bodies the
-// real pokedex sends for those. No real battle gives both answers at
-// once; each test uses one of them.
 func refusingPokedex(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -38,8 +34,6 @@ func refusingPokedex(t *testing.T) *httptest.Server {
 	return srv
 }
 
-// inBattleAgainst is a model on its turn in battle "abc", talking to
-// srv through a real battleclient.
 func inBattleAgainst(t *testing.T, srv *httptest.Server) model {
 	t.Helper()
 	bc, err := battleclient.New(battleclient.Identity{Name: "ash", Token: "tok", API: srv.URL}, "pokedex-tui")
@@ -51,11 +45,8 @@ func inBattleAgainst(t *testing.T, srv *httptest.Server) model {
 	return model{screen: screenBattle, battle: bs, bc: bc}
 }
 
-// doublePressPokedex answers a double press of enter and then the
-// opponent's move, in the order the real pokedex does: the first turn
-// is accepted (version 2, gary's turn) and every later turn is refused
-// with 409 "not your turn". Polls see version 2 until garyMoves is
-// called, and gary's move (version 3, back on ash's turn) after it.
+// The second press loses the turn race. Polls return version 2 until
+// garyMoves advances the battle to version 3.
 func doublePressPokedex(t *testing.T) (srv *httptest.Server, garyMoves func()) {
 	t.Helper()
 	var mu sync.Mutex
@@ -105,7 +96,6 @@ func doublePressPokedex(t *testing.T) (srv *httptest.Server, garyMoves func()) {
 	}
 }
 
-// pressEnter hands Update an enter and returns the turn it sends.
 func pressEnter(t *testing.T, m model) (model, tea.Cmd) {
 	t.Helper()
 	out, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -120,8 +110,6 @@ func deliver(m model, msg tea.Msg) model {
 	return out.(model)
 }
 
-// poll fetches the battle as pollBattle does, without its wait, and
-// hands the reply to Update.
 func poll(t *testing.T, m model) model {
 	t.Helper()
 	b, err := m.bc.Get(t.Context(), "abc")
@@ -131,8 +119,6 @@ func poll(t *testing.T, m model) model {
 	return deliver(m, battleMsg{polled: true, id: "abc", battle: b})
 }
 
-// A refusal describes the battle as it was when the turn went out, so
-// it stays while the battle is still there and goes once it moves on.
 func TestARefusalGoesOnceTheBattleMovesOn(t *testing.T) {
 	srv, garyMoves := doublePressPokedex(t)
 	m := inBattleAgainst(t, srv)
@@ -140,13 +126,12 @@ func TestARefusalGoesOnceTheBattleMovesOn(t *testing.T) {
 	// Both presses land before either reply, so both turns go out.
 	m, first := pressEnter(t, m)
 	m, second := pressEnter(t, m)
-	m = deliver(m, first())  // accepted: gary's turn
-	m = deliver(m, second()) // refused
+	m = deliver(m, first())
+	m = deliver(m, second())
 	if !strings.Contains(m.status, "not your turn") {
 		t.Fatalf("the refusal was not shown; status %q", m.status)
 	}
 
-	// Polls run every second while gary thinks, and bring nothing new.
 	m = poll(t, m)
 	if !strings.Contains(m.status, "not your turn") {
 		t.Fatalf("a poll with nothing new cleared the refusal while it is still gary's turn; status %q", m.status)
@@ -162,8 +147,6 @@ func TestARefusalGoesOnceTheBattleMovesOn(t *testing.T) {
 	}
 }
 
-// takeRefusedTurn presses enter, sends the turn it produces, and hands
-// the server's reply back to Update, the way the program would.
 func takeRefusedTurn(t *testing.T, m model) model {
 	t.Helper()
 	m, cmd := pressEnter(t, m)
@@ -199,8 +182,6 @@ func TestRefusedTurnsDoNotEndTheBattle(t *testing.T) {
 	}
 }
 
-// The player is told the reason the battle could not be reached, not
-// a guess at it.
 func TestLosingABattleSaysWhatWentWrong(t *testing.T) {
 	m := inBattleAgainst(t, refusingPokedex(t))
 

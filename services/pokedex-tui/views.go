@@ -20,8 +20,8 @@ func (m model) lobbyView(height int) string {
 	if m.lastBattle != "" {
 		hint = "  ↑/↓ choose · enter join · n new battle · g back to battle · r refresh · esc back · q quit"
 	}
-	// rows is drawn one line per entry, each ending in a newline, so
-	// frame("") is exactly the rows everything but the entries takes.
+	// Each entry ends with a newline. Measure frame("") to reserve
+	// space for the heading and hint.
 	frame := func(rows string) string {
 		return "\n  " + titleStyle.Render("Battle lobby") +
 			dimStyle.Render(fmt.Sprintf("  ·  you are %s", m.trainer)) + "\n\n" +
@@ -41,15 +41,12 @@ func (m model) lobbyView(height int) string {
 	return frame(m.waitingRows(room))
 }
 
-// waitingRows draws the waiting battles, one row each. With room above
-// zero it draws at most room of them, scrolled to keep the cursor on
-// screen.
+// waitingRows scrolls to keep the cursor visible. Zero room means
+// there is no height limit.
 func (m model) waitingRows(room int) string {
 	waiting := m.lobby.Waiting
 	from, to := 0, len(waiting)
 	if room > 0 && len(waiting) > room {
-		// Clamped, so a cursor outside the list cannot take the window
-		// outside it.
 		cursor := min(max(m.lobbyIdx, 0), len(waiting)-1)
 		from = max(cursor-room+1, 0)
 		to = from + room

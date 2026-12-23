@@ -1,7 +1,4 @@
 # yaml-language-server: $schema=config.schema.json
-# The single source of truth for this service. `homelabctl render`
-# regenerates every manifest from it, so change things here rather than
-# editing deploy/ by hand.
 name: pokedex-htmx
 team: me-myself-and-i
 runtime: node-service
@@ -16,24 +13,15 @@ resources:
 hardened: true
 metrics: true
 
-# LAN only. There is deliberately no `public: true` host here: this is a
-# port of pokedex-web kept for comparison, not a second front door. The
-# name resolves to 192.168.50.225, which only the internal controller
-# serves.
 ingress:
     hosts:
         - pokedex-htmx.home.chrisscotmartin.com
 
-# Sleeps like pokedex-web, and the API stays awake for the same reason:
-# see scaleToZero in pokedex-web's config.yaml.
+# Keep the API running. Both front ends reach it through its Service and
+# bypass the interceptor that would wake it.
 scaleToZero:
     idleSeconds: 900
     wakingPage: waking-page.html
 
-# The NetworkPolicy this service owns.
 manifests:
   - networkpolicy.yaml
-
-# secrets:
-#   vaultPath: <name>/config      # one Vault path per service
-#   keys: [SOME_TOKEN]

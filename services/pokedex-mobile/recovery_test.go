@@ -9,13 +9,7 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/battleclient"
 )
 
-// A forgotten trainer leads back to the register screen.
-//
-// The server drops trainers when it restarts, and the status told the
-// player to "register again" - but screenRegister was set in exactly
-// one place, first launch, and ClearIdentity was never called
-// anywhere in this app. So the message named an action the app could
-// not perform, and on a phone the only way out was reinstalling.
+// This path deletes the saved trainer from the user's config directory.
 func TestAStaleIdentitySendsYouBackToRegister(t *testing.T) {
 	a := newUI(nil)
 	a.screen = screenBrowse
@@ -37,7 +31,6 @@ func TestAStaleIdentitySendsYouBackToRegister(t *testing.T) {
 	}
 }
 
-// An ordinary failure must NOT throw the player out.
 func TestATimeoutDoesNotSendYouBackToRegister(t *testing.T) {
 	a := newUI(nil)
 	a.screen = screenBrowse
@@ -54,14 +47,7 @@ func TestATimeoutDoesNotSendYouBackToRegister(t *testing.T) {
 	}
 }
 
-// The watch cursor is a version, not a log length.
-//
-// Watch compares b.Version > seen. lastSeen was assigned
-// len(battle.Log), a different quantity - at battle start len(Log) is
-// 0 while Version is already 1, so the long poll returned instantly,
-// keepWatching re-armed it on the next frame, and the phone hammered
-// GET /battles/{id} at frame rate for the whole of the opponent's
-// turn.
+// Use different values for Version and len(Log) to catch a mix-up.
 func TestTheWatchCursorIsTheVersion(t *testing.T) {
 	a := newUI(nil)
 	b := &api.Battle{
@@ -80,12 +66,11 @@ func TestTheWatchCursorIsTheVersion(t *testing.T) {
 	}
 }
 
-// A monogram survives whatever the server sends.
 func TestTheMonogramSurvivesAnyName(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{"pikachu", "P"},
-		{"", "?"},      // panicked: slice bounds out of range
-		{"Ωmega", "Ω"}, // rendered as a replacement box
+		{"", "?"},
+		{"Ωmega", "Ω"},
 		{"élodie", "É"},
 	} {
 		if got := initial(tc.in); got != tc.want {

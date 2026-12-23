@@ -1,103 +1,107 @@
 # pokedex-cli
 
-Owned by me-myself-and-i.
+Look up Pokémon and play battles from the shell.
+The `me-myself-and-i` team maintains this CLI.
 
 ## Install
 
-> **Installed v0.1.2 or earlier? It cannot update itself.**
-> `pokedex-cli update` in those builds asks GitHub for this repository's
-> Latest release, which may be another tool's, and cannot read a tag
-> that starts with a tool's name, as releases here now do. So it says
-> "already up to date" even when a newer CLI is out. Install that one by
-> hand, as below.
+If you have v0.1.2, install the next CLI release by hand. That
+updater checks the repository's latest release and cannot read tags
+such as `pokedex-cli/v0.1.3`. It can report that you're up to date
+even when a newer CLI exists.
 
-Open https://github.com/ChristopherScot/pokemon/releases and take the
-newest release that has `pokedex-cli_<os>_<arch>.tar.gz` assets — this
-repository releases several tools, so the one GitHub marks Latest may
-be another's. Download the one for your machine — `darwin` or `linux`,
-`amd64` or `arm64` — then:
+Open [Releases](https://github.com/ChristopherScot/pokemon/releases)
+and find the newest release with `pokedex-cli_<os>_<arch>.tar.gz`.
+The latest release may belong to another tool. Choose `darwin` or
+`linux` and `arm64` or `amd64`. Compare the archive's SHA-256 digest
+with the matching entry in that release's `checksums.txt`.
+
+On an Apple Silicon Mac, unpack the archive in your downloads directory
+and move the binary into `~/bin`. Add that directory to your `PATH` if needed.
 
 ```sh
 tar -xzf pokedex-cli_darwin_arm64.tar.gz
-mv pokedex-cli ~/bin/        # anywhere on your PATH
+mkdir -p ~/bin
+mv pokedex-cli ~/bin/
 ```
 
-On macOS, a file downloaded with a browser is quarantined, `tar` passes
-that on to the binary, and a quarantined binary will not run. Clear it
-once:
-
-```sh
-xattr -d com.apple.quarantine ~/bin/pokedex-cli
-```
+If macOS can't verify the developer, follow
+[Apple's instructions for opening a trusted download](https://support.apple.com/en-us/102445).
 
 ## Usage
 
-Look things up in the pokédex, and play a battle, without leaving the
-shell. Everything comes from the `pokedex` API.
+The CLI uses the deployed `pokedex` API by default. For a local API, set
+`POKEDEX_URL` in each shell, including the one where you register.
+For example, run `export POKEDEX_URL=http://127.0.0.1:3000`.
 
 ```sh
-pokedex-cli show pikachu             # one pokemon in detail
-pokedex-cli pokemon --type water     # the list, filtered
+pokedex-cli show pikachu
+pokedex-cli pokemon --type water
 pokedex-cli pokemon --limit 10
-pokedex-cli types                    # every type and how many have it
+pokedex-cli types                    # count Pokémon by type
 ```
 
-Battling is the same steps the web UI walks you through. Teams are
-positional and optional — the server fills in whatever you leave out,
-so naming none is the fastest way into a fight:
+### Open or join a battle
+
+Pick an unused trainer name. The CLI saves your trainer and token in
+`pokedex/trainer.json` under your user config directory. Registering
+again replaces that file.
 
 ```sh
 pokedex-cli register ash
-pokedex-cli open pikachu onix gengar   # or just: pokedex-cli open
-pokedex-cli lobby                      # who is waiting
-pokedex-cli join <battle-id> charizard blastoise venusaur
-pokedex-cli watch <battle-id>          # blocks until it is your turn
-pokedex-cli battle <battle-id>         # the current state
+pokedex-cli open pikachu onix gengar
 ```
 
-Attacking is by POSITION, 1-based, exactly as `battle` prints them —
-`attack abc123 1 2 3` is your first pokemon using its second move on
-their third:
+Share the battle ID that `open` prints. A second trainer can find it
+in the lobby and join from their own account. Replace `abc123` with
+the battle ID in these examples.
 
 ```sh
-pokedex-cli attack <battle-id> <my-pokemon> <move> <their-pokemon>
+pokedex-cli lobby
+pokedex-cli join abc123 charizard blastoise venusaur
 ```
 
-A move shown as `(disabled)` cannot be used this turn.
+Pass up to three Pokémon to `open` or `join`. The server fills empty
+slots at random.
 
-`pokedex-cli update` replaces the binary with the newest release.
-
-It talks to the deployed API by default. Point it at a local one with
-`POKEDEX_URL`:
+### Take a turn
 
 ```sh
-POKEDEX_URL=http://127.0.0.1:3000 pokedex-cli types
+pokedex-cli watch abc123
+pokedex-cli battle abc123
+pokedex-cli attack abc123 1 2 3
 ```
 
-Run it without installing: `make run ARGS='show pikachu'`.
+`watch` prints events until your turn or the end of the battle, with
+a 30-minute timeout. `battle` shows the current state. Use the numbers
+it prints, starting at 1. The example attack uses your first Pokémon's
+second move on the opponent's third Pokémon. A move marked
+`(disabled)` is unavailable this turn.
 
-## Build
+## Build and test
+
+Run these commands in `services/pokedex-cli`.
 
 ```sh
-make build            # compile
-make run ARGS='...'   # run without installing
+make build
+make run ARGS='show pikachu'   # run without installing
 ```
 
-Releases are built by CI and published to GitHub Releases;
-`pokedex-cli update` pulls the newest one.
-
-## Testing
+The stale-token tests can delete your saved trainer. Run `go vet` and
+`go test -race` with a temporary config directory.
 
 ```sh
-make test             # go vet and go test -race. What CI runs.
+tmp=$(mktemp -d) && HOME="$tmp" XDG_CONFIG_HOME="$tmp" make test
 ```
 
-The API client this uses is generated in `../pokedex`. Regenerate it with
-`make regen` from the repository root; this directory has no spec of its
-own.
+Use `Makefile.local` for local targets. To regenerate the shared API
+client in `../pokedex`, run `make regen` from the repository root.
 
-## Deploy
+## Releases
 
-Not deployed — this is a binary people install, not a service. CI
-attaches one per platform to a GitHub Release when the version in
-`VERSION` changes.
+CI publishes macOS and Linux archives to [GitHub Releases](https://github.com/ChristopherScot/pokemon/releases)
+when tests pass and the tip commit on `main` changes this directory's `VERSION`.
+
+Once you have a release that recognizes `pokedex-cli/` tags, use
+`pokedex-cli update --check` to check for an update and
+`pokedex-cli update` to install it. Local `dev` builds skip updates.

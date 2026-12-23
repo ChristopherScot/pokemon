@@ -1,14 +1,5 @@
-# What pokedex-htmx may talk to, and who may talk to it.
-#
-# Unlike pokedex-web this is LAN-only, so ingress-nginx-public is absent:
-# config.yaml declares one .home. host and nothing routes to this pod
-# from the internet-facing controller.
-#
-# Egress is the pokedex API, DNS, and HTTPS. The HTTPS rule is the one
-# real difference from pokedex-web: there the browser fetched the release
-# list from GitHub directly, but a hypermedia server renders that footer
-# itself, so the POD makes that call. Sprite images are still fetched by
-# the browser, not from here.
+# The pod fetches the GitHub release list for the downloads footer.
+# The browser fetches sprite images directly.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -20,17 +11,11 @@ spec:
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
-        # The nginx admit stays as the rollback path: dropping scaleToZero
-        # from config.yaml points the Ingress back at the app's own
-        # Service, and that must not also require remembering this policy.
+        # KEDA forwards requests while scaleToZero is on. Keep nginx access
+        # for direct routing if we turn it off.
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: ingress-nginx
-        # The KEDA HTTP interceptor: with the Ingress pointing at it
-        # (scale-to-zero.yaml), the traffic that reaches this pod comes
-        # from the keda namespace, not from nginx. Missing from this
-        # list, every woken request is refused, which reads as the app
-        # being down.
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: keda
@@ -61,8 +46,8 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
-    # api.github.com, for the downloads footer. Cluster-internal ranges
-    # are excluded so this cannot become a path to another service.
+    # The release lookup needs api.github.com. This rule allows TCP 443
+    # to any IPv4 address outside the three private ranges below.
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0

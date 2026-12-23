@@ -1,7 +1,5 @@
 package main
 
-// Every tappable thing is at least tapTarget high (Android's 48dp accessibility floor); on the battle screen a missed tap costs a turn.
-
 import (
 	"image"
 	"image/color"
@@ -30,7 +28,7 @@ func tonalBtn(gtx layout.Context, th *material.Theme, c *widget.Clickable, label
 	return m3Button(gtx, th, c, label, btnTonal, true)
 }
 
-// rigid wraps a flex child so it sizes to its content; without clearing Min.Y a nested Flex claims the whole column.
+// rigid clears Min.Y so a nested Flex only takes the height it needs.
 func rigid(w layout.Widget) layout.FlexChild {
 	return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.Y = 0
@@ -42,7 +40,6 @@ func spacer(h int) layout.FlexChild {
 	return layout.Rigid(layout.Spacer{Height: unit.Dp(h)}.Layout)
 }
 
-// registerScreen creates a trainer; a phone has no `pokedex-cli register`.
 func (a *ui) registerScreen(gtx layout.Context, th *material.Theme) layout.Dimensions {
 	submit := func() {
 		name := strings.TrimSpace(a.nameInput.Text())
@@ -55,7 +52,6 @@ func (a *ui) registerScreen(gtx layout.Context, th *material.Theme) layout.Dimen
 	if a.regBtn.Clicked(gtx) {
 		submit()
 	}
-	// Enter submits: a phone keyboard's Go key is pressed rather than dismissed to reach a button.
 	for {
 		ev, ok := a.nameInput.Update(gtx)
 		if !ok {
@@ -171,21 +167,6 @@ func (a *ui) dexRow(gtx layout.Context, th *material.Theme, p api.Pokemon, i int
 	})
 }
 
-// title capitalises a name for display; the API returns lowercase ids.
-
-// initial is the monogram letter for a name, which the server may send
-// empty and may send starting with a multi-byte rune.
-//
-// Three call sites did strings.ToUpper(name[:1]) directly, next to a
-// title() that guards the empty case - so an empty name was a panic
-// inside layout, on the UI goroutine, taking the app down mid-battle.
-// In the lobby that name comes from ANOTHER player, so one empty
-// registration could stop everyone opening the Lobby tab.
-//
-// DecodeRuneInString rather than [:1] because the slice takes a BYTE:
-// a name starting with a non-Latin letter rendered as a replacement
-// box. The spec puts no pattern on a trainer name, and the CLI can
-// register any UTF-8.
 func initial(s string) string {
 	r, size := utf8.DecodeRuneInString(s)
 	if size == 0 || r == utf8.RuneError {
@@ -201,7 +182,6 @@ func title(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-// teamScreen confirms the picked team and starts or joins; separate from browse so Start is never off a long list.
 func (a *ui) teamScreen(gtx layout.Context, th *material.Theme) layout.Dimensions {
 	if a.startBtn.Clicked(gtx) && teamReady(a.team) {
 		if a.joining != "" {
@@ -325,7 +305,6 @@ type waitingItem struct {
 	Team        []string
 }
 
-// navBar is the bottom tab bar; Battle is only offered when one exists so the tab never leads to an empty screen.
 func (a *ui) navBar(gtx layout.Context, th *material.Theme) layout.Dimensions {
 	tabs := []struct {
 		label string
@@ -391,7 +370,6 @@ func (a *ui) navItem(gtx layout.Context, th *material.Theme, c *widget.Clickable
 	})
 }
 
-// handleNav switches screens and refreshes the lobby on arrival so it is never showing a stale list.
 func (a *ui) handleNav(gtx layout.Context) {
 	dest := []screen{screenBrowse, screenTeam, screenLobby, screenBattle}
 	for i := range a.navBtns {
@@ -404,14 +382,10 @@ func (a *ui) handleNav(gtx layout.Context) {
 	}
 }
 
-// backLeavesApp reports whether back on this screen belongs to Android,
-// which takes the app off screen, as it does for any app's first screen.
 func (a *ui) backLeavesApp() bool {
 	return a.screen == screenBrowse || a.screen == screenRegister
 }
 
-// handleBack takes one step back inside the app, and does nothing where
-// back belongs to Android.
 func (a *ui) handleBack() {
 	if a.backLeavesApp() {
 		return
@@ -422,8 +396,8 @@ func (a *ui) handleBack() {
 	}
 	switch a.screen {
 	case screenBattle:
-		// A live battle needs one back to arm and a second to leave. A
-		// waiting one is kept when you leave it, so there is nothing to confirm.
+		// Confirm before leaving an active battle. A waiting battle
+		// stays on the Battle tab, so it needs no confirmation.
 		if a.battle != nil && a.battle.Status == api.BattleStatusActive && !a.confirmLeave {
 			a.confirmLeave = true
 			a.status = "Press back again to leave the battle"
@@ -435,18 +409,15 @@ func (a *ui) handleBack() {
 	}
 }
 
-// claimBack takes the back key from Android on every screen that keeps it
-// in the app, and handles its presses. Call it after everything else in the
-// frame, so it claims back for the screen the frame ends on.
 func (a *ui) claimBack(gtx layout.Context) {
-	// Gio answers Android's "was back handled?" before the app sees the
-	// press, from whether the previous frame asked for the key, so asking
-	// here would keep the app open for good. For the same reason, a press
-	// arriving within a frame of any move here, whether by back, a tap or
-	// a server's answer, was already kept for the screen before, and is
-	// lost: nothing reads it here. Gio's answer reaches Android only while
-	// it calls GioActivity.onBackPressed: an app targeting SDK 36 gets
-	// predictive back on Android 16, which no longer calls it.
+	// Gio checks the previous frame's key filters. Claim Back after layout so
+	// the final screen decides. Leave it to Android on both start screens. A
+	// press during a transition can still go unread if the previous screen
+	// claimed it.
+	//
+	// Apps targeting SDK 36+ on Android 16+ skip GioActivity.onBackPressed by
+	// default.
+	// https://developer.android.com/about/versions/16/behavior-changes-16
 	if a.backLeavesApp() {
 		return
 	}
@@ -457,8 +428,6 @@ func (a *ui) claimBack(gtx layout.Context) {
 		}
 		if ke, isKey := ev.(key.Event); isKey && ke.State == key.Press {
 			a.handleBack()
-			// Another frame draws where back went and, if back now belongs
-			// to Android, stops asking for it.
 			gtx.Execute(op.InvalidateCmd{})
 		}
 	}

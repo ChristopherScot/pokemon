@@ -1,7 +1,4 @@
 # yaml-language-server: $schema=config.schema.json
-# The single source of truth for this service. `homelabctl render`
-# regenerates every manifest from it, so change things here rather than
-# editing deploy/ by hand.
 name: pokedex-web
 team: me-myself-and-i
 runtime: node-service
@@ -12,51 +9,20 @@ port: 3000
 hardened: true
 metrics: true
 
-# The name a browser lands on, and everything under it EXCEPT /api:
-# nginx resolves overlapping rules by longest prefix, so /charizard and
-# any page added later reach this service, while /api/* goes to the Go
-# API sharing the hostname. A browser can therefore call the API at a
-# relative /api/... with no CORS and no second hostname.
-#
-# The one cost is that /api is reserved: a page cannot live there.
+# The API owns /api on the LAN host. The public host only routes to the UI.
 ingress:
     hosts:
         - pokemon.home.chrisscotmartin.com
-        # Public. The LAN name above stays on the internal controller -
-        # public is per host, so exposing this one does not drag a name
-        # resolving to 192.168.50.225 onto the internet-facing
-        # controller with it.
         - name: pokemon.chrisscotmartin.com
           tls: true
           public: true
-          # Per client IP, on this host only. The LAN name above is
-          # where a battle board polls every second; that is the
-          # household, not abuse.
-          #
-          # With scaleToZero below, this host routes to the cluster's
-          # KEDA interceptor, so the interceptor is reachable from the
-          # internet through it. nginx applies this limit before a
-          # request reaches the interceptor, so it bounds that too.
           rateLimitRPS: 20
 
-# Sleeps after idleSeconds without a request and wakes on the next one,
-# through the KEDA HTTP interceptor. The first visitor after a sleep sees
-# waking-page.html, which reloads itself until the app answers.
-#
-# The pokedex API deliberately does NOT sleep: both front ends call
-# http://pokedex.pokedex.svc.cluster.local from code, and a
-# service-direct call to a sleeping app is refused - nothing wakes it.
-# Only what is reached through the interceptor can sleep. /api on the
-# shared host never reaches the interceptor either: the API Ingress's
-# regex path outranks this app's /, so nginx sends it straight to the API.
+# Keep the API running. Both front ends reach it through its Service and
+# bypass the interceptor that would wake it.
 scaleToZero:
     idleSeconds: 900
     wakingPage: waking-page.html
 
-# secrets:
-#   vaultPath: <name>/config      # one Vault path per service
-#   keys: [SOME_TOKEN]
-
-# The NetworkPolicy this service owns.
 manifests:
   - networkpolicy.yaml

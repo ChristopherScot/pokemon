@@ -11,22 +11,18 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// The terminal sizes every screen must fit. 17 rows is the shortest
-// the battle screen fits once its log is gone.
+// At 17 rows the battle board fits only with the log hidden.
 var terminalSizes = []struct{ w, h int }{
 	{80, 17}, {80, 20}, {80, 24}, {110, 30}, {120, 40},
 }
 
 const probeStatus = "probe status line"
 
-// sizedTo delivers a terminal size to m, as Bubble Tea does on start
-// and on every resize.
 func sizedTo(m model, w, h int) model {
 	out, _ := m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	return out.(model)
 }
 
-// press hands Update one key and keeps the model it returns.
 func press(m model, k string) model {
 	msg := tea.KeyPressMsg{Code: []rune(k)[0], Text: k}
 	if k == "esc" {
@@ -36,10 +32,6 @@ func press(m model, k string) model {
 	return out.(model)
 }
 
-// assertFits draws m with a status and fails if that is taller than
-// the terminal, which cuts off its bottom rows: the hint and the
-// status line. The status is set here, after sizing, because a screen
-// keeps a row for it whether or not there is one.
 func assertFits(t *testing.T, m model, h int) {
 	t.Helper()
 	m.status = probeStatus
@@ -53,8 +45,6 @@ func assertFits(t *testing.T, m model, h int) {
 	}
 }
 
-// withTrainer gives m a registered trainer, which the lobby and
-// battle screens need.
 func withTrainer(t *testing.T, m model) model {
 	t.Helper()
 	m.bc = testBattleState(t).client
@@ -62,7 +52,6 @@ func withTrainer(t *testing.T, m model) model {
 	return m
 }
 
-// fullDex is enough Pokemon to fill several pages of the list.
 func fullDex(t *testing.T) model {
 	t.Helper()
 	dex := make([]api.Pokemon, 60)
@@ -117,23 +106,22 @@ func TestEveryScreenFitsTheTerminal(t *testing.T) {
 	}
 }
 
-// The list is sized for the screen it is on, so moving between the
-// browse screen and the team picker, which draw different lines around
-// it, must refit it.
+// Switching between browse and team views changes the space around
+// the list even when the terminal size stays the same.
 func TestTheListRefitsWhenTheScreenChanges(t *testing.T) {
 	for _, sz := range terminalSizes {
 		t.Run(fmt.Sprintf("%dx%d", sz.w, sz.h), func(t *testing.T) {
 			m := sizedTo(fullDex(t), sz.w, sz.h)
 
-			m = press(m, "b") // browse -> lobby
-			m = press(m, "n") // lobby -> team picker
+			m = press(m, "b")
+			m = press(m, "n")
 			if m.screen != screenTeam {
 				t.Fatalf("on %v, want the team picker", m.screen)
 			}
 			assertFits(t, m, sz.h)
 
-			m = press(m, "esc") // team picker -> lobby
-			m = press(m, "esc") // lobby -> browse
+			m = press(m, "esc")
+			m = press(m, "esc")
 			if m.screen != screenBrowse {
 				t.Fatalf("on %v, want browse", m.screen)
 			}
@@ -142,7 +130,6 @@ func TestTheListRefitsWhenTheScreenChanges(t *testing.T) {
 	}
 }
 
-// A lobby taller than the terminal shows the part with the cursor.
 func TestTheLobbyKeepsTheCursorOnScreen(t *testing.T) {
 	m := fullDex(t)
 	m.screen = screenLobby
@@ -158,8 +145,6 @@ func TestTheLobbyKeepsTheCursorOnScreen(t *testing.T) {
 	}
 }
 
-// The lobby's scroll window is computed from the cursor, so a cursor
-// past the end of the list must not take the window past it too.
 func TestTheLobbyDrawsWithACursorPastTheEnd(t *testing.T) {
 	m := fullDex(t)
 	m.screen = screenLobby
@@ -175,8 +160,6 @@ func TestTheLobbyDrawsWithACursorPastTheEnd(t *testing.T) {
 	}
 }
 
-// The battle log shrinks only when the terminal is short, and what it
-// keeps is the newest.
 func TestTheBattleLogUsesTheRoomItHas(t *testing.T) {
 	build := func() model {
 		m := withTrainer(t, testModel(t))
@@ -197,8 +180,6 @@ func TestTheBattleLogUsesTheRoomItHas(t *testing.T) {
 	}
 }
 
-// battleWithLog is an active battle on ash's turn, three Pokemon a
-// side, whose log has n entries.
 func battleWithLog(t *testing.T, n int) *battleState {
 	t.Helper()
 	bs := testBattleState(t)

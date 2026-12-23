@@ -44,9 +44,6 @@ export function Pokedex({
               ? <>joining battle <code>{join}</code> · pick up to three, or none for a random team · <a className="battle-link" href="/battle">back to the lobby</a></>
               : <>{pokemon.length} pokemon · <a className="battle-link" href="/battle">Battle lobby →</a></>}
           </p>
-          {/* Wandering off to the pokedex mid-battle is normal - you
-              want to check what a move does. Until this, the only way
-              back was the browser's back button. */}
           {resume && resume !== join && (
             <p className="sub">
               you are in battle <code>{resume}</code> ·{' '}
@@ -69,10 +66,7 @@ export function Pokedex({
         <Ready team={team} join={join} onCommitted={clear} />
       </header>
 
-      {/* Type filters stay LINKS rather than becoming client state.
-          The server filters by type, so each one is a real URL you can
-          share or bookmark - and the join id rides along, or filtering
-          to "water" mid-join would quietly turn a join into an open. */}
+      {/* Dropping the battle ID during filtering would turn Join into Open. */}
       <nav className="filters">
         <a href={href('', join)} className={active ? undefined : 'on'}>all</a>
         {types.map((t) => (
@@ -87,9 +81,6 @@ export function Pokedex({
         ))}
       </nav>
 
-      {/* Announced, not just visible: filtering used to change the grid
-          silently, so a screen-reader user had no idea how many were
-          left. */}
       <p className="sr-only" role="status">
         {query ? `${shown.length} pokemon match ${query}` : ''}
       </p>

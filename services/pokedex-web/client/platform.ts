@@ -22,7 +22,7 @@ export async function detectPlatform(): Promise<Platform | null> {
     const high = await data?.getHighEntropyValues?.(['architecture'])
     if (high?.architecture) arch = high.architecture === 'arm' ? 'arm64' : 'amd64'
   } catch {
-    // Not Chromium, or the call was refused. Fall through.
+    // Try WebGL if the browser denies the architecture hint.
   }
   if (!arch) {
     try {
@@ -31,7 +31,7 @@ export async function detectPlatform(): Promise<Platform | null> {
       const renderer = dbg && gl ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : ''
       if (/Apple [GM]/.test(renderer)) arch = 'arm64'
     } catch {
-      // Canvas blocked. Fall through.
+      // Fall back to the user agent if WebGL is blocked.
     }
   }
   if (!arch) arch = /aarch64|arm64/i.test(ua) ? 'arm64' : 'amd64'

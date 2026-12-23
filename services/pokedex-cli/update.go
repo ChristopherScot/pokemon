@@ -18,24 +18,16 @@ import (
 
 const (
 	repoOwner = "ChristopherScot"
-
-	// A release is per REPOSITORY. In a monorepo that is the PARENT repo,
-	// not the service.
-	repoName = "pokemon"
-
-	// Monorepo tags are namespaced so siblings do not share `latest` or
-	// collide on the same version number.
+	repoName  = "pokemon"
 	tagPrefix = "pokedex-cli/"
 
 	maxBinarySize = 100 * 1024 * 1024
 )
 
 type githubRelease struct {
-	TagName string `json:"tag_name"`
-
-	// /releases returns drafts and prereleases, unlike /releases/latest.
-	Draft      bool `json:"draft"`
-	Prerelease bool `json:"prerelease"`
+	TagName    string `json:"tag_name"`
+	Draft      bool   `json:"draft"`
+	Prerelease bool   `json:"prerelease"`
 
 	Assets []struct {
 		Name               string `json:"name"`
@@ -99,9 +91,8 @@ func runUpdate(checkOnly bool) error {
 	return nil
 }
 
-// latestRelease returns the newest release belonging to THIS tool.
-// Not /releases/latest, which in a monorepo would be whichever sibling
-// released most recently. Releases come back newest-first.
+// latestRelease looks for this tool in the repository's first 100 releases.
+// GitHub's latest release can belong to another client.
 func latestRelease() (*githubRelease, error) {
 	resp, err := http.Get(fmt.Sprintf("https://api.github.com/repos/%s/%s/releases?per_page=100", repoOwner, repoName))
 	if err != nil {
@@ -122,8 +113,8 @@ func latestRelease() (*githubRelease, error) {
 	return rel, nil
 }
 
-// pickRelease prefers a prefixed tag, then falls back to any release with
-// this tool's asset so pre-namespace releases stay installable.
+// pickRelease takes the first stable release with our tag prefix.
+// If none match, use the first stable release with our platform's archive.
 func pickRelease(rels []githubRelease) *githubRelease {
 	want := assetName()
 	var fallback *githubRelease
@@ -162,7 +153,6 @@ func releaseVersion(tag string) string {
 	return ensureV(strings.TrimPrefix(tag, tagPrefix))
 }
 
-// ensureV normalises toward the leading "v" that x/mod/semver requires.
 func ensureV(v string) string {
 	if strings.HasPrefix(v, "v") {
 		return v
@@ -170,10 +160,6 @@ func ensureV(v string) string {
 	return "v" + v
 }
 
-// isNewer uses x/mod/semver rather than a hand-rolled comparison: a
-// pairwise compare reads "10" as older than "2" and goes silent the
-// moment any component reaches double digits. An unparseable version
-// returns false, leaving the caller on a working binary.
 func isNewer(latest, current string) bool {
 	if !semver.IsValid(latest) || !semver.IsValid(current) {
 		return false
@@ -181,10 +167,6 @@ func isNewer(latest, current string) bool {
 	return semver.Compare(latest, current) > 0
 }
 
-// installFrom replaces the running binary via a rename dance: a running
-// executable cannot be overwritten in place on every platform, but it can
-// be renamed out of the way. The old binary is kept until the swap
-// succeeds so a failure is recoverable.
 func installFrom(url string) error {
 	resp, err := http.Get(url)
 	if err != nil {
@@ -248,7 +230,7 @@ func installFrom(url string) error {
 			return fmt.Errorf("move current binary aside: %w", err)
 		}
 		if err := os.Rename(tmp, binPath); err != nil {
-			os.Rename(old, binPath) // put it back
+			os.Rename(old, binPath)
 			os.Remove(tmp)
 			return fmt.Errorf("install new binary: %w", err)
 		}

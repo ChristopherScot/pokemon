@@ -34,7 +34,6 @@ test('metrics are exposed in Prometheus format', async () => {
 
   assert.equal(res.statusCode, 200)
   assert.match(String(res.headers['content-type']), /text\/plain/)
-  // The k8s scrape annotation depends on this metric name.
   assert.match(res.body, /http_requests_total\{[^}]*route="\/"/)
   assert.match(res.body, /nodejs_heap_size_total_bytes/)
 })
@@ -110,7 +109,6 @@ test('the web refuses a disabled move before sending it', async () => {
   const checkTurn = await checkTurnFromPage()
   const b = wBattle(wMon('pikachu', false, 1), wMon('staryu'))
   assert.match(checkTurn(b, 'ash', { attacker: 0, move: 1, target: 0 }), /disabled/)
-  // The other move on the same Pokemon is still fine.
   assert.equal(checkTurn(b, 'ash', { attacker: 0, move: 0, target: 0 }), '')
 })
 
@@ -170,18 +168,13 @@ test('the lobby boot island carries no auth token', async () => {
   assert.match(html, /"name":"ash"/, 'but the name is still there')
 })
 
-// What taking the client as an argument is FOR: this builds a second
-// app around a client that never reaches the network, so the route
-// renders from canned data with no pokedex running and no global
-// patched.
 test('a route renders from an injected client', async () => {
   const seen: string[] = []
   const client = createClient({
     baseUrl: 'http://pokedex.invalid',
     name: 'pokedex-web-test',
     policy: noRetry,
-    // No init: this fake answers at once, so it never reads the abort
-    // signal the client passes. One testing a timeout would have to.
+    // This fake returns immediately. A timeout test would need to honour the abort signal.
     fetch: async (input: RequestInfo | URL) => {
       const url = new Request(input).url
       seen.push(url)
@@ -207,8 +200,6 @@ test('a route renders from an injected client', async () => {
   }
 })
 
-// A pokedex that registers anyone and rejects every token, so a route
-// can reach both the cookie that is set and the one that clears it.
 function trainerPokedex() {
   return createClient({
     baseUrl: 'http://pokedex.invalid',
@@ -244,8 +235,6 @@ async function trainerCookies(options?: BattleOptions) {
   }
 }
 
-// Lower-cased so the check is about which attributes are present, not
-// how they happen to be capitalised.
 const attributes = (setCookie: string) =>
   setCookie.split(';').slice(1).map((a) => a.trim().toLowerCase())
 
@@ -261,15 +250,12 @@ test('a stale trainer cookie is cleared with the flags it was set with', async (
   expect(cleared).toMatch(/^trainer=;/)
   expect(attributes(cleared)).toEqual(
     expect.arrayContaining(['max-age=0', 'httponly', 'secure']))
-  // Everything but the lifetime matches, so an attribute added to only
-  // one of the two cookies shows up here.
   const flags = (cookie: string) =>
     attributes(cookie).filter((a) => !a.startsWith('max-age=')).sort()
   expect(flags(cleared)).toEqual(flags(set))
 })
 
-// Over plain HTTP a browser may refuse a Secure cookie, and with it a
-// Set-Cookie that clears one: both drop Secure so local work registers.
+// Browsers can reject Secure cookies over local HTTP, including ones that clear a trainer.
 test('without secure cookies, both trainer cookies drop Secure and keep HttpOnly', async () => {
   const { set, cleared } = await trainerCookies({ secureCookies: false })
   for (const cookie of [set, cleared]) {
@@ -278,9 +264,7 @@ test('without secure cookies, both trainer cookies drop Secure and keep HttpOnly
   }
 })
 
-// The app server.ts builds is what production runs, and production
-// never sets INSECURE_COOKIES: this checks that the env reaches
-// registerBattle the right way round. vitest.config pins it unset.
+// Vitest clears INSECURE_COOKIES so the app starts with deployed defaults.
 test('the server as deployed sends the trainer cookie HttpOnly and Secure', async () => {
   vi.stubGlobal('fetch', async () =>
     Response.json({ name: 'ash', token: 'secret-token-value' }, { status: 201 }))

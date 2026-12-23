@@ -39,8 +39,6 @@ export function MonView({
           ))}
         </div>
         <div className="hpwrap">
-          {/* The width transition animates from the previous value, so
-              the drain is visible rather than already-drained. */}
           <div
             className="hp"
             style={{ width: `${pct}%`, background: hpColour(mon.hp, mon.maxHp) }}

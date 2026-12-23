@@ -5,8 +5,7 @@ import { detectPlatform, type Platform } from './platform.ts'
 const RELEASES =
   'https://api.github.com/repos/ChristopherScot/pokemon/releases?per_page=30'
 
-// The list, not releases/latest: this repository releases several tools,
-// and GitHub's Latest is whichever of them released most recently.
+// The latest release may belong to a different tool.
 const ALL_RELEASES = 'https://github.com/ChristopherScot/pokemon/releases'
 
 type Tool = { prefix: string; name: string; blurb: string; icon: React.ReactNode }
@@ -62,7 +61,6 @@ export function pickLinks(releases: Release[], plat: Platform): Link[] {
   return links
 }
 
-// "pokedex-cli/v0.1.3" -> "v0.1.3": the tool is already named beside it.
 function versionOf(tag: string): string {
   return tag.slice(tag.lastIndexOf('/') + 1)
 }
@@ -83,7 +81,7 @@ export function Downloads() {
         const links = pickLinks(releases as Release[], plat)
         if (links.length) setState({ plat, links })
       } catch {
-        // Offline, rate limited, or blocked. Stay hidden.
+        // Leave the footer hidden if we can't fetch or read the GitHub releases.
       }
     })()
     return () => { live = false }
@@ -94,9 +92,6 @@ export function Downloads() {
   return (
     <footer id="downloads">
       <h2>Play from a terminal</h2>
-      {/* Each tool carries its OWN version, because they are not
-          released together - one line naming a single version would be
-          wrong for whichever tool is not on it. */}
       <p className="sub">for {state.plat.label}</p>
       <div className="dl-row" id="dl-row">
         {state.links.map(({ tool, url, tag }) => (
@@ -109,9 +104,6 @@ export function Downloads() {
           </a>
         ))}
       </div>
-      {/* The escape hatch. This footer only appears for a platform we
-          build for, so anyone else - Windows, or a machine we guessed
-          wrong about - needs a way to the full list. */}
       <p className="dl-other">
         <a href={ALL_RELEASES}
            target="_blank" rel="noopener">All downloads &amp; other platforms</a>

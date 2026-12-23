@@ -39,8 +39,6 @@ export function Card({
           <li key={m.name}>
             <span>{m.name}</span>
             <span className="move-type" style={{ color: colour(m.type) }}>{m.type}</span>
-            {/* Status moves have power 0, which reads as a bug rather
-                than "deals no damage" - a dash, as the CLI prints. */}
             <b>{m.power || '—'}</b>
           </li>
         ))}

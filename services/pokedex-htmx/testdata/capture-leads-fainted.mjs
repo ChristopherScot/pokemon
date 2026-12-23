@@ -1,7 +1,5 @@
-// Recaptures leads-fainted.json from a running API: ash (rattata, pikachu,
-// onix) against misty (weedle, psyduck, caterpie), stopped on ash's turn once
-// both leads have fainted and nobody else has. Run it against a fresh API,
-// where the names ash and misty are free:
+// Capture Ash's turn after both leads faint and all other Pokémon survive.
+// Use a fresh in-memory API so ash and misty are available.
 //   API=http://127.0.0.1:3000 node testdata/capture-leads-fainted.mjs > testdata/leads-fainted.json
 const API = process.env.API ?? 'http://127.0.0.1:3000'
 
@@ -22,8 +20,6 @@ const tokens = {
 const { id } = await call('POST', '/battles', tokens.ash, { team: ['rattata', 'pikachu', 'onix'] })
 await call('POST', `/battles/${id}/join`, tokens.misty, { team: ['weedle', 'psyduck', 'caterpie'] })
 
-// Each side attacks the other's lead with its strongest move while the lead
-// stands, and otherwise the last pokemon it may target.
 for (let turn = 0; turn < 40; turn++) {
   const b = await call('GET', `/battles/${id}`)
   if (b.status !== 'active') break

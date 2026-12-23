@@ -49,7 +49,6 @@ func TestHPDrainsTowardsTheServerValueAndStops(t *testing.T) {
 		[]api.BattlePokemon{mon("bulbasaur", 100, 100, false)},
 		[]api.BattlePokemon{mon("pikachu", 100, 100, false)}))
 
-	// Server says the opponent took a big hit.
 	bs.applyBattle(twoSided(2,
 		[]api.BattlePokemon{mon("bulbasaur", 100, 100, false)},
 		[]api.BattlePokemon{mon("pikachu", 40, 100, false)}))
@@ -186,7 +185,7 @@ func TestRowsAlignWhateverTheStyling(t *testing.T) {
 	bs := testBattleState(t)
 	team := []api.BattlePokemon{
 		mon("mew", 100, 100, false),
-		mon("charmander", 0, 100, true), // fainted: strikethrough
+		mon("charmander", 0, 100, true),
 		mon("bulbasaur", 50, 100, false),
 	}
 	bs.applyBattle(twoSided(1, team, team))
@@ -221,7 +220,6 @@ func TestImpactsFlashAndExpire(t *testing.T) {
 	if len(bs.impacts) != 1 {
 		t.Fatalf("got %d impacts, want 1", len(bs.impacts))
 	}
-	// The flashing row must actually differ from a calm one.
 	flashing := bs.monLine(1, 0, hit.Sides[1].Team[0], false)
 	for i := 0; i < impactLife+2; i++ {
 		bs.advance()

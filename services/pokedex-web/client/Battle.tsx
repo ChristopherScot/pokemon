@@ -95,8 +95,6 @@ export function BattleBoard({ battle: b, me }: { battle: Battle; me: string }) {
               </button>
             ))}
           </div>
-          {/* Its own row, red and right-aligned: this ENDS the turn,
-              and it used to look like a fifth move. */}
           <div className="commit">
             <button id="go" type="button" onClick={send} disabled={sending}>
               {sending ? 'attacking…' : `attack ${theirs.team[picked.target]?.name ?? ''}`}

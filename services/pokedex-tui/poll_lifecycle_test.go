@@ -9,20 +9,9 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-// An attack's reply must not start a second poll chain.
-//
-// pollBattle and attack both return a battleMsg, and the handler
-// re-armed pollBattle on every one it saw. So each turn added a
-// permanent poll chain on top of the one already running - they never
-// merged and never stopped. Ten turns meant eleven GETs a second
-// against the API, growing for as long as the battle lasted.
 func TestAnAttackReplyDoesNotStartAnotherPollChain(t *testing.T) {
 	m := modelInBattle(t)
 
-	// The reply to an attack: not polled. It may legitimately return a
-	// tick to animate the damage - what it must not return is another
-	// pollBattle. Counting the battleMsgs that come back distinguishes
-	// them: a poll produces one, a tick produces a frameMsg.
 	_, cmd := m.Update(battleMsg{id: "abc", battle: battleAt(2), polled: false})
 	if polls := pollsIn(cmd); polls != 0 {
 		t.Errorf("an attack reply armed %d poll(s), want 0 - re-arming here adds "+
@@ -30,9 +19,6 @@ func TestAnAttackReplyDoesNotStartAnotherPollChain(t *testing.T) {
 	}
 }
 
-// pollsIn runs a command and reports how many battleMsgs it yields,
-// which is how many poll chains it just armed. A tick yields a
-// frameMsg instead and does not count.
 func pollsIn(cmd tea.Cmd) int {
 	if cmd == nil {
 		return 0
@@ -51,7 +37,6 @@ func pollsIn(cmd tea.Cmd) int {
 	return 0
 }
 
-// The poll chain itself must keep going, or the battle freezes.
 func TestAPollReplyKeepsPolling(t *testing.T) {
 	m := modelInBattle(t)
 	_, cmd := m.Update(battleMsg{id: "abc", battle: battleAt(2), polled: true})
@@ -61,12 +46,8 @@ func TestAPollReplyKeepsPolling(t *testing.T) {
 	}
 }
 
-// One failed poll is not a dead battle.
-//
-// maxPollMisses is 5, but err was set on the first miss and the view
-// short-circuits on it - so miss 1 of 5 replaced the whole battle with
-// "battle error, press esc to go back", and the remaining four were
-// invisible to a player who had already been told it was broken.
+// Setting battle.err on the first miss would replace the board with an
+// error message while the client still has retries left.
 func TestOneMissedPollKeepsTheBattleOnScreen(t *testing.T) {
 	m := modelInBattle(t)
 	out, _ := m.Update(battleMsg{id: "abc", err: errors.New("connection reset"), polled: true})
@@ -87,7 +68,6 @@ func TestOneMissedPollKeepsTheBattleOnScreen(t *testing.T) {
 	}
 }
 
-// And the budget still runs out.
 func TestEnoughMissedPollsGivesUp(t *testing.T) {
 	m := modelInBattle(t)
 	var out tea.Model = m
@@ -104,8 +84,6 @@ func TestEnoughMissedPollsGivesUp(t *testing.T) {
 	}
 }
 
-// modelInBattle is a model sitting in an active battle, built the way
-// the existing battle tests build one.
 func modelInBattle(t *testing.T) model {
 	t.Helper()
 	bs := testBattleState(t)
@@ -119,18 +97,8 @@ func battleAt(version int) *api.Battle {
 		[]api.BattlePokemon{mon("onix", 95, 95, false)})
 }
 
-// A poll for a battle you have left must not land on the one you
-// joined next.
-//
-// tea.Cmd cannot be cancelled, so pressing esc does not stop the
-// poll - its reply still arrives about a second later. The handler
-// only checked that SOME battle was open, so joining a new battle
-// inside that window applied the old battle's HP, teams and log to
-// the new one, under the new battle's id. The foreign Version also
-// overwrote `seen`, so genuine updates at lower versions stopped
-// animating for the rest of the game.
 func TestAReplyForAnAbandonedBattleIsDropped(t *testing.T) {
-	m := modelInBattle(t) // in battle "abc"
+	m := modelInBattle(t)
 
 	stale := twoSided(9,
 		[]api.BattlePokemon{mon("snorlax", 10, 200, false)},
@@ -154,24 +122,15 @@ func TestAReplyForAnAbandonedBattleIsDropped(t *testing.T) {
 	}
 }
 
-// Only one frame chain runs at a time.
-//
-// frameMsg re-arms itself while advance() reports movement, and a
-// version bump used to schedule another tick with nothing checking
-// whether one was already running. Both chains called advance(), so
-// HP drained and floats expired at double speed - and faster still
-// the more turns were played, because each bump could add another.
 func TestASecondVersionBumpDoesNotDoubleTheFrameRate(t *testing.T) {
 	m := modelInBattle(t)
 
-	// First bump: starts animating.
 	out, _ := m.Update(battleMsg{id: "abc", polled: true, battle: battleAt(2)})
 	first := out.(model)
 	if !first.animating {
 		t.Fatal("the first version bump did not start a frame chain")
 	}
 
-	// Second bump while it is still running: must not start another.
 	out2, cmd := first.Update(battleMsg{id: "abc", polled: true, battle: battleAt(3)})
 	if ticksIn(cmd) != 0 {
 		t.Error("a version bump during an animation started a second frame " +
@@ -182,7 +141,6 @@ func TestASecondVersionBumpDoesNotDoubleTheFrameRate(t *testing.T) {
 	}
 }
 
-// ticksIn reports how many frame chains a command starts.
 func ticksIn(cmd tea.Cmd) int {
 	if cmd == nil {
 		return 0

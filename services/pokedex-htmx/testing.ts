@@ -1,10 +1,6 @@
-// What the tests share.
-
 export type Radio = { name: string; value: number; checked: boolean }
 
-// The radios the turn form submits, read from rendered markup the way a
-// browser reads it: a radio belongs to the form only if it carries
-// form="turn", in whatever order its attributes come.
+// Match form="turn" because the radios sit outside the form.
 export function turnRadios(html: string): Radio[] {
   const out: Radio[] = []
   for (const [tag] of html.matchAll(/<input\b[^>]*>/g)) {
@@ -16,8 +12,7 @@ export function turnRadios(html: string): Radio[] {
   return out
 }
 
-// What the turn form sends, read from rendered markup the way a browser
-// builds it: every checked radio and hidden input that carries form="turn".
+// Collect the checked radios and hidden fields linked to the turn form.
 export function turnFormData(html: string): Record<string, string> {
   const out: Record<string, string> = {}
   for (const [tag] of html.matchAll(/<input\b[^>]*>/g)) {

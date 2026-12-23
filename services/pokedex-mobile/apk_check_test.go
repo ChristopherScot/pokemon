@@ -9,43 +9,31 @@ import (
 	"testing"
 )
 
-// javaHome is what JAVA_HOME holds in a case, which decides the javac
-// gogio compiles with.
 type javaHome int
 
 const (
-	noJavaHome  javaHome = iota // unset: gogio uses the javac on PATH
-	jreJavaHome                 // a runtime with no bin/javac
-	jdkJavaHome                 // a JDK whose bin/javac works
+	noJavaHome javaHome = iota
+	jreJavaHome
+	jdkJavaHome
 )
 
-// sdkLayout is what the stand-in Android SDK holds.
 type sdkLayout int
 
 const (
-	fullSDK          sdkLayout = iota // build-tools and a platform gogio uses
-	noBuildTools                      // a platform, no build-tools
-	noPlatform                        // build-tools, no platforms
-	unusablePlatform                  // build-tools, and only a platform gogio skips
+	fullSDK sdkLayout = iota
+	noBuildTools
+	noPlatform
+	unusablePlatform
 )
 
-// `make apk-check` is judged by its exit status: a check that prints a
-// problem and exits 0 passes in every script and CI step that runs it.
-// It runs a copy of this directory's Makefile with stand-in tools first
-// on PATH, so the machine's own JDK and Android SDK do not decide the
-// result. The NDK is not covered: apk-check leaves it to gogio.
 func TestAPKCheckFailsWhenAToolIsMissingOrTooOld(t *testing.T) {
 	if _, err := exec.LookPath("make"); err != nil {
 		t.Skipf("make not installed: %v", err)
 	}
-	// The Makefile names this path in SHELL; a bash elsewhere on PATH
-	// would not be the one make runs.
 	if _, err := os.Stat("/bin/bash"); err != nil {
 		t.Skipf("no /bin/bash, which the Makefile's SHELL names: %v", err)
 	}
-	// Read by the test, not only by make: go test caches a result
-	// against the files the test process opens, so this is what makes a
-	// change to the Makefile alone run the test again.
+	// Read the Makefile here so a change to it invalidates Go's test cache.
 	makefile, err := os.ReadFile("Makefile")
 	if err != nil {
 		t.Fatal(err)
@@ -57,15 +45,13 @@ func TestAPKCheckFailsWhenAToolIsMissingOrTooOld(t *testing.T) {
 	)
 	cases := []struct {
 		name     string
-		java     string // body of the stand-in java on PATH
-		javac    string // body of the stand-in javac on PATH
+		java     string
+		javac    string
 		javaHome javaHome
 		sdk      sdkLayout
 		wantOK   bool
 	}{
 		{
-			// macOS ships /usr/bin/java and /usr/bin/javac whether or
-			// not a JDK is installed.
 			name:   "java and javac stubs without a JDK",
 			java:   cannotRun,
 			javac:  cannotRun,
@@ -80,7 +66,6 @@ func TestAPKCheckFailsWhenAToolIsMissingOrTooOld(t *testing.T) {
 			wantOK: false,
 		},
 		{
-			// d8 is Java 11 bytecode, so 11 builds an APK.
 			name:   "JDK 11",
 			java:   `echo 'openjdk version "11.0.22" 2024-01-16' >&2`,
 			javac:  works,
@@ -95,8 +80,6 @@ func TestAPKCheckFailsWhenAToolIsMissingOrTooOld(t *testing.T) {
 			wantOK: false,
 		},
 		{
-			// gogio compiles against platforms/android-NN; it stops
-			// before building anything when there is none.
 			name:   "SDK without a platform",
 			java:   jdk17,
 			javac:  works,
@@ -104,7 +87,6 @@ func TestAPKCheckFailsWhenAToolIsMissingOrTooOld(t *testing.T) {
 			wantOK: false,
 		},
 		{
-			// gogio skips a platform whose suffix is not a number.
 			name:   "SDK whose only platform gogio skips",
 			java:   jdk17,
 			javac:  works,
@@ -112,8 +94,6 @@ func TestAPKCheckFailsWhenAToolIsMissingOrTooOld(t *testing.T) {
 			wantOK: false,
 		},
 		{
-			// gogio uses $JAVA_HOME/bin/javac when JAVA_HOME is set,
-			// so a javac on PATH does not save it.
 			name:     "JAVA_HOME is a runtime without javac",
 			java:     jdk17,
 			javac:    works,
@@ -130,8 +110,6 @@ func TestAPKCheckFailsWhenAToolIsMissingOrTooOld(t *testing.T) {
 			wantOK:   true,
 		},
 		{
-			// A Java runtime without a compiler, and JAVA_HOME unset:
-			// gogio falls back to the javac on PATH, which cannot run.
 			name:   "Java runtime on PATH, javac a stub",
 			java:   jdk17,
 			javac:  cannotRun,
@@ -179,8 +157,7 @@ func TestAPKCheckFailsWhenAToolIsMissingOrTooOld(t *testing.T) {
 				}
 			}
 
-			// An empty directory, so a Makefile.local beside the real
-			// Makefile cannot change what it checks.
+			// Keep a developer's Makefile.local out of the test.
 			dir := t.TempDir()
 			if err := os.WriteFile(filepath.Join(dir, "Makefile"), makefile, 0o644); err != nil {
 				t.Fatal(err)
@@ -218,7 +195,6 @@ func writeStub(t *testing.T, dir, name, body string) {
 	}
 }
 
-// envWithout is the test process's environment minus the named variables.
 func envWithout(names ...string) []string {
 	var env []string
 	for _, kv := range os.Environ() {

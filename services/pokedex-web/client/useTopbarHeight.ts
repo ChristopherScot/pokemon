@@ -1,8 +1,7 @@
 import { useEffect, useRef } from 'react'
 
 /**
- * Publishes the topbar's real height as --topbar-h. Uses ResizeObserver because
- * the topbar changes height on internal text reflow, which fires no resize event.
+ * Update --topbar-h when text wraps, even if the window size stays the same.
  */
 export function useTopbarHeight() {
   const ref = useRef<HTMLElement>(null)

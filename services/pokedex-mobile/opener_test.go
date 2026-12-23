@@ -10,16 +10,12 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/battleclient"
 )
 
-// openerServer is a pokedex holding battle b1, which ash opens. It answers
-// with the server's own shapes: waiting has one side and no turn, and the
-// join adds the second side, bumps the version and gives the opener the
-// first move. Once swept, b1 is gone, as a battle nobody joins is after a day.
 type openerServer struct {
 	url    string
 	joined atomic.Bool
 	swept  atomic.Bool
 	turns  atomic.Int32
-	gets   atomic.Int32 // requests for b1
+	gets   atomic.Int32
 }
 
 func newOpenerServer(t *testing.T) *openerServer {
@@ -59,7 +55,6 @@ func newOpenerServer(t *testing.T) *openerServer {
 
 func (s *openerServer) join() { s.joined.Store(true) }
 
-// openerHarness signs ash in against s, on the team screen with a team picked.
 func openerHarness(t *testing.T, s *openerServer) *harness {
 	t.Helper()
 	h := newHarness(t)
@@ -71,7 +66,6 @@ func openerHarness(t *testing.T, s *openerServer) *harness {
 	return h
 }
 
-// openABattle taps Start battle, returning once the battle is on screen.
 func openABattle(t *testing.T, h *harness) {
 	t.Helper()
 	h.tapOn("Start battle")
@@ -80,7 +74,6 @@ func openABattle(t *testing.T, h *harness) {
 	}
 }
 
-// offered reports whether a control described desc is on screen, for frameUntil.
 func (h *harness) offered(desc string) func() bool {
 	return func() bool {
 		_, ok := h.find(desc)
@@ -88,8 +81,6 @@ func (h *harness) offered(desc string) func() bool {
 	}
 }
 
-// The trainer who opens a battle waits on a one-sided battle until someone
-// joins, then plays the first turn.
 func TestTheOpenerPlaysOnceSomeoneJoins(t *testing.T) {
 	s := newOpenerServer(t)
 	h := openerHarness(t, s)
@@ -104,7 +95,6 @@ func TestTheOpenerPlaysOnceSomeoneJoins(t *testing.T) {
 	h.shot("battle-opened")
 
 	s.join()
-	// Watch polls once per battleclient.PollInterval, so the join lands within a few.
 	if !h.frameUntil(5*time.Second, h.offered("choose Pikachu")) {
 		t.Fatalf("misty joined but the opener was never offered a move; battle version %d, visible: %v",
 			h.ui.battle.Version, h.visible())
@@ -117,9 +107,6 @@ func TestTheOpenerPlaysOnceSomeoneJoins(t *testing.T) {
 	}
 }
 
-// Going back to the lobby from a battle nobody has joined keeps it. The
-// server holds it open either way, allows one per trainer, and has no way
-// to withdraw it, so the app is the opener's only way back to it.
 func TestGoingBackToTheLobbyKeepsAWaitingBattle(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -127,7 +114,6 @@ func TestGoingBackToTheLobbyKeepsAWaitingBattle(t *testing.T) {
 	}{
 		{"button", func(h *harness) { h.tapOn("Back to lobby") }},
 		{"back_key", func(h *harness) {
-			// Up to two presses, so a screen that asks for confirmation first still gets left.
 			for i := 0; i < 2 && h.ui.screen == screenBattle; i++ {
 				h.pressBack()
 			}
@@ -159,9 +145,6 @@ func TestGoingBackToTheLobbyKeepsAWaitingBattle(t *testing.T) {
 	}
 }
 
-// A battle nobody has joined is kept when the opener goes back to the lobby,
-// so it stays watched from whichever tab they are on, however long the wait,
-// and the join takes them to it to play the first move.
 func TestAJoinWhileYouAreOnAnotherTabTakesYouToTheBattle(t *testing.T) {
 	const watchTimeout = 200 * time.Millisecond
 	s := newOpenerServer(t)
@@ -175,7 +158,6 @@ func TestAJoinWhileYouAreOnAnotherTabTakesYouToTheBattle(t *testing.T) {
 	if h.ui.screen != screenTeam {
 		t.Fatalf("the Team tab went to %v", h.ui.screen)
 	}
-	// Outlast the watch started on the battle screen, as a long wait would.
 	h.framesFor(5 * watchTimeout)
 	if h.ui.screen != screenTeam {
 		t.Fatalf("nobody has joined, yet the app left the Team tab for %v", h.ui.screen)
@@ -191,10 +173,8 @@ func TestAJoinWhileYouAreOnAnotherTabTakesYouToTheBattle(t *testing.T) {
 	}
 }
 
-// A battle nobody joined is swept by the server after a day, and the app,
-// which keeps it, then gets an error at once on every watch. A failing watch
-// still asks no more than a healthy one, once a second, on whatever screen
-// the opener is.
+// Even a fast 404 for an expired battle must leave a poll interval between
+// requests.
 func TestAWatchOnASweptBattleAsksAtMostOnceASecond(t *testing.T) {
 	const wait = 3 * time.Second
 	s := newOpenerServer(t)

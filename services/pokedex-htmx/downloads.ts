@@ -3,8 +3,7 @@ import { esc } from './types.ts'
 const RELEASES =
   'https://api.github.com/repos/ChristopherScot/pokemon/releases?per_page=30'
 
-// The list, not releases/latest: this repository releases several tools,
-// and GitHub's Latest is whichever of them released most recently.
+// The latest release may belong to a different tool.
 const ALL_RELEASES = 'https://github.com/ChristopherScot/pokemon/releases'
 
 type Tool = { prefix: string; name: string; blurb: string; icon: string }
@@ -44,9 +43,8 @@ export function pickLinks(releases: Release[], os: string, arch: string): Link[]
     for (const release of releases) {
       if (release.draft || release.prerelease) continue
       const asset = (release.assets ?? []).find((a) => a.name === tool.prefix + want)
-      // Scheme-checked because esc() does not block `javascript:` URLs.
+      // Escaping HTML doesn't prevent a javascript: URL. Accept HTTPS links only.
       if (asset && asset.browser_download_url.startsWith('https://')) {
-        // Strip the monorepo namespace: "pokedex-cli/v0.1.3" → "v0.1.3".
         const tag = release.tag_name.includes('/')
           ? release.tag_name.slice(release.tag_name.lastIndexOf('/') + 1)
           : release.tag_name
@@ -72,8 +70,6 @@ export async function downloadsFooter(
   try {
     const res = await fetchImpl(RELEASES, {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'pokedex-htmx' },
-      // Every page load fires this once, so a blackholed connection must not
-      // park the handler for minutes; abort degrades to no footer via catch.
       signal: AbortSignal.timeout(3000),
     })
     if (!res.ok) return ''
@@ -89,14 +85,12 @@ export async function downloadsFooter(
   const row = links.map(({ tool, url, tag }) =>
     `<a class="dl" href="${esc(url)}" download>${tool.icon}<span>` +
     `<span class="dl-name">${esc(tool.name)}</span><br>` +
-    // Tools have independent versions, so each carries its own tag.
     `<span class="dl-meta">${esc(tool.blurb)} · ${esc(tag)}</span></span></a>`).join('')
 
   return `<footer id="downloads">` +
     `<h2>Play from a terminal</h2>` +
     `<p class="sub">for ${esc(label(os, arch))}</p>` +
     `<div class="dl-row" id="dl-row">${row}</div>` +
-    // Escape hatch for unsupported platforms.
     `<p class="dl-other"><a href="${ALL_RELEASES}"` +
     ` target="_blank" rel="noopener">All downloads &amp; other platforms</a></p>` +
     `</footer>`

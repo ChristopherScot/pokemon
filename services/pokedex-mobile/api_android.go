@@ -2,5 +2,5 @@
 
 package main
 
-// Separate file, not a runtime switch, so a desktop default cannot be compiled into the APK.
+// Android uses the deployed API because loopback points to the phone.
 const defaultAPI = "https://pokemon.home.chrisscotmartin.com/api"

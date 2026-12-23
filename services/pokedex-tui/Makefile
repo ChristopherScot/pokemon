@@ -1,12 +1,5 @@
-# pokedex-tui
-#
-# Copied from homelabctl's go-tui template and kept by hand since.
-# Nothing regenerates it, so a template fix arrives only when someone
-# carries it across: by hand, or by running `homelabctl init
-# --overwrite Makefile` and reviewing the diff, since that replaces the
-# whole file and drops what differs here. The API client it uses is
-# generated in ../pokedex; regenerate it with `make regen` from the
-# repository root.
+# Run make regen at the repository root to rebuild the API client. Here it
+# only tidies this module.
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -24,13 +17,10 @@ ifneq (,$(wildcard Makefile.local))
 	@$(MAKE) --no-print-directory help-local 2>/dev/null || true
 endif
 
-# `go build ./...` compiles every package and throws the binary away, so
-# -o and the package are load-bearing.
 .PHONY: build
 build:
 	go build -o pokedex-tui .
 
-# -race matches CI.
 .PHONY: test
 test:
 	go vet ./...
@@ -49,6 +39,4 @@ clean:
 	go clean
 	rm -f pokedex-tui
 
-# Optional: a Makefile.local beside this file adds targets of your own;
-# define help-local there to list them in `make help`.
 -include Makefile.local

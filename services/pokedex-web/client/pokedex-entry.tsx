@@ -1,4 +1,3 @@
-// The pokedex page's entry point.
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
@@ -16,7 +15,7 @@ const boot = JSON.parse(
 }
 
 let resume = ''
-try { resume = sessionStorage.getItem('pokedex.battle') ?? '' } catch { /* private mode */ }
+try { resume = sessionStorage.getItem('pokedex.battle') ?? '' } catch { /* Storage is optional. */ }
 
 const root = document.getElementById('root')
 if (root) {

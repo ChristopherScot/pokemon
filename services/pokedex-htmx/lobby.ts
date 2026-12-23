@@ -6,8 +6,7 @@ import { esc } from './types.ts'
 
 export type Trainer = { name: string; token: string }
 
-// Stable row id per battle so morph leaves an unchanged row alone and its
-// fadeIn does not re-run each poll.
+// Use the battle ID so unchanged rows don't fade in again.
 export function waitingRows(waiting: WaitingBattle[]): string {
   return waiting.length === 0
     ? `<p class="sub">nobody is waiting. open one below and share the link.</p>`
@@ -19,7 +18,6 @@ export function waitingRows(waiting: WaitingBattle[]): string {
         `</div>`).join('')
 }
 
-// Rows and container are separate so the poll route can send the rows alone.
 export function waitingList(waiting: WaitingBattle[]): string {
   return `<div id="waiting" hx-get="/battle/waiting" hx-trigger="every 3s [!document.hidden]"` +
     ` hx-sync="this:replace" hx-target="this" hx-swap="morph:innerHTML">` +
@@ -39,8 +37,8 @@ export function lobbyPage(
   { me, waiting, error = '', renaming = false }:
   { me: Trainer | null; waiting: WaitingBattle[]; error?: string; renaming?: boolean },
 ): string {
-  // Always reachable: a deploy invalidates API-side trainer tokens while the
-  // cookie survives, so "not you?" must be available even with a cookie.
+  // A cookie can outlive an in-memory registration. Keep "not you?"
+  // available so the player can register again.
   const who = me
     ? `you are <strong>${esc(me.name)}</strong> · <a href="/">back to the pokedex</a> · ` +
       `<button type="button" class="linkish" hx-get="/battle/rename" ` +

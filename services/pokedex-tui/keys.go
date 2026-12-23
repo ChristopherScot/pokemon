@@ -139,7 +139,6 @@ func (m model) teamKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "tab":
 		return m, m.startBattle()
 	}
-	// Everything else drives the list, so filtering works while picking.
 	var cmd tea.Cmd
 	m.list, cmd = m.list.Update(msg)
 	return m, cmd
@@ -155,14 +154,10 @@ func (m model) battleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "esc":
 		m.screen = screenLobby
 		m.battle = nil
-		// Clear it, like every other transition into the lobby does.
-		// An error raised in the battle - a refused turn, say - used to
-		// follow the player out and render under the lobby.
 		m.status = ""
 		return m, fetchLobby(m.bc)
 	}
 
-	// Nothing below changes anything unless it is this player's move.
 	if bs.battle == nil || !m.bc.MyTurn(bs.battle) {
 		return m, nil
 	}
@@ -215,24 +210,8 @@ func (m model) battleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// nextPick and prevPick move a cursor to the next Pokemon it may
-// select, using the server's own answer for what that means.
-//
-// The predicate is a parameter because the two cursors ask DIFFERENT
-// questions, and using one for both broke the target cursor
-// completely. The server publishes
-//
-//	CanAct:        sideActive && c.canAct()
-//	CanBeTargeted: !sideActive && c.canBeTargeted()
-//
-// so the two are mutually exclusive: every Pokemon on the opposing
-// side has CanAct false, always. A target cursor gated on CanAct
-// found nothing selectable and never moved - you could not attack the
-// opponent's second or third Pokemon at all.
-//
-// Either way it is the server's verdict rather than !Fainted, which
-// is the input the server used and would be a second copy of the rule
-// here.
+// Keep the current index if no slot qualifies. Check targets with
+// CanBeTargeted because CanAct is false for the entire opposing team.
 func nextPick(team []api.BattlePokemon, i int, selectable func(api.BattlePokemon) bool) int {
 	for step := 1; step <= len(team); step++ {
 		j := (i + step) % len(team)

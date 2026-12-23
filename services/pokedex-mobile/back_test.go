@@ -6,10 +6,6 @@ import (
 	"gioui.org/widget"
 )
 
-// These press back the way Android does, through the router, because what
-// Android does next depends on Gio's answer, not on what the app's handler
-// decides: see pressBack.
-
 func backHarness(t *testing.T, on screen) *harness {
 	t.Helper()
 	h := newHarness(t)
@@ -20,9 +16,6 @@ func backHarness(t *testing.T, on screen) *harness {
 	return h
 }
 
-// The Pokedex and the register screen are where the app starts, so back
-// there is Android's and takes the app off screen, also while typing in
-// their text field.
 func TestBackOnAScreenTheAppStartsOnLeavesTheApp(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -50,8 +43,6 @@ func TestBackOnAScreenTheAppStartsOnLeavesTheApp(t *testing.T) {
 	}
 }
 
-// Back from any other screen goes to the Pokedex rather than out of the
-// app, and the press after it leaves.
 func TestBackGoesToThePokedexAndThenLeaves(t *testing.T) {
 	for _, from := range []screen{screenLobby, screenTeam} {
 		t.Run(from.String(), func(t *testing.T) {
@@ -69,8 +60,7 @@ func TestBackGoesToThePokedexAndThenLeaves(t *testing.T) {
 	}
 }
 
-// Reaching the Pokedex by a tap rather than by back leaves back there to
-// Android just the same.
+// A tap can also bring the player to the Pokédex in the last frame.
 func TestBackLeavesTheAppOnThePokedexReachedByATap(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -115,7 +105,6 @@ func TestBackConfirmsBeforeLeavingABattle(t *testing.T) {
 	}
 }
 
-// Mid-turn, back undoes the selection so the gesture agrees with the on-screen Back button.
 func TestBackUndoesASelectionFirst(t *testing.T) {
 	h := backHarness(t, screenBattle)
 	h.ui.battle = testBattle("ash", "misty")
@@ -133,9 +122,6 @@ func TestBackUndoesASelectionFirst(t *testing.T) {
 	}
 }
 
-// handleBack is safe to call on any screen, not only from claimBack: where
-// back is Android's it leaves the screen alone, so no caller can skip
-// registration by sending the register screen to the Pokedex.
 func TestHandleBackLeavesAScreenWhereBackIsAndroids(t *testing.T) {
 	for _, on := range []screen{screenBrowse, screenRegister} {
 		a := newUI(nil)

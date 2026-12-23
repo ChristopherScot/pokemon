@@ -33,7 +33,6 @@ func TestAPolledFailureLeavesTheStatusAlone(t *testing.T) {
 	}
 }
 
-// An explicit refresh that fails SHOULD say so - the user asked.
 func TestAnAskedForFailureIsReported(t *testing.T) {
 	m := model{screen: screenLobby, bc: &battleclient.Client{}, status: "important"}
 	got, _ := m.Update(lobbyMsg{err: errTest})

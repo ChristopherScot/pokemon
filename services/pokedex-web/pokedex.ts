@@ -154,10 +154,6 @@ export function page(
   .empty { color:var(--dim); padding:32px 0; }
 </style>
 </head><body>
-  <!-- React mounts here. The pokedex itself is shipped in the boot
-       island rather than fetched again by the browser: the server
-       already has it, and a second round trip would leave the grid
-       empty on first paint. -->
   <div id="root"></div>
 
 <script type="application/json" id="boot">${island({ pokemon, types, active, join })}</script>
@@ -172,8 +168,7 @@ export function register(app: FastifyInstance, client: PokedexClient) {
     const active = typeof request.query.type === 'string' ? request.query.type : ''
     const join = typeof request.query.join === 'string' ? request.query.join : ''
 
-    // Every page, not the first: the dex outgrew one page, and a
-    // single listPokemon would silently show part of it.
+    // The API paginates the Pokédex. Collect all pages for local name search.
     const collect = async () => {
       const out: Pokemon[] = []
       for await (const mon of listPokemonIter({ client, query: active ? { type: active } : {} })) {
@@ -186,9 +181,6 @@ export function register(app: FastifyInstance, client: PokedexClient) {
     try {
       ;[pokemon, typeList] = await Promise.all([collect(), listTypes({ client })])
     } catch (err) {
-      // Not only unreachable: collect() throws for a server that
-      // answered an error too, where the single call used to report
-      // that through list.error.
       request.log.error({ err }, 'pokedex request failed')
       return reply.code(502).type('text/plain').send('pokedex API unavailable\n')
     }

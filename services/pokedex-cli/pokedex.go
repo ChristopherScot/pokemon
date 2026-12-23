@@ -15,13 +15,6 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/battleclient"
 )
 
-// battleclient.DefaultAPI, not a fourth copy of the hostname.
-//
-// The literal lived here, in battleclient, in the TUI and in the
-// mobile app - four files across three modules, and moving the
-// deployment meant finding all four with nothing failing if you
-// missed one. The CLI already imports battleclient, so it can simply
-// ask.
 func baseURL() string {
 	if u := strings.TrimSpace(os.Getenv("POKEDEX_URL")); u != "" {
 		return u
@@ -30,8 +23,6 @@ func baseURL() string {
 }
 
 func client() (*api.Client, error) {
-	// api.New, not api.NewClient: ogen's own constructor installs no
-	// timeout and no retries.
 	return api.New(baseURL(), "pokedex-cli")
 }
 
@@ -45,7 +36,7 @@ func pokemonCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "pokemon",
-		Short: "list pokemon, optionally filtered by type",
+		Short: "list Pokémon, optionally filtered by type",
 		Args:  cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			c, err := client()
@@ -60,16 +51,8 @@ func pokemonCmd() *cobra.Command {
 				params.Type = api.NewOptString(typ)
 			}
 
-			// --limit is a total, not a page size, and is not sent to
-			// the server: the spec rejects a limit above its maximum
-			// rather than clamping, so --limit 60 would 400 where it
-			// should print 60 across two pages.
-			//
-			// Sending it when it IS under that maximum would spare
-			// serializing a full page to print five rows, but the
-			// maximum is not reachable from the generated client
-			// (oapi-clientgen#38) and a copy of it here would 400 every
-			// request the day the spec moved.
+			// --limit caps the total across pages. It can exceed the API page
+			// size.
 			var shown []api.Pokemon
 			for mon, err := range c.ListPokemonIter(ctx, params) {
 				if err != nil {
@@ -95,7 +78,7 @@ func pokemonCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&typ, "type", "", "only pokemon of this type, e.g. fire")
+	cmd.Flags().StringVar(&typ, "type", "", "show only Pokémon of this type, such as fire")
 	cmd.Flags().IntVar(&limit, "limit", 0, "print at most this many (0 = all)")
 	_ = cmd.RegisterFlagCompletionFunc("type", func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
 		names, err := typeNames()
@@ -110,7 +93,7 @@ func pokemonCmd() *cobra.Command {
 func showCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "show <name>",
-		Short: "show one pokemon in detail",
+		Short: "show details for one Pokémon",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			c, err := client()
@@ -142,7 +125,7 @@ func showCmd() *cobra.Command {
 func typesCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "types",
-		Short: "list every type in the pokedex",
+		Short: "count Pokémon by type",
 		Args:  cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			c, err := client()
@@ -182,7 +165,6 @@ func printCard(p api.Pokemon) {
 	for _, m := range p.Moves {
 		power := fmt.Sprintf("%d", m.Power)
 		if m.Power == 0 {
-			// A status move deals no damage; printing 0 reads as a bug.
 			power = "-"
 		}
 		fmt.Fprintf(w, "  \t%s\t%s\t%s\n", m.Name, m.Type, power)

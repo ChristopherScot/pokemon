@@ -15,7 +15,6 @@ after(() => app.close())
 
 const req = (cookie: string) => ({ headers: { cookie } }) as never
 
-// A cookie ships on every request, so a parse failure sticks until cleared.
 test('a malformed resume cookie does not break the page', async () => {
   const res = await app.inject({ method: 'GET', url: '/', headers: { cookie: 'battle=%zz' } })
   assert.notEqual(res.statusCode, 500)
@@ -29,10 +28,8 @@ test('a trainer cookie that is not a trainer is no trainer', () => {
   assert.deepEqual(ok, { name: 'ash', token: 't' })
 })
 
-// The API accepts three-of-a-kind, so dedupe has to happen here.
 test('a team cannot be three of the same pokemon', () => {
   assert.deepEqual(readTeam(['pikachu', 'pikachu', 'pikachu']), ['pikachu'])
-  // Dedupe BEFORE the cap, or a,a,b,c silently loses c.
   assert.deepEqual(readTeam(['a', 'a', 'b', 'c']), ['a', 'b', 'c'])
   assert.deepEqual(readTeam(['a', 'b', 'c', 'd']), ['a', 'b', 'c'])
   assert.deepEqual(readTeam(undefined), [])
@@ -49,10 +46,6 @@ test('a turn index is always one the board could have produced', () => {
     { attacker: 2, move: 3, target: 1 })
 })
 
-// The routes against a stand-in API that answers with a battle captured from
-// the real one (ash's turn, both leads fainted). The board is read the way a
-// browser reads it, its checked radios are submitted as the turn form, and
-// what reaches the API is checked against the API's own verdicts.
 test('submitting the board as rendered sends a turn the API accepts', async () => {
   const captured = readFileSync(new URL('./testdata/leads-fainted.json', import.meta.url), 'utf8')
   const b = JSON.parse(captured) as Battle
@@ -94,7 +87,6 @@ test('submitting the board as rendered sends a turn the API accepts', async () =
   }, { target: true, attacker: true, move: true }, `sent ${JSON.stringify(sent[0])}`)
 })
 
-// What the service renders for a battle the API answers for with `api`.
 const ASH = 'trainer=' + encodeURIComponent(JSON.stringify({ name: 'ash', token: 't' }))
 async function servedWhile(
   api: typeof fetch, method: 'GET' | 'POST', url: string, turn = 'attacker=0&move=0&target=0',
@@ -116,17 +108,13 @@ const unreachable = async (): Promise<Response> => { throw new TypeError('fetch 
 const answering = (status: number) => async (): Promise<Response> =>
   new Response('{"message":"no"}', { status, headers: { 'content-type': 'application/json' } })
 
-// An API that cannot answer now may answer a second later, so the board
-// keeps the poll that brings it back. Only a battle the API says is gone
-// ends it.
 test('a board the API cannot be reached for keeps polling, on every route', async () => {
   for (const [method, url] of [['GET', '/battle/b1/board'], ['GET', '/battle/b1'], ['POST', '/battle/b1/turn']] as const) {
     assert.match(await servedWhile(unreachable, method, url), /id="poll"/, `${method} ${url}`)
   }
 })
 
-// A board with no sides has no radios to hold the trainer's choice, so it
-// carries the choice itself, and the poll that brings the board back sends it.
+// The retry page replaces the radios with hidden inputs on the same form.
 test('a board the API cannot be reached for keeps the trainer\'s choice', async () => {
   const choice = { attacker: '1', move: '2', target: '3' }
   const turn = new URLSearchParams(choice).toString()
@@ -135,8 +123,8 @@ test('a board the API cannot be reached for keeps the trainer\'s choice', async 
   }
 })
 
-// The turn's own answer may be lost with the API, so the board that answers
-// it says the attack was not confirmed rather than only that it is retrying.
+// A lost reply leaves the outcome of an attack unknown. Only a turn
+// needs this warning.
 test('a turn the API cannot be reached for is answered with why', async () => {
   const rejection = /<div class="weak">/
   assert.match(await servedWhile(unreachable, 'POST', '/battle/b1/turn'), rejection)

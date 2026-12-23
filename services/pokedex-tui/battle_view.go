@@ -12,7 +12,6 @@ import (
 )
 
 var (
-	// Stat changes read as a buff; a condition reads as a warning.
 	stageStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("117"))
 	disabledStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Strikethrough(true)
 	condStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color("214")).Italic(true)
@@ -32,11 +31,8 @@ var (
 	weakStyle  = lipgloss.NewStyle().Faint(true)
 )
 
-// impactStyle colours a hit by what the event WAS, not by re-reading
-// the effectiveness float. battletext.Classify is the one place that
-// decides, and it ranks fainting above effectiveness - so a killing
-// blow is styled as a faint rather than as super-effective, matching
-// the skull EventIcon already puts on the same row.
+// A faint takes precedence over effectiveness if one event carries both
+// flags.
 func impactStyle(kind battletext.EventKind) lipgloss.Style {
 	switch kind {
 	case battletext.EventFainted:
@@ -78,7 +74,7 @@ func hpBar(shown, max, width int) string {
 		filled = width
 	}
 	if shown > 0 && filled == 0 {
-		// Alive should never look empty.
+		// Leave one segment visible while the Pokemon has HP.
 		filled = 1
 	}
 	return hpStyleFor(shown, max).Render(strings.Repeat("█", filled)) +
@@ -142,9 +138,6 @@ func (bs *battleState) monLine(si, pi int, p api.BattlePokemon, selected bool) s
 func renderFloat(f damageFloat) string {
 	text := fmt.Sprintf("-%d", f.amount)
 	style := hpDanger
-	// One switch on the server's own classification, where there were
-	// two ladders over the raw float - which disagreed with each other
-	// and with logView about where "resisted" starts.
 	switch f.kind {
 	case battletext.EventNoEffect:
 		text, style = "no effect", dimStyle
@@ -206,9 +199,8 @@ func (bs *battleState) view(width, height int) string {
 		return top + "\n" + bs.logView(logRows) + "\n" + help
 	}
 
-	// The log takes the rows the rest leaves it, up to maxLogLines, so
-	// the help line stays on screen in a short terminal. Each log line
-	// adds one row, so withLog(0) is exactly the rows the rest takes.
+	// Measure the board and help text without the log. Use any spare
+	// rows for the newest events.
 	logRows := maxLogLines
 	if height > 0 {
 		logRows = min(maxLogLines, height-lineCount(withLog(0)))
@@ -270,21 +262,14 @@ func powerText(p int) string {
 	return fmt.Sprintf("(%d)", p)
 }
 
-// maxLogLines is how much of the battle log the screen shows when the
-// terminal has room.
 const maxLogLines = 5
 
-// logView draws the last rows entries of the log, one line each.
 func (bs *battleState) logView(rows int) string {
 	log := bs.battle.Log
 	n := min(max(rows, 0), len(log))
 	var sb strings.Builder
 	for _, ev := range log[len(log)-n:] {
 		text := ev.Text
-		// The same classification the icon below uses, so a row's
-		// colour and its glyph cannot disagree. This was a fourth copy
-		// of the effectiveness ladder, and it was the only one that
-		// guarded the resisted case the way Classify does.
 		switch battletext.Classify(ev) {
 		case battletext.EventSuperEffective:
 			text = superStyle.Render(text)

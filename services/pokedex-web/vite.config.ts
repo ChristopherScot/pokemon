@@ -14,7 +14,6 @@ export default defineConfig({
         entryFileNames: 'server.js',
         inlineDynamicImports: true,
       },
-      // node: builtins stay external - they ARE the runtime.
       external: [/^node:/],
     },
   },
