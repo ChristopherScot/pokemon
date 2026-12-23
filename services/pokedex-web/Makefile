@@ -80,9 +80,9 @@ run: deps
 #
 # The directory is removed when the server exits or is stopped. `kill`
 # on make's PID reaches this shell but not the server, so the server
-# runs in the background and the shell forwards INT, TERM and HUP to it:
-# bash runs a trap during `wait`, not while a foreground command runs.
-# The EXIT trap then removes the directory.
+# runs in the background, and on INT, TERM or HUP the shell stops it
+# with TERM and waits: bash runs a trap during `wait`, not while a
+# foreground command runs. The EXIT trap then removes the directory.
 .PHONY: run-dist
 run-dist: build
 	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \

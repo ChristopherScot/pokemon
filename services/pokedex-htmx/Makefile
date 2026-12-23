@@ -72,14 +72,17 @@ test: deps
 run: deps
 	npm start
 
-# What the image runs, from an empty directory - the image copies only
-# dist/server.js, so a file read at runtime resolves here and 500s.
+# What the image runs, laid out the way the Dockerfile's COPY line lays
+# it out: server.js alone. Nothing else from the repo is there, so a file
+# the server reads at runtime that the recipe below does not copy fails
+# here. The recipe mirrors the Dockerfile's COPY line but does not check
+# it: change the two together.
 #
 # The directory is removed when the server exits or is stopped. `kill`
 # on make's PID reaches this shell but not the server, so the server
-# runs in the background and the shell forwards INT, TERM and HUP to it:
-# bash runs a trap during `wait`, not while a foreground command runs.
-# The EXIT trap then removes the directory.
+# runs in the background, and on INT, TERM or HUP the shell stops it
+# with TERM and waits: bash runs a trap during `wait`, not while a
+# foreground command runs. The EXIT trap then removes the directory.
 .PHONY: run-dist
 run-dist: build
 	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \

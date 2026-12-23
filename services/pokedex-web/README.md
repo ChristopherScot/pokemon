@@ -45,7 +45,8 @@ API client and the server dies on the first import.
 
 While editing, `npm run dev:fast` builds the browser bundle once, then
 restarts the server whenever you save a file the server imports. It
-never rebuilds the bundle, so after changing anything under `client/`,
+never rebuilds the bundle, so after changing code the browser runs —
+anything under `client/`, or a file it imports such as `types.ts` —
 stop it and start it again.
 
 ### How it is put together
