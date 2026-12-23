@@ -3,6 +3,10 @@ import { esc } from './types.ts'
 const RELEASES =
   'https://api.github.com/repos/ChristopherScot/pokemon/releases?per_page=30'
 
+// The list, not releases/latest: this repository releases several tools,
+// and GitHub's Latest is whichever of them released most recently.
+const ALL_RELEASES = 'https://github.com/ChristopherScot/pokemon/releases'
+
 type Tool = { prefix: string; name: string; blurb: string; icon: string }
 
 const ICON = (path: string) =>
@@ -93,7 +97,7 @@ export async function downloadsFooter(
     `<p class="sub">for ${esc(label(os, arch))}</p>` +
     `<div class="dl-row" id="dl-row">${row}</div>` +
     // Escape hatch for unsupported platforms.
-    `<p class="dl-other"><a href="https://github.com/ChristopherScot/pokemon/releases/latest"` +
+    `<p class="dl-other"><a href="${ALL_RELEASES}"` +
     ` target="_blank" rel="noopener">All downloads &amp; other platforms</a></p>` +
     `</footer>`
 }

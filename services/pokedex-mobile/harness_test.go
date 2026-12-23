@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/png"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"gioui.org/font/gofont"
 	"gioui.org/gpu/headless"
 	"gioui.org/io/input"
+	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -170,19 +172,87 @@ func (h *harness) scroll(x, y, dy int) {
 	h.frame()
 }
 
-// gtx builds a context for calling layout logic directly, when a test drives a handler rather than a tap.
-func (h *harness) gtx() layout.Context {
-	return layout.Context{
-		Ops:         &h.ops,
-		Constraints: layout.Exact(image.Pt(phoneW, phoneH)),
-		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
-		Now:         time.Now(),
-		Source:      h.rtr.Source(),
+// pressBack delivers Android's back key straight after the last frame and
+// reports whether the app kept it; when it did not, Android takes the app
+// off screen. When the app kept it, pressBack also draws the frames that
+// handle the press, so the UI is where back went.
+//
+// It does what the Android glue of the Gio named by pressBackCopiesGio
+// does, which no test can run. GioActivity.onBackPressed calls
+// super.onBackPressed, which hands back to Android, only when
+// GioView.backPressed (app/GioView.java) returns false. That calls the
+// native onBack (app/os_android.go), which queues key.Event{Name:
+// key.NameBack} on the window's input.Router and returns
+// Window.processEvent's answer (app/window.go): the router's WakeupTime
+// flag right after the queue. The router (io/input/router.go) matches the
+// press against the key filters the last frame asked for, which Frame
+// swaps in.
+//
+// After every frame the window takes the router's wakeup request to
+// schedule the next frame (Window.updateState), so a ripple or a caret
+// still animating does not answer the press; pressBack does the same.
+// Pressing before any frame the UI asked for is the hardest case for the
+// app: what it asked for must already match the screen that frame ended on.
+func (h *harness) pressBack() (kept bool) {
+	h.t.Helper()
+	h.rtr.WakeupTime()
+	h.rtr.Queue(key.Event{Name: key.NameBack})
+	_, kept = h.rtr.WakeupTime()
+	if kept {
+		// The frame that handles the press, then the one it asks for, which draws where back went.
+		h.frame()
+		if _, again := h.rtr.WakeupTime(); again {
+			h.frame()
+		}
 	}
+	return kept
+}
+
+// pressBackCopiesGio is the Gio whose Android glue pressBack copies. Another
+// Gio can change that glue while every back test keeps passing.
+const pressBackCopiesGio = "v0.10.3"
+
+func TestPressBackCopiesTheGioInUse(t *testing.T) {
+	bi, ok := debug.ReadBuildInfo()
+	if !ok {
+		t.Fatal("no build info, so the Gio in use cannot be checked")
+	}
+	for _, d := range bi.Deps {
+		if d.Path != "gioui.org" {
+			continue
+		}
+		got := d.Version
+		if d.Replace != nil {
+			got += " replaced by " + d.Replace.Path + " " + d.Replace.Version
+		}
+		if d.Version != pressBackCopiesGio || d.Replace != nil {
+			t.Fatalf("gioui.org is %s, but pressBack copies %s's Android glue: re-read app/GioActivity.java, app/GioView.java, app/os_android.go, app/window.go and io/input/router.go in the new Gio, update pressBack to match, then pressBackCopiesGio", got, pressBackCopiesGio)
+		}
+		return
+	}
+	t.Fatal("gioui.org is not in the build info")
 }
 
 // find returns the on-screen bounds of the widget whose a11y description matches, so tests name what to tap rather than pick coordinates.
 func (h *harness) find(desc string) (image.Point, bool) {
+	h.t.Helper()
+	return h.findFrom(desc, 0, 4)
+}
+
+// tapTab taps the nav bar tab with this label. The tabs are the bottom
+// row, so searching up from the bottom finds the tab rather than a title
+// with the same text, such as the Pokedex heading.
+func (h *harness) tapTab(label string) {
+	h.t.Helper()
+	p, ok := h.findFrom(label, phoneH-1, -4)
+	if !ok {
+		h.t.Fatalf("no tab labelled %q on screen; visible: %v", label, h.visible())
+	}
+	h.tap(p.X, p.Y)
+}
+
+// findFrom is find, probing rows from y0 in steps of dy.
+func (h *harness) findFrom(desc string, y0, dy int) (image.Point, bool) {
 	h.t.Helper()
 	// SemanticNode carries no public bounds, so probe a 4px grid via the router and return the first hit.
 	// A control's description names it; prefer that over a label with the
@@ -208,7 +278,7 @@ func (h *harness) find(desc string) (image.Point, bool) {
 	if len(want) == 0 {
 		return image.Point{}, false
 	}
-	for y := 0; y < phoneH; y += 4 {
+	for y := y0; 0 <= y && y < phoneH; y += dy {
 		for x := 0; x < phoneW; x += 4 {
 			if id, ok := h.rtr.SemanticAt(f32.Pt(float32(x), float32(y))); ok && want[id] {
 				return image.Pt(x, y), true

@@ -93,10 +93,38 @@ func (m model) browseView() string {
 	default:
 		body = m.detail()
 	}
+	return m.listScreen(body)
+}
 
+// listChrome is what a list screen draws above and below the list.
+// fitList sizes the list to the rows these leave, and listScreen draws
+// these same strings, so the two cannot disagree.
+func (m model) listChrome() (above, below string) {
+	if m.screen == screenTeam {
+		return m.teamHeader(), m.teamFooter()
+	}
+	return "", m.browseFooter()
+}
+
+// listScreen draws a list screen: the list with beside to its right,
+// between the screen's chrome. beside is cut to the list's height, so
+// a detail pane taller than the list cannot push the lines below it
+// off the screen.
+func (m model) listScreen(beside string) string {
+	above, below := m.listChrome()
 	left := listStyle.Width(listWidth).Render(m.list.View())
-	joined := lipgloss.JoinHorizontal(lipgloss.Top, left, body)
+	body := lipgloss.JoinHorizontal(lipgloss.Top, left, beside)
+	if m.contentHeight() > 0 {
+		body = lipgloss.NewStyle().MaxHeight(lipgloss.Height(left)).Render(body)
+	}
+	out := body + "\n" + below
+	if above != "" {
+		out = above + "\n" + out
+	}
+	return out
+}
 
+func (m model) browseFooter() string {
 	slots := make([]string, 3)
 	for i := range slots {
 		if i < len(m.team) {
@@ -113,5 +141,5 @@ func (m model) browseView() string {
 			hint = fmt.Sprintf("  enter pick · g back to battle · ctrl+r battle as %s · b lobby · / filter · q quit", m.trainer)
 		}
 	}
-	return joined + "\n  team " + strings.Join(slots, " ") + "\n" + labelStyle.Render(hint)
+	return "  team " + strings.Join(slots, " ") + "\n" + labelStyle.Render(hint)
 }

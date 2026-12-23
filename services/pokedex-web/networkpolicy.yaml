@@ -20,12 +20,23 @@ spec:
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
+        # The nginx admits stay as the rollback path: dropping scaleToZero
+        # from config.yaml points the Ingresses back at the app's own
+        # Service, and that must not also require remembering this policy.
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: ingress-nginx
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: ingress-nginx-public
+        # The KEDA HTTP interceptor: with the Ingresses pointing at it
+        # (scale-to-zero.yaml), the traffic that reaches this pod comes
+        # from the keda namespace, not from nginx. Missing from this
+        # list, every woken request is refused, which reads as the app
+        # being down.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: keda
       ports:
         - protocol: TCP
           port: 3000

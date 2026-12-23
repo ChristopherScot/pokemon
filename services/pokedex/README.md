@@ -222,12 +222,47 @@ builds and pushes the image. Argo CD reads `deploy/pokedex/` from this
 repository. Check the live Application's `spec.source.kustomize.images`
 for the digest pinned by Image Updater.
 
-After a successful build on a push to `main`, the tag job checks for a
-repository tag named `v<info.version>` and pushes it if missing.
-To release this nested Go module, [prefix its tag with the module directory](https://go.dev/ref/mod#vcs-version),
-for example `services/pokedex/v0.10.0`.
+## Releasing the clients
+
+After a successful build on `main`, the [API workflow](../../.github/workflows/pokedex.yaml)
+pushes a repository tag named `v<info.version>` if it's missing.
+Use that commit for both clients. Publish the npm package first so
+you can catch a build failure before tagging the Go module. If you
+need to change the tagged source, bump the spec version and regenerate
+the clients. Keep published versions tied to their original commits.
+
+### TypeScript
 
 [publish.yaml](../../.github/workflows/publish.yaml) accepts `v*` tag
-pushes or a manual dispatch and skips client versions already on npm.
-The tag job uses `GITHUB_TOKEN`, so [its push skips the publish workflow](https://docs.github.com/en/actions/concepts/security/github_token).
-Run that workflow manually for a new npm version.
+pushes and manual runs. The API workflow pushes with `GITHUB_TOKEN`,
+so [its tag skips the publish workflow](https://docs.github.com/en/actions/concepts/security/github_token).
+From `services/pokedex` on the release commit, read the spec version
+and start the workflow on that tag.
+
+```sh
+version=$(awk '/^  version:/ {print $2; exit}' openapi.yml)
+gh workflow run publish.yaml --ref "v$version"
+```
+
+Check the run in GitHub Actions. It uses the workflow from that tag
+and skips versions already on npm. Older tags, including `v0.10.0`,
+lack the install step that supplies `tsc` for the client's `prepack`
+script. If the build fails there, release a new version with the fix.
+
+Consumers can then run `npm install @christopherscot/pokedex-client`.
+
+### Go
+
+Go expects [a tag prefixed with the module directory](https://go.dev/ref/mod#vcs-version).
+After confirming the npm release, use the same `version` in the same shell.
+
+```sh
+git fetch --tags origin
+git tag "services/pokedex/v$version" "v$version"
+git push origin "refs/tags/services/pokedex/v$version"
+```
+
+Consumers can run
+`go get github.com/christopherscot/pokemon/services/pokedex@latest`.
+Match the lowercase module path in [go.mod](go.mod). Until a matching
+module tag exists, Go can resolve `@latest` to a pseudo-version.

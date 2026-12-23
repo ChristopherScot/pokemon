@@ -65,9 +65,12 @@ jobs:
             fi
 
             echo "publishing $name@$version"
+            # Install first: npm publish runs the client's prepack, which
+            # builds dist/ with tsc - a devDependency, not on the runner.
+            #
             # --provenance records where the package was built, which
             # OIDC already proves, so it costs nothing.
-            ( cd "$dir" && npm publish --provenance )
+            ( cd "$dir" && npm install --no-audit --no-fund && npm publish --provenance )
             published=$((published + 1))
           done < <(find . -path '*/clients/ts/package.json' -not -path './node_modules/*' | sort)
 
