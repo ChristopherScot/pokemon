@@ -81,7 +81,7 @@ export function Downloads() {
         const links = pickLinks(releases as Release[], plat)
         if (links.length) setState({ plat, links })
       } catch {
-        // An unavailable releases page should only hide the downloads footer.
+        // Leave the footer hidden if we can't fetch or read the GitHub releases.
       }
     })()
     return () => { live = false }

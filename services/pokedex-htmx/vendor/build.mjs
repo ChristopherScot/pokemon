@@ -1,5 +1,5 @@
-// Embed scripts in server.js. Node also imports this module in development,
-// where Vite's ?raw loader is unavailable.
+// Generate vendor/sources.ts so Node can load the scripts during development
+// without Vite's ?raw loader.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
