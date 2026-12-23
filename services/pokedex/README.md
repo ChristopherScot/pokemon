@@ -317,7 +317,9 @@ Bump `info.version` in `openapi.yml` when the API changes, then
 Once that is on main and the build passes, the `tag` job in
 `.github/workflows/pokedex.yaml` tags the commit `v<version>`, unless that
 tag already exists. That tag releases neither client; both are a step by
-hand.
+hand. Take both from that tag, so that one version is one commit: neither
+step can be redone, because npm never accepts a version twice and Go's
+module proxy and checksum database keep what they first saw for a version.
 
 **Go.** This is the module `github.com/christopherscot/pokemon/services/pokedex`.
 It sits in a subdirectory, so Go reads its versions only from tags named
@@ -343,15 +345,21 @@ The path is all lowercase; spelled `ChristopherScot`, `go get` fails with
 **npm.** `publish.yaml` publishes `@christopherscot/pokedex-client` from
 `clients/ts`, skipping a version npm already has. It also starts on a
 pushed `v*` tag, but not on CI's: the tag job pushes with `GITHUB_TOKEN`,
-and a push made with that token starts no workflow. Run it on main — in
-GitHub, Actions → publish → Run workflow, or:
+and a push made with that token starts no workflow. Run it on the tag — in
+GitHub, Actions → publish → Run workflow, choosing the tag under "Use
+workflow from", or:
 
 ```sh
-gh workflow run publish.yaml --ref main
+gh workflow run publish.yaml --ref v<version>
 ```
 
-On main, not on the tag: a run uses `publish.yaml` as it is on the ref it
-runs on. Consumers then run:
+A run checks out the ref it runs on, so this builds the client the Go tag
+names. It also runs `publish.yaml` as it is on that tag: if it fails
+because `tsc` is not found, the tag predates the step that installs the
+client's build tools, so bump `info.version` and release the new version
+instead.
+
+Consumers then run:
 
 ```sh
 npm install @christopherscot/pokedex-client
