@@ -93,7 +93,7 @@ make run                         # PORT=3000 by default
 wgo run .                        # the same, restarted on every save
 homelabctl regen                 # after editing openapi.yml or queries/, or adding a migration
 homelabctl check deploy          # deploy manifests and spec problems
-homelabctl diff                  # what rendering would change in deploy/
+homelabctl diff                  # what rendering would change in deploy/, ignoring comments and image lines
 ```
 
 Run it with `DATABASE_URL` set, or you get the in-memory store and the
