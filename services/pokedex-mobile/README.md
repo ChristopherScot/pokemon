@@ -4,15 +4,18 @@ Owned by me-myself-and-i.
 
 ## Play on Android
 
-Download `pokedex-mobile.apk` from a
-[pokedex-mobile release](https://github.com/ChristopherScot/pokemon/releases)
-and open it on your phone. Allow Android to install apps from that
-source if prompted. The phone needs access to
+Open [Releases](https://github.com/ChristopherScot/pokemon/releases)
+on your phone and find the newest release with `pokedex-mobile.apk`.
+The repository also publishes the CLI and TUI there. Download the APK,
+open it and allow Android to install from that source if prompted.
+The phone needs access to
 `https://pokemon.home.chrisscotmartin.com/api`.
 
 Each CI release uses a new debug key. Android refuses to upgrade an
-app signed with a different key. Uninstalling the old app first also
-removes its saved trainer.
+app signed with a different key. To switch releases, uninstall the old
+app first. This deletes your trainer token. The server issues it only
+once, so register with a new name. The server can free the old name
+after seven days of inactivity if no battles still refer to it.
 
 Register a trainer if the app asks for a name. On the **Pokedex** tab,
 search by name or type and tap three Pokémon in team order. Tap a

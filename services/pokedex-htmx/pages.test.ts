@@ -283,6 +283,20 @@ test('the release list is fetched by the server, and HTML comes back', async () 
   assert.match(html, /Linux · Intel \/ AMD/)
 })
 
+test('a tool released under its own tag shows its version, and the full list is one click away', async () => {
+  const stub = (async () => new Response(JSON.stringify([
+    { tag_name: 'pokedex-mobile/v0.3.5', assets: [{ name: 'pokedex-mobile.apk', browser_download_url: 'https://example/m' }] },
+    { tag_name: 'pokedex-cli/v0.1.3', assets: [{ name: 'pokedex-cli_darwin_arm64.tar.gz', browser_download_url: 'https://example/c' }] },
+  ]), { status: 200 })) as unknown as typeof fetch
+  const html = await downloadsFooter('darwin', 'arm64', stub)
+  assert.match(html, /href="https:\/\/example\/c"/)
+  assert.match(html, / · v0\.1\.3</)
+  assert.doesNotMatch(html, /pokedex-cli\/v/)
+  // The mobile release has no CLI archive.
+  assert.match(html, /<a href="https:\/\/github\.com\/ChristopherScot\/pokemon\/releases"/)
+  assert.doesNotMatch(html, /releases\/latest/)
+})
+
 test('a download url that is not https never reaches an href', () => {
   const bad = [{ tag_name: 'v1', assets: [
     { name: 'pokedex-tui_darwin_arm64.tar.gz', browser_download_url: 'javascript:alert(1)' },

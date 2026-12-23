@@ -2,6 +2,30 @@
 
 Owned by me-myself-and-i.
 
+## Install
+
+If you have v0.1.2, install the next CLI release by hand. That
+updater checks the repository's latest release and cannot read tags
+such as `pokedex-cli/v0.1.3`. It can report that you're up to date
+even when a newer CLI exists.
+
+Open [Releases](https://github.com/ChristopherScot/pokemon/releases)
+and find the newest release with `pokedex-cli_<os>_<arch>.tar.gz`.
+The latest release may belong to another tool. Choose `darwin` or
+`linux` and `arm64` or `amd64`. Compare the archive's SHA-256 digest
+with the matching entry in that release's `checksums.txt`.
+
+On an Apple Silicon Mac, if `~/bin` is on your `PATH`, run
+
+```sh
+tar -xzf pokedex-cli_darwin_arm64.tar.gz
+mkdir -p ~/bin
+mv pokedex-cli ~/bin/
+```
+
+If macOS can't verify the developer, follow
+[Apple's instructions for opening a trusted download](https://support.apple.com/en-us/102445).
+
 ## Usage
 
 Look up Pokémon and play battles from the shell. The CLI uses the
@@ -78,5 +102,6 @@ A change to this directory's `VERSION` on `main` triggers a release
 after tests pass. CI publishes archives for macOS and Linux on
 [GitHub Releases](https://github.com/ChristopherScot/pokemon/releases).
 
-Use `pokedex-cli update --check` to check for an update and
+Once you have a release that recognizes `pokedex-cli/` tags, use
+`pokedex-cli update --check` to check for an update and
 `pokedex-cli update` to install it. Local `dev` builds skip updates.

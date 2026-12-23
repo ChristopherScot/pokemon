@@ -2,6 +2,30 @@
 
 Owned by me-myself-and-i.
 
+## Install
+
+Install v0.1.2 or later by hand if you're upgrading from an older
+TUI. The v0.1.1 updater checks the repository's latest release and
+cannot read tags such as `pokedex-tui/v0.1.2`. Earlier builds look
+for a separate `pokedex-tui` repository.
+
+Open [Releases](https://github.com/ChristopherScot/pokemon/releases)
+and find the newest release with `pokedex-tui_<os>_<arch>.tar.gz`.
+The latest release may belong to another tool. Choose `darwin` or
+`linux` and `arm64` or `amd64`. Compare the archive's SHA-256 digest
+with the matching entry in that release's `checksums.txt`.
+
+On an Apple Silicon Mac, if `~/bin` is on your `PATH`, run
+
+```sh
+tar -xzf pokedex-tui_darwin_arm64.tar.gz
+mkdir -p ~/bin
+mv pokedex-tui ~/bin/
+```
+
+If macOS can't verify the developer, follow
+[Apple's instructions for opening a trusted download](https://support.apple.com/en-us/102445).
+
 ## Usage
 
 Run `pokedex-tui` to browse the Pokédex without a trainer. To use the
