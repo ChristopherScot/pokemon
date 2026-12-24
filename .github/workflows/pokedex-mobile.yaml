@@ -3,17 +3,101 @@ name: pokedex-mobile
 on:
   push:
     branches: [main]
-    # go.mod replaces the API module with ../pokedex, including packages
-    # outside api/.
-    paths: ['services/pokedex-mobile/**', 'services/pokedex/**',
-            '.github/workflows/pokedex-mobile.yaml']
   pull_request:
-    paths: ['services/pokedex-mobile/**', 'services/pokedex/**',
-            '.github/workflows/pokedex-mobile.yaml']
   workflow_dispatch:
 
 jobs:
+  # GitHub leaves a required check pending when trigger path filters skip
+  # its workflow, so this workflow starts on every change. This job finds
+  # what changed, and the other jobs skip when they have nothing to do.
+  # GitHub counts a skipped job as passing.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      test: ${{ steps.diff.outputs.test }}
+      publish: ${{ steps.diff.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - id: diff
+        name: Check for changes to this service
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          # Paths are relative to the repository root, one per line.
+          # When a file here changes, the jobs test and publish the service.
+          OWN: |
+            services/pokedex-mobile
+            .github/workflows/pokedex-mobile.yaml
+          # List the directories that this service builds from but does not
+          # own, such as go.mod replace targets and file: dependencies. When
+          # a file there changes, the jobs test the service and publish
+          # nothing.
+          #
+          # go.mod replaces the API module with ../pokedex, including packages
+          # outside api/.
+          SIBLINGS: |
+            services/pokedex
+        run: |
+          base=
+          case "$EVENT" in
+            # The checkout is the pull request's merge commit. Its first
+            # parent is the base branch, so the diff covers the whole pull
+            # request.
+            pull_request)
+              base=HEAD^1
+              ;;
+            push)
+              if git cat-file -e "$BEFORE^{commit}" 2>/dev/null ||
+                git fetch --quiet --no-tags --depth=1 origin "$BEFORE"; then
+                base=$BEFORE
+              fi
+              ;;
+          esac
+
+          # changed prints whether a file under the listed paths changed.
+          # When git cannot read the diff, it prints true so that the jobs
+          # run.
+          changed() {
+            local paths=() path files
+            while read -r path; do
+              if [ -n "$path" ]; then
+                paths+=("$path")
+              fi
+            done <<< "$1"
+            if [ "${#paths[@]}" -eq 0 ]; then
+              echo false
+            elif [ -n "$base" ] && files=$(git diff --name-only "$base" HEAD -- "${paths[@]}"); then
+              if [ -n "$files" ]; then
+                printf '%s\n' "$files" >&2
+                echo true
+              else
+                echo false
+              fi
+            else
+              echo true
+            fi
+          }
+
+          publish=$(changed "$OWN")
+          test=$publish
+          if [ "$(changed "$SIBLINGS")" = true ]; then
+            test=true
+          fi
+          echo "test=$test publish=$publish"
+          {
+            echo "test=$test"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+
   test:
+    name: test pokedex-mobile
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.test != 'false' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -47,8 +131,8 @@ jobs:
         run: make build
 
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.publish != 'false'
+    needs: [changes, test]
     runs-on: ubuntu-latest
     permissions:
       contents: write
