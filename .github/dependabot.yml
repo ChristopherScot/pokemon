@@ -1,0 +1,18 @@
+version: 2
+updates:
+  # Each directory gets its own grouped pull request. Security fixes arrive
+  # as soon as an advisory is published, separate from the monthly batch.
+  - package-ecosystem: gomod
+    directories:
+      - /services/pokedex
+      - /services/pokedex-cli
+      - /services/pokedex-tui
+      - /services/pokedex-mobile
+    schedule:
+      interval: monthly
+    groups:
+      go-modules:
+        patterns: ["*"]
+      go-security:
+        applies-to: security-updates
+        patterns: ["*"]
