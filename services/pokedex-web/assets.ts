@@ -25,7 +25,9 @@ type Manifest = Record<string, { file: string; isEntry?: boolean; imports?: stri
 const MANIFEST = join(ASSET_DIR, '.vite', 'manifest.json')
 
 // `npm run dev` rebuilds the bundle while the server runs. Read the
-// manifest again when the file changes.
+// manifest again when the file changes. The watcher runs with
+// --no-emptyOutDir: a server that restarts during a rebuild must still
+// find a manifest, and pages that link the old files can still load them.
 let loaded: { mtimeMs: number; manifest: Manifest } | null = null
 
 function load(): Manifest {
@@ -35,8 +37,8 @@ function load(): Manifest {
       loaded = { mtimeMs, manifest: JSON.parse(readFileSync(MANIFEST, 'utf8')) as Manifest }
     }
   } catch (err) {
-    // A rebuild deletes the manifest before it writes the new one.
-    // Until then, keep the last manifest that loaded.
+    // Vite can be part way through writing the manifest. Keep the last
+    // manifest that loaded until the new one parses.
     if (!loaded) throw err
   }
   return loaded.manifest

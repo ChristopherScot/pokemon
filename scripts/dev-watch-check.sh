@@ -10,6 +10,8 @@
 #   - restart after a save to server.ts, then again after make client
 #   - in pokedex-web, link and serve a rebuilt bundle after a save to
 #     client/battle-entry.tsx
+#   - in pokedex-web, keep the asset manifest in place and keep serving
+#     after a save to types.ts, which the server and the bundle both import
 #
 # A new process_start_time_seconds in /metrics confirms a restart.
 # DEV_WATCH_REF names another ref to clone (default HEAD). DEV_WATCH_PORT
@@ -137,6 +139,14 @@ serves_new_bundle() {
 	grep -q "$mark" <<<"$body"
 }
 
+# Fails if the asset manifest goes missing in the next 3 seconds or so.
+manifest_stays() {
+	for _ in $(seq 300); do
+		[ -e dist/assets/.vite/manifest.json ] || return 1
+		sleep 0.01
+	done
+}
+
 # Prints a line per step and stops at the first failure.
 steps() {
 	local svc=$1 log=$2 first next before mark
@@ -174,6 +184,24 @@ steps() {
 		return 1
 	}
 	echo "ok    $svc: serves the rebuilt bundle after a save to client/"
+
+	# A save to types.ts restarts the server while Vite rebuilds the bundle.
+	# The server reads the manifest when it starts.
+	next=$(started)
+	printf '\n// dev-watch-check\n' >>types.ts
+	manifest_stays || {
+		echo "FAIL  $svc: the asset manifest went missing while Vite rebuilt after a save to types.ts"
+		return 1
+	}
+	settled_start_other_than "$next" >/dev/null || {
+		echo "FAIL  $svc: no restart within ${timeout}s of a save to types.ts"
+		return 1
+	}
+	eventually serves_html "$svc" || {
+		echo "FAIL  $svc: no HTML within ${timeout}s of a save to types.ts"
+		return 1
+	}
+	echo "ok    $svc: still serves after a save to types.ts"
 }
 
 check() {
@@ -204,8 +232,8 @@ check() {
 
 echo "==> clone $root ($ref)"
 git -c init.defaultBranch=main clone --quiet --no-local --no-checkout "$root" "$clone"
-# A relative $root would resolve inside the clone. origin has the absolute
-# path.
+# The clone has branches and tags only. Fetch the ref itself, which can
+# be HEAD or a remote-tracking branch such as origin/main.
 git -C "$clone" fetch --quiet origin "$ref"
 git -C "$clone" checkout --quiet --detach FETCH_HEAD
 echo "    $(git -C "$clone" log -1 --format='%h %s'), node $(node --version)"
