@@ -1,7 +1,7 @@
-# Scale-to-zero through the cluster's KEDA HTTP add-on, from scaleToZero
-# in config.yaml. The Ingress routes to the interceptor alias below; the
-# InterceptorRoute wakes the Deployment on a request, and the ScaledObject
-# scales it back to zero once it has seen none for cooldownPeriod seconds.
+# Generated from scaleToZero in config.yaml. The Ingress uses this alias
+# to send requests to KEDA. The interceptor routes traffic to the app.
+# The ScaledObject lets the Deployment return to zero pods after the
+# cooldown period.
 apiVersion: v1
 kind: Service
 metadata:
@@ -17,8 +17,7 @@ metadata:
   name: pokedex-htmx-waking-page
   namespace: pokedex-htmx
   labels:
-    # Without this label the interceptor refuses to serve the ConfigMap
-    # as a response body.
+    # Allow the interceptor to serve this ConfigMap as a response body.
     http.keda.sh/response-body: "true"
 data:
   index.html: |
@@ -64,16 +63,14 @@ data:
     </body>
     </html>
 ---
-# Every host the Ingress sends here, from the same list: a host missing
-# from these rules would reach the interceptor and never wake the app.
+# The interceptor needs a rule for every Ingress host to wake the app.
 apiVersion: http.keda.sh/v1beta1
 kind: InterceptorRoute
 metadata:
   name: pokedex-htmx
   namespace: pokedex-htmx
   annotations:
-    # So a cluster where KEDA has not installed its CRDs yet does not
-    # block the rest of this app's sync.
+    # Skip Argo CD's dry run if the cluster lacks this KEDA resource type.
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   target:
@@ -84,8 +81,7 @@ spec:
         - pokedex-htmx.home.chrisscotmartin.com
       paths:
         - value: /
-  # The add-on requires a scaling metric; 100 is its conventional
-  # default.
+  # Use request rate as the scaling metric.
   scalingMetric:
     requestRate:
       targetValue: 100
@@ -95,7 +91,7 @@ spec:
         bodyFromConfigMap:
           name: pokedex-htmx-waking-page
           key: index.html
-        # The browser reloads on its own until the app answers.
+        # Ask the browser to retry in five seconds.
         headers:
           Refresh: "5"
 ---
