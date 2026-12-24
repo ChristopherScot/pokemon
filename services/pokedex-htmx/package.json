@@ -17,7 +17,7 @@
   "devDependencies": {
     "@types/node": "^24.0.0",
     "typescript": "^5.9.0",
-    "vite": "^7.0.0"
+    "vite": "^7.3.8"
   },
   "dependencies": {
     "@christopherscot/pokedex-client": "file:../pokedex/clients/ts",
