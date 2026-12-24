@@ -90,7 +90,11 @@ jobs:
       - name: Read version
         if: steps.gate.outputs.go == 'true'
         id: v
-        run: echo "version=$(head -n1 services/pokedex-mobile/VERSION)" >> $GITHUB_OUTPUT
+        run: |
+          version=$(head -n1 services/pokedex-mobile/VERSION)
+          # Keep the service prefix. Two releases with the same tag share one
+          # checksums.txt.
+          echo "tag=pokedex-mobile/$version" >> $GITHUB_OUTPUT
 
       # Reruns keep the same versionCode. A new run increments it, but Android
       # also requires the same signing key for in-place upgrades.
@@ -104,12 +108,20 @@ jobs:
         working-directory: services/pokedex-mobile
         run: sha256sum pokedex-mobile.apk > checksums.txt
 
+      # If the tag does not exist, the release action creates it on the
+      # newest commit of the default branch. That commit can be a later merge
+      # than this build. git push does not move an existing tag, so a tag on a
+      # different commit stops the job before the upload.
+      - name: Tag the commit this job built
+        if: steps.gate.outputs.go == 'true'
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+        run: git push origin "HEAD:refs/tags/$TAG"
+
       - uses: softprops/action-gh-release@v2
         if: steps.gate.outputs.go == 'true'
         with:
-          # Keep the service prefix. Two releases with the same tag share one
-          # checksums.txt.
-          tag_name: pokedex-mobile/${{ steps.v.outputs.version }}
+          tag_name: ${{ steps.v.outputs.tag }}
           files: |
             services/pokedex-mobile/pokedex-mobile.apk
             services/pokedex-mobile/checksums.txt
