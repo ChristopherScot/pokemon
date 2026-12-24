@@ -3,7 +3,7 @@ info:
   title: pokedex
   # Bump this for API changes. The tag job expects two spaces before version
   # and an unquoted value.
-  version: 0.10.0
+  version: 0.10.1
   description: pokedex, owned by me-myself-and-i.
 
 paths:
