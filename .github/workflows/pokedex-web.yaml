@@ -19,6 +19,8 @@ jobs:
   # GitHub counts a skipped job as passing.
   changes:
     runs-on: ubuntu-latest
+    # On a timeout, the tests run and nothing publishes.
+    timeout-minutes: 5
     permissions:
       contents: read
     outputs:
@@ -106,9 +108,9 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.test != 'false' }}
     runs-on: ubuntu-latest
-    # Builds for one ref run one at a time, so they do not race to push
-    # :latest. With queue: max, a new build waits behind the others and does
-    # not replace a waiting build.
+    # Builds for one ref run one at a time. With queue: max, a new build
+    # waits and does not replace a waiting build, so every merge's build
+    # runs. GitHub does not promise to run them in merge order.
     concurrency:
       group: ${{ github.workflow }}-publish-${{ github.ref }}
       queue: max
@@ -181,7 +183,7 @@ jobs:
       - uses: docker/setup-buildx-action@v3
 
       - uses: docker/login-action@v3
-        if: github.event_name != 'pull_request' && needs.changes.outputs.publish != 'false'
+        if: github.event_name != 'pull_request' && needs.changes.outputs.publish == 'true'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -206,7 +208,7 @@ jobs:
           file: services/pokedex-web/Dockerfile
           build-args: |
             VERSION=${{ github.sha }}
-          push: ${{ github.event_name != 'pull_request' && needs.changes.outputs.publish != 'false' }}
+          push: ${{ github.event_name != 'pull_request' && needs.changes.outputs.publish == 'true' }}
           load: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
