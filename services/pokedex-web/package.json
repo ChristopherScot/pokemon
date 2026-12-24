@@ -9,9 +9,7 @@
   "scripts": {
     "start": "npm run build:client && node server.ts",
     "build": "npm run typecheck && npm run build:client && vite build",
-    "start:dist": "node dist/server.js",
-    "dev": "concurrently -n vite,node -c cyan,green \"vite build --watch\" \"node --watch dist/server.js\"",
-    "dev:fast": "npm run build:client && node --watch server.ts",
+    "dev": "npm run build:client && concurrently -n client,server -c cyan,green \"npm run build:client -- --watch\" \"node --watch server.ts\"",
     "test": "npm run build:client && vitest run",
     "typecheck": "tsc --noEmit",
     "build:client": "vite build --config vite.client.config.ts",

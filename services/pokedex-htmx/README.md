@@ -81,6 +81,9 @@ make test             # type-check, check the embedded page script and run node 
 make build            # bundle the server and scripts in dist/server.js
 ```
 
+`npm run dev` runs `server.ts`. Node restarts it when `server.ts` or a
+module it imports changes.
+
 After changing `client/page.js` or either library in `vendor/`, run
 `npm run vendor` to regenerate `vendor/sources.ts`. Both development
 and production serve those embedded copies. `make run-dist` starts

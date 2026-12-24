@@ -61,14 +61,16 @@ make test              # type-check and run Vitest
 make build             # build dist/server.js and dist/assets/
 ```
 
-`npm run dev:fast` builds browser assets once and watches the server.
-Restart it after changing anything the browser imports, including
-files in `client/` and shared modules such as `types.ts`.
+`npm run dev` builds the browser assets and starts `server.ts`. It
+rebuilds the assets when a file the browser imports changes, including
+files in `client/` and shared modules such as `types.ts`. Reload the
+page to get the new build. Node restarts the server when `server.ts` or
+a module it imports changes.
 
 Use `make run-dist` with the same environment as `make run` to check
 the production image's file layout. It builds the app and runs a copy
 of `dist/server.js` and `dist/assets/` in a temporary directory that it
-removes on exit. To run an existing build in place, use `npm run start:dist`.
+removes on exit.
 
 ## Deployment
 

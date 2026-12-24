@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -22,15 +22,24 @@ export const ASSET_DIR = findAssetDir()
 
 type Manifest = Record<string, { file: string; isEntry?: boolean; imports?: string[] }>
 
-let manifest: Manifest | null = null
+const MANIFEST = join(ASSET_DIR, '.vite', 'manifest.json')
+
+// `npm run dev` rebuilds the bundle while the server runs. Read the
+// manifest again when the file changes.
+let loaded: { mtimeMs: number; manifest: Manifest } | null = null
 
 function load(): Manifest {
-  if (!manifest) {
-    manifest = JSON.parse(
-      readFileSync(join(ASSET_DIR, '.vite', 'manifest.json'), 'utf8'),
-    ) as Manifest
+  try {
+    const { mtimeMs } = statSync(MANIFEST)
+    if (loaded?.mtimeMs !== mtimeMs) {
+      loaded = { mtimeMs, manifest: JSON.parse(readFileSync(MANIFEST, 'utf8')) as Manifest }
+    }
+  } catch (err) {
+    // A rebuild deletes the manifest before it writes the new one.
+    // Until then, keep the last manifest that loaded.
+    if (!loaded) throw err
   }
-  return manifest
+  return loaded.manifest
 }
 
 export function assetURL(entry: Entry): string {

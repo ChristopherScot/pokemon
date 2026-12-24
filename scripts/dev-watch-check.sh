@@ -1,18 +1,35 @@
 #!/usr/bin/env bash
-# Run make deps in each front end first. Pass pokedex-htmx or pokedex-web
-# to check just one. CI skips this check, so run it after changing Vite,
-# dev or dev:fast.
+# scripts/dev-watch-check.sh [service...]
+# Runs `npm run dev` in a fresh clone of HEAD, so commit first. Pass
+# pokedex-htmx or pokedex-web to check just one. CI skips this check, so
+# run it after changing a front end's dev script, Vite config or assets.ts.
 #
-# A new process_start_time_seconds after make client confirms a restart.
-# No API needed. DEV_WATCH_PORT defaults to 19101. DEV_WATCH_TIMEOUT sets
-# how long to wait for Vite's first build message or a new server start
-# time (default 60 seconds).
+# The clone has no dist/. In each front end the check runs make deps,
+# starts npm run dev and expects the server to:
+#   - serve HTML that needs no API
+#   - restart after a save to server.ts, then again after make client
+#   - in pokedex-web, link and serve a rebuilt bundle after a save to
+#     client/battle-entry.tsx
+#
+# A new process_start_time_seconds in /metrics confirms a restart.
+# DEV_WATCH_REF names another ref to clone (default HEAD). DEV_WATCH_PORT
+# defaults to 19101. DEV_WATCH_TIMEOUT sets how long each step waits
+# (default 60 seconds).
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+ref=${DEV_WATCH_REF:-HEAD}
 port=${DEV_WATCH_PORT:-19101}
 timeout=${DEV_WATCH_TIMEOUT:-60}
 services=${*:-pokedex-web pokedex-htmx}
+base="http://127.0.0.1:$port"
+# The battle page renders from this cookie without calling the API.
+trainer='trainer=%7B%22name%22%3A%22dev-watch-check%22%7D'
+
+unset MAKEFLAGS MAKELEVEL
+
+work=$(mktemp -d)
+clone="$work/pokemon"
 logs=$(mktemp -d)
 pid=""
 failed=""
@@ -27,7 +44,9 @@ stop() {
 }
 
 cleanup() {
+	cd /
 	stop
+	rm -rf "$work"
 	if [ -n "$passed" ]; then
 		rm -rf "$logs"
 	else
@@ -45,12 +64,21 @@ fail() {
 	exit 1
 }
 
+# Runs a command once a second until it succeeds or the timeout passes.
+eventually() {
+	local deadline=$((SECONDS + timeout))
+	until "$@"; do
+		[ "$SECONDS" -lt "$deadline" ] || return 1
+		sleep 1
+	done
+}
+
 started() {
-	curl -fsS --max-time 2 "http://127.0.0.1:$port/metrics" 2>/dev/null |
+	curl -fsS --max-time 2 "$base/metrics" 2>/dev/null |
 		awk '$1 == "process_start_time_seconds" { print $2 }' || true
 }
 
-# A watcher may restart Node more than once per build.
+# A watcher may restart Node more than once per change.
 settled_start_other_than() {
 	local old=$1 now deadline=$((SECONDS + timeout))
 	while [ "$SECONDS" -lt "$deadline" ]; do
@@ -80,65 +108,110 @@ wait_port_free() {
 	done
 }
 
-logged() {
-	local deadline=$((SECONDS + timeout))
-	until grep -q "$2" "$1"; do
-		[ "$SECONDS" -lt "$deadline" ] || return 1
-		sleep 1
-	done
+# Prints the script URL that the battle page links.
+battle_script() {
+	curl -fsS --max-time 2 -H "Cookie: $trainer" "$base/battle/dev-watch-check" 2>/dev/null |
+		grep -o '/assets/battle-[^"]*\.js' | head -n 1 || true
+}
+
+serves_html() {
+	local script
+	case $1 in
+	pokedex-web)
+		script=$(battle_script)
+		[ -n "$script" ] && curl -fsS --max-time 2 -o /dev/null "$base$script"
+		;;
+	*)
+		curl -fsS --max-time 2 -o /dev/null "$base/battle/rename"
+		;;
+	esac
+}
+
+# With pipefail, grep -q can exit early and turn a successful curl into a
+# broken pipe, so read the body first.
+serves_new_bundle() {
+	local before=$1 mark=$2 now body
+	now=$(battle_script)
+	[ -n "$now" ] && [ "$now" != "$before" ] || return 1
+	body=$(curl -fsS --max-time 2 "$base$now" 2>/dev/null) || return 1
+	grep -q "$mark" <<<"$body"
+}
+
+# Prints a line per step and stops at the first failure.
+steps() {
+	local svc=$1 log=$2 first next before mark
+	first=$(settled_start_other_than "") || {
+		echo "FAIL  $svc: npm run dev did not answer on :$port within ${timeout}s"
+		return 1
+	}
+	eventually serves_html "$svc" || {
+		echo "FAIL  $svc: npm run dev answered /metrics but no HTML within ${timeout}s"
+		return 1
+	}
+	echo "ok    $svc: serves HTML from a clone without dist/"
+
+	printf '\n// dev-watch-check\n' >>server.ts
+	next=$(settled_start_other_than "$first") || {
+		echo "FAIL  $svc: no restart within ${timeout}s of a save to server.ts"
+		return 1
+	}
+	echo "ok    $svc: restarted after a save to server.ts"
+
+	make --no-print-directory client >"$log.client" 2>&1 ||
+		fail "$svc: make client" "$log.client"
+	settled_start_other_than "$next" >/dev/null || {
+		echo "FAIL  $svc: no restart within ${timeout}s of make client"
+		return 1
+	}
+	echo "ok    $svc: restarted after make client"
+
+	[ "$svc" = pokedex-web ] || return 0
+	before=$(battle_script)
+	mark="dev-watch-check-$$"
+	printf "\nconsole.info('%s')\n" "$mark" >>client/battle-entry.tsx
+	eventually serves_new_bundle "$before" "$mark" || {
+		echo "FAIL  $svc: the battle page did not serve a bundle with the save to client/battle-entry.tsx within ${timeout}s"
+		return 1
+	}
+	echo "ok    $svc: serves the rebuilt bundle after a save to client/"
 }
 
 check() {
-	local svc=$1 script=$2 log first
-	log="$logs/$svc-${script/:/-}.log"
-	cd "$root/services/$svc"
-
-	# node --watch needs an initial bundle. --no prevents an npm install prompt.
-	npm run --if-present build:client >"$log.setup" 2>&1 ||
-		fail "$svc: npm run build:client (has \`make deps\` run here?)" "$log.setup"
-	npm exec --no -- vite build >>"$log.setup" 2>&1 ||
-		fail "$svc: vite build (has \`make deps\` run here?)" "$log.setup"
+	local svc=$1 log="$logs/$1.log"
+	cd "$clone/services/$svc"
+	make --no-print-directory deps >"$log.deps" 2>&1 ||
+		fail "$svc: make deps" "$log.deps"
+	[ ! -e dist ] || fail "$svc: the clone already has dist/"
 
 	wait_port_free ||
 		fail "something already answers on :$port (lsof -nP -iTCP:$port -sTCP:LISTEN shows it); stop it, or set DEV_WATCH_PORT"
 
-	# Start a separate process group so stop can signal the watcher
-	# and the server together.
+	# A separate process group lets stop signal npm, the watchers and the
+	# server together.
 	set -m
-	PORT=$port npm run "$script" >"$log" 2>&1 </dev/null &
+	PORT=$port npm run dev >"$log" 2>&1 </dev/null &
 	pid=$!
 	set +m
-	echo "      $svc: npm run $script is process group $pid (if left running: kill -- -$pid)"
+	echo "      $svc: npm run dev is process group $pid (if left running: kill -- -$pid)"
 
-	# Vite's first build can restart Node. Wait for that restart before
-	# measuring the effect of make client.
-	if [ "$script" = dev ] && ! logged "$log" "built in"; then
-		echo "FAIL  $svc: npm run $script never finished its first build (log: $log)"
+	if ! steps "$svc" "$log"; then
 		failed=1
-		stop
-		return
-	fi
-	if ! first=$(settled_start_other_than ""); then
-		echo "FAIL  $svc: npm run $script did not answer on :$port within ${timeout}s (log: $log)"
-		failed=1
-		stop
-		return
-	fi
-	make --no-print-directory client >"$log.client" 2>&1 ||
-		fail "$svc: make client" "$log.client"
-	if settled_start_other_than "$first" >/dev/null; then
-		echo "ok    $svc: npm run $script restarted on the rebuilt client"
-	else
-		echo "FAIL  $svc: npm run $script did not restart within ${timeout}s of make client (log: $log)"
-		failed=1
+		echo "--- last lines of $log"
+		tail -n 20 "$log"
 	fi
 	stop
 }
 
+echo "==> clone $root ($ref)"
+git -c init.defaultBranch=main clone --quiet --no-local --no-checkout "$root" "$clone"
+# A relative $root would resolve inside the clone. origin has the absolute
+# path.
+git -C "$clone" fetch --quiet origin "$ref"
+git -C "$clone" checkout --quiet --detach FETCH_HEAD
+echo "    $(git -C "$clone" log -1 --format='%h %s'), node $(node --version)"
+
 for svc in $services; do
-	for script in dev dev:fast; do
-		check "$svc" "$script"
-	done
+	check "$svc"
 done
 
 if [ -n "$failed" ]; then
