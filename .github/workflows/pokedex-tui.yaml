@@ -62,7 +62,12 @@ jobs:
       - name: Read version
         if: steps.gate.outputs.go == 'true'
         id: v
-        run: echo "version=$(head -n1 services/pokedex-tui/VERSION)" >> $GITHUB_OUTPUT
+        run: |
+          version=$(head -n1 services/pokedex-tui/VERSION)
+          echo "version=$version" >> $GITHUB_OUTPUT
+          # Keep the service prefix. Two releases with the same tag share one
+          # checksums.txt.
+          echo "tag=pokedex-tui/$version" >> $GITHUB_OUTPUT
 
       # The updater expects the binary at the archive root. A build without
       # main.Version skips updates.
@@ -80,12 +85,20 @@ jobs:
           done
           sha256sum pokedex-tui_*.tar.gz > checksums.txt
 
+      # If the tag does not exist, the release action creates it on the
+      # newest commit of the default branch. That commit can be a later merge
+      # than this build. git push does not move an existing tag, so a tag on a
+      # different commit stops the job before the upload.
+      - name: Tag the commit this job built
+        if: steps.gate.outputs.go == 'true'
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+        run: git push origin "HEAD:refs/tags/$TAG"
+
       - uses: softprops/action-gh-release@v2
         if: steps.gate.outputs.go == 'true'
         with:
-          # Keep the service prefix. Two releases with the same tag share one
-          # checksums.txt.
-          tag_name: pokedex-tui/${{ steps.v.outputs.version }}
+          tag_name: ${{ steps.v.outputs.tag }}
           files: |
             services/pokedex-tui/pokedex-tui_*.tar.gz
             services/pokedex-tui/checksums.txt
