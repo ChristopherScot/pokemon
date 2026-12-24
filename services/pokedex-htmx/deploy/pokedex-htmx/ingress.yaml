@@ -18,8 +18,8 @@ spec:
             pathType: Prefix
             backend:
               service:
-                # The KEDA HTTP interceptor, which wakes this service; see
-                # scale-to-zero.yaml. The app's own Service is behind it.
+                # KEDA wakes this service through the alias defined in
+                # scale-to-zero.yaml. The interceptor forwards requests to the app.
                 name: pokedex-htmx-keda-interceptor
                 port:
                   number: 8080

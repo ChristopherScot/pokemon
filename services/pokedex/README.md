@@ -158,10 +158,10 @@ running tests. Calling `npm test` alone can pick up a previous build.
 
 After `homelabctl regen`, run `make client` in either front end to compile
 the new TypeScript. Both servers import the compiled files from `dist/`.
-Their `npm run dev` and `npm run dev:fast` watchers restart the server
-after that build. [The watcher check](../../scripts/dev-watch-check.sh)
-exercises both commands. The web app's separate `build:client` npm script
-builds the browser assets.
+`npm run dev` restarts the server after that build.
+[The watcher check](../../scripts/dev-watch-check.sh) tests this in a
+fresh clone. The web app's separate `build:client` npm script builds the
+browser assets.
 
 The API client uses `fetch` and has no runtime dependencies. Node and Vite
 resolve its imports from the client directory. If it needs a dependency,
