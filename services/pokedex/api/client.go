@@ -29,7 +29,7 @@ import (
 
 // ClientVersion tracks the spec's info.version and is sent on every
 // request so a server can see which client versions still call it.
-const ClientVersion = "0.10.0"
+const ClientVersion = "0.10.1"
 
 // No X- prefix: RFC 6648 deprecated it in 2012.
 const ClientVersionHeader = "Client-Version"

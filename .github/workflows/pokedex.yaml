@@ -210,18 +210,26 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  tag:
+  # Each step skips when it is done, so a re-run or a later merge finishes a
+  # partial release. Prefer the re-run. A later merge tags its own commit, not
+  # the one that npm has.
+  release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.publish == 'true'
     needs: [changes, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # npm trusted publishing checks this token and this workflow's filename.
+      id-token: write
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
 
-      - name: Tag when the spec version changed
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Release the clients unless this version is out
         run: |
           # The pattern expects two spaces before version: and an unquoted value.
           spec=services/pokedex/openapi.yml
@@ -231,18 +239,16 @@ jobs:
             exit 1
           fi
 
-          # Check remote tags so a later build can retry a release missed when
-          # the version bump failed CI.
-          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null 2>&1; then
-            echo "v$version already tagged; nothing to do"
-            exit 0
+          # Publish first. A pushed Go tag is permanent, so a failed publish
+          # must not leave one.
+          if ! npm view "@christopherscot/pokedex-client@$version" version >/dev/null 2>&1; then
+            # prepack needs the TypeScript compiler from devDependencies.
+            (cd services/pokedex/clients/ts && npm ci && npm publish --provenance)
           fi
 
-          git tag "v$version"
-          git push origin "v$version"
-          echo "tagged v$version"
-          echo "publish=true" >> $GITHUB_OUTPUT
-        id: spec
-
-      # The push uses GITHUB_TOKEN. Run publish.yaml manually on this
-      # tag to publish the npm client from the same commit.
+          # Go needs the module's directory as the tag prefix in a monorepo.
+          tag="services/pokedex/v$version"
+          if [ -z "$(git ls-remote origin "refs/tags/$tag")" ]; then
+            git tag "$tag"
+            git push origin "$tag"
+          fi
