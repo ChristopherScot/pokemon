@@ -21,3 +21,18 @@ updates:
       go-security:
         applies-to: security-updates
         patterns: ["*"]
+  # Security updates only: a limit of 0 turns off version updates. The
+  # group puts fixes together instead of one pull request per package.
+  # clients/ts is not listed: homelabctl renders its package.json and
+  # lockfile, so its fixes belong in homelabctl's template.
+  - package-ecosystem: npm
+    directories:
+      - /services/pokedex-web
+      - /services/pokedex-htmx
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
