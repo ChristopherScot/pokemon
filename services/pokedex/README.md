@@ -257,8 +257,10 @@ To release both clients, bump `info.version` in `openapi.yml`, run
 package, then tags the commit `services/pokedex/v<info.version>`. Go requires
 [the module directory as a prefix](https://go.dev/ref/mod#vcs-version).
 
-The `release` job skips whatever is already out. If it fails, re-run it or
-merge the fix. npm accepts the package because its trusted publisher names
+The `release` job skips whatever is already out. If it fails, prefer
+re-running the failed run. A later merge tags its own commit, which can differ
+from the one npm has. npm accepts the package because its
+[trusted publisher](https://docs.npmjs.com/trusted-publishers) names
 `pokedex.yaml`.
 
 ```sh
