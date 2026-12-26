@@ -17,12 +17,12 @@
   "devDependencies": {
     "@types/node": "^24.0.0",
     "typescript": "^5.9.0",
-    "vite": "^7.0.0"
+    "vite": "^7.3.8"
   },
   "dependencies": {
     "@christopherscot/pokedex-client": "file:../pokedex/clients/ts",
     "@fastify/formbody": "^9.0.0",
-    "fastify": "^5.12.5",
+    "fastify": "^5.12.6",
     "prom-client": "^15.1.3"
   }
 }
