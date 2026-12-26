@@ -1,7 +1,11 @@
 version: 2
 updates:
-  # Each directory gets its own grouped pull request. Security fixes arrive
-  # as soon as an advisory is published, separate from the monthly batch.
+  # Each month, one pull request updates all four modules. Dependabot
+  # updates the directories in the order below. The tools replace pokedex
+  # with ../pokedex, so pokedex stays first: the tools then build against
+  # its new versions. Do not split this into one entry per directory,
+  # because the tools would not build. Security fixes are grouped
+  # separately and open as soon as an advisory is published.
   - package-ecosystem: gomod
     directories:
       - /services/pokedex
@@ -11,7 +15,8 @@ updates:
     schedule:
       interval: monthly
     groups:
-      go-modules:
+      go-version-updates:
+        applies-to: version-updates
         patterns: ["*"]
       go-security:
         applies-to: security-updates
