@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: pokedex
-  # Bump this for API changes. The tag job expects two spaces before version
-  # and an unquoted value.
+  # Bump this for API changes. The release job expects two spaces before
+  # version and an unquoted value.
   version: 0.10.1
   description: pokedex, owned by me-myself-and-i.
 
