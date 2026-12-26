@@ -21,3 +21,20 @@ updates:
       go-security:
         applies-to: security-updates
         patterns: ["*"]
+  # Security updates only: a limit of 0 turns off version updates. The
+  # group puts fixes together instead of one pull request per package.
+  # clients/ts is not listed, so its security PRs stay ungrouped. regen
+  # rewrites its package.json from homelabctl's template. That would undo
+  # a Dependabot change to the file and fail the pull request that holds
+  # the front ends' fixes too.
+  - package-ecosystem: npm
+    directories:
+      - /services/pokedex-web
+      - /services/pokedex-htmx
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
