@@ -46,6 +46,7 @@ jobs:
           # a file there changes, the jobs test the service and publish
           # nothing.
           SIBLINGS: |
+            .github/actions/quality
         run: |
           base=
           case "$EVENT" in
@@ -124,8 +125,10 @@ jobs:
           cache: true
           cache-dependency-path: services/pokedex/go.sum
 
-      - name: Test
-        run: make test
+      - name: Test and report code quality
+        uses: ./.github/actions/quality
+        with:
+          service: pokedex
 
       # The distroless static image has no C runtime.
       - name: Build

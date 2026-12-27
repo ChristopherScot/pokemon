@@ -43,6 +43,7 @@ jobs:
           # go.mod replaces the API module with ../pokedex, including packages
           # outside api/.
           SIBLINGS: |
+            .github/actions/quality
             services/pokedex
         run: |
           base=
@@ -114,8 +115,10 @@ jobs:
           cache: true
           cache-dependency-path: services/pokedex-cli/go.sum
 
-      - name: Test
-        run: make test
+      - name: Test and report code quality
+        uses: ./.github/actions/quality
+        with:
+          service: pokedex-cli
 
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.publish == 'true'

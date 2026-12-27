@@ -49,6 +49,7 @@ jobs:
           # Both front ends compile against the local TypeScript client. An API
           # build won't catch a broken import here.
           SIBLINGS: |
+            .github/actions/quality
             services/pokedex/clients/ts
             services/pokedex/openapi.yml
         run: |
@@ -132,8 +133,10 @@ jobs:
       - name: Install
         run: npm ci
 
-      - name: Test
-        run: make test
+      - name: Test and report code quality
+        uses: ./.github/actions/quality
+        with:
+          service: pokedex-web
 
       # The container runs Vite's bundle. Running server.ts can hide missing
       # dynamic imports.
