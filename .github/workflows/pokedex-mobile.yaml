@@ -102,8 +102,11 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.test != 'false' }}
     runs-on: ubuntu-latest
+    outputs:
+      quality: ${{ steps.quality.outputs.check }}
     permissions:
       contents: read
+      actions: read
     defaults:
       run:
         working-directory: services/pokedex-mobile
@@ -126,6 +129,7 @@ jobs:
             libegl1-mesa-dev libffi-dev libxcursor-dev libvulkan-dev
 
       - name: Test and report code quality
+        id: quality
         uses: ./.github/actions/quality
         with:
           service: pokedex-mobile
@@ -230,3 +234,15 @@ jobs:
             releases. If the keys differ, Android requires you to uninstall
             the previous version first. Uninstalling can erase your saved
             trainer identity.
+
+  quality:
+    name: ${{ needs.test.outputs.quality || 'pokedex-mobile quality' }}
+    needs: test
+    if: github.event_name == 'pull_request' && needs.test.outputs.quality != ''
+    runs-on: ubuntu-slim
+    permissions: {}
+    steps:
+      - name: Show the measurements in the PR checks
+        env:
+          RESULT: ${{ needs.test.outputs.quality }}
+        run: printf '%s\n' "$RESULT" >> "$GITHUB_STEP_SUMMARY"

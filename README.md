@@ -154,8 +154,17 @@ rebuild the shared API client before typechecking and running tests.
 The service workflows run `make test` on matching pull requests and
 pushes to `main`. Open the workflow run in GitHub Actions to see that
 service's code quality summary. Download `quality-<service>-<attempt>`
-for `summary.md` and `metrics.json`. Compare the JSON files for the same
-service across runs to track changes by revision.
+for `summary.md` and `metrics.json`. Each report records the app's path
+from the repository root, the revision and the analyzer version.
+
+Open **Checks** on a pull request to see the measurements for each
+tested service. The check shows changes from the report at the PR base.
+If the base has no matching report, CI looks for the closest measured
+ancestor among the latest 1,000 artifacts. The job summary identifies
+the baseline commit. Coverage changes use percentage points.
+
+When CI finds no comparable report, it shows only the current values.
+The comparison requires the same app, analyzer and coverage unit.
 
 Go measures statement coverage. Vitest and c8 measure line coverage
 for the React and HTMX apps. These numbers cover the service tests.

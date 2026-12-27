@@ -110,8 +110,11 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-publish-${{ github.ref }}
       queue: max
+    outputs:
+      quality: ${{ steps.quality.outputs.check }}
     permissions:
       contents: read
+      actions: read
       packages: write
     defaults:
       run:
@@ -126,6 +129,7 @@ jobs:
           cache-dependency-path: services/pokedex/go.sum
 
       - name: Test and report code quality
+        id: quality
         uses: ./.github/actions/quality
         with:
           service: pokedex
@@ -255,3 +259,15 @@ jobs:
             git tag "$tag"
             git push origin "$tag"
           fi
+
+  quality:
+    name: ${{ needs.build.outputs.quality || 'pokedex quality' }}
+    needs: build
+    if: github.event_name == 'pull_request' && needs.build.outputs.quality != ''
+    runs-on: ubuntu-slim
+    permissions: {}
+    steps:
+      - name: Show the measurements in the PR checks
+        env:
+          RESULT: ${{ needs.build.outputs.quality }}
+        run: printf '%s\n' "$RESULT" >> "$GITHUB_STEP_SUMMARY"

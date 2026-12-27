@@ -2,9 +2,12 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
+from importlib.metadata import version
 from pathlib import Path
+from urllib.parse import quote
 
 import lizard
 
@@ -63,8 +66,17 @@ def measure(work):
     rows = list(functions(files))
     if not total or not rows:
         raise ValueError("Expected coverage and function metrics for this service")
+    root = subprocess.check_output(
+        ["git", "rev-parse", "--show-toplevel"], text=True
+    ).strip()
+    app = Path.cwd().relative_to(Path(root).resolve()).as_posix()
+    if not re.fullmatch(r"[A-Za-z0-9._/@ ()-]+", app) or len(quote(app, safe="")) > 240:
+        raise ValueError("Unsupported application path for the quality dashboard")
     return {
-        "service": Path.cwd().name,
+        "schema_version": 1,
+        "analyzer": "lizard-" + version("lizard"),
+        "app_path": app,
+        "service": os.getenv("QUALITY_SERVICE") or Path.cwd().name,
         "revision": subprocess.check_output(
             ["git", "rev-parse", "HEAD"], text=True
         ).strip(),

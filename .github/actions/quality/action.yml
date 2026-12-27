@@ -2,21 +2,46 @@ name: Service quality
 description: Run the service tests and record coverage, complexity and maintainability.
 inputs:
   service:
-    description: Directory name under services/
+    description: Unique artifact name for this application
     required: true
+  path:
+    description: Application directory relative to the repository root. Defaults to services/<service>.
+    required: false
+outputs:
+  check:
+    description: Measurements and changes for the PR check
+    value: ${{ steps.compare.outputs.check }}
 runs:
   using: composite
   steps:
     - name: Test with coverage and measure complexity
       shell: bash
-      working-directory: services/${{ inputs.service }}
+      working-directory: ${{ inputs.path || format('services/{0}', inputs.service) }}
+      env:
+        QUALITY_SERVICE: ${{ inputs.service }}
       run: |
-        bash "$GITHUB_ACTION_PATH/test.sh" "$RUNNER_TEMP/quality"
-        cat "$RUNNER_TEMP/quality/summary.md" >> "$GITHUB_STEP_SUMMARY"
+        [[ "$QUALITY_SERVICE" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$ ]]
+        bash "$GITHUB_ACTION_PATH/test.sh" "$RUNNER_TEMP/quality-$QUALITY_SERVICE"
+
+    - name: Compare with the last successful base report
+      if: github.event_name == 'pull_request'
+      id: compare
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        QUALITY_SERVICE: ${{ inputs.service }}
+      run: python3 "$GITHUB_ACTION_PATH/compare.py" "$RUNNER_TEMP/quality-$QUALITY_SERVICE"
+
+    - name: Show the service report
+      shell: bash
+      env:
+        QUALITY_SERVICE: ${{ inputs.service }}
+      run: |
+        cat "$RUNNER_TEMP/quality-$QUALITY_SERVICE/summary.md" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Save service metrics
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: quality-${{ inputs.service }}-${{ github.run_attempt }}
-        path: ${{ runner.temp }}/quality/
+        path: ${{ runner.temp }}/quality-${{ inputs.service }}/
         if-no-files-found: error
