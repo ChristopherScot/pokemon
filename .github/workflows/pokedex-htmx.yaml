@@ -115,8 +115,11 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-publish-${{ github.ref }}
       queue: max
+    outputs:
+      quality: ${{ steps.quality.outputs.check }}
     permissions:
       contents: read
+      actions: read
       packages: write
     defaults:
       run:
@@ -134,6 +137,7 @@ jobs:
         run: npm ci
 
       - name: Test and report code quality
+        id: quality
         uses: ./.github/actions/quality
         with:
           service: pokedex-htmx
@@ -270,3 +274,15 @@ jobs:
       - name: Play a game
         working-directory: services/pokedex-htmx
         run: B=http://127.0.0.1:3001 node e2e/journey.js
+
+  quality:
+    name: ${{ needs.build.outputs.quality || 'pokedex-htmx quality' }}
+    needs: build
+    if: github.event_name == 'pull_request' && needs.build.outputs.quality != ''
+    runs-on: ubuntu-slim
+    permissions: {}
+    steps:
+      - name: Show the measurements in the PR checks
+        env:
+          RESULT: ${{ needs.build.outputs.quality }}
+        run: printf '%s\n' "$RESULT" >> "$GITHUB_STEP_SUMMARY"

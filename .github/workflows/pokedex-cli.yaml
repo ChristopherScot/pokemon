@@ -102,8 +102,11 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.test != 'false' }}
     runs-on: ubuntu-latest
+    outputs:
+      quality: ${{ steps.quality.outputs.check }}
     permissions:
       contents: read
+      actions: read
     defaults:
       run:
         working-directory: services/pokedex-cli
@@ -116,6 +119,7 @@ jobs:
           cache-dependency-path: services/pokedex-cli/go.sum
 
       - name: Test and report code quality
+        id: quality
         uses: ./.github/actions/quality
         with:
           service: pokedex-cli
@@ -196,3 +200,15 @@ jobs:
           files: |
             services/pokedex-cli/pokedex-cli_*.tar.gz
             services/pokedex-cli/checksums.txt
+
+  quality:
+    name: ${{ needs.test.outputs.quality || 'pokedex-cli quality' }}
+    needs: test
+    if: github.event_name == 'pull_request' && needs.test.outputs.quality != ''
+    runs-on: ubuntu-slim
+    permissions: {}
+    steps:
+      - name: Show the measurements in the PR checks
+        env:
+          RESULT: ${{ needs.test.outputs.quality }}
+        run: printf '%s\n' "$RESULT" >> "$GITHUB_STEP_SUMMARY"
