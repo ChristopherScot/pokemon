@@ -5,6 +5,15 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: 'node',
+    coverage: {
+      enabled: Boolean(process.env.POKEDEX_COVERAGE_DIR),
+      provider: 'v8',
+      clean: false,
+      reportsDirectory: process.env.POKEDEX_COVERAGE_DIR,
+      reporter: ['json-summary'],
+      include: ['*.ts', 'client/**/*.{ts,tsx}'],
+      exclude: ['**/*.test.{ts,tsx}', 'vite*.config.ts', 'vitest.setup.ts'],
+    },
     env: {
       POKEDEX_NO_RETRY: '1',
       // Test Secure cookies even if a developer enabled HTTP locally.

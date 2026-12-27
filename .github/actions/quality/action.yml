@@ -1,0 +1,22 @@
+name: Service quality
+description: Run the service tests and record coverage, complexity and maintainability.
+inputs:
+  service:
+    description: Directory name under services/
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Test with coverage and measure complexity
+      shell: bash
+      working-directory: services/${{ inputs.service }}
+      run: |
+        bash "$GITHUB_ACTION_PATH/test.sh" "$RUNNER_TEMP/quality"
+        cat "$RUNNER_TEMP/quality/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Save service metrics
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: quality-${{ inputs.service }}-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/quality/
+        if-no-files-found: error

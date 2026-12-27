@@ -43,6 +43,7 @@ jobs:
           # go.mod replaces the API module with ../pokedex, including packages
           # outside api/.
           SIBLINGS: |
+            .github/actions/quality
             services/pokedex
         run: |
           base=
@@ -124,10 +125,12 @@ jobs:
             libxkbcommon-dev libxkbcommon-x11-dev libgles2-mesa-dev \
             libegl1-mesa-dev libffi-dev libxcursor-dev libvulkan-dev
 
-      - name: Test
+      - name: Test and report code quality
+        uses: ./.github/actions/quality
+        with:
+          service: pokedex-mobile
         env:
           EGL_PLATFORM: surfaceless
-        run: make test
 
       - name: Build
         run: make build

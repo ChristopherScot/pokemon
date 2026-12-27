@@ -152,13 +152,34 @@ rebuild the shared API client before typechecking and running tests.
 ### CI coverage
 
 The service workflows run `make test` on matching pull requests and
-pushes to `main`. The [HTMX browser test](services/pokedex-htmx/e2e/journey.js)
+pushes to `main`. Open the workflow run in GitHub Actions to see that
+service's code quality summary. Download `quality-<service>-<attempt>`
+for `summary.md` and `metrics.json`. Compare the JSON files for the same
+service across runs to track changes by revision.
+
+Go measures statement coverage. Vitest and c8 measure line coverage
+for the React and HTMX apps. These numbers cover the service tests.
+The separate browser test does not contribute to coverage.
+
+The [quality action](.github/actions/quality) uses Lizard to measure
+cyclomatic complexity and two indicators of maintainability. Cognitive
+complexity accounts for nested control flow. The count of functions
+over 50 code lines excludes comments and blank lines. The summary
+lists the five functions with the highest cyclomatic complexity.
+The reports exclude generated code and vendor files. HTMX also
+excludes its stylesheet module, `css.ts`. Lizard counts inline HTML and
+CSS when measuring the length of React's page functions.
+The measurements have no pass or fail thresholds. A test, reporting
+or upload failure still fails the job.
+
+The [HTMX browser test](services/pokedex-htmx/e2e/journey.js)
 registers two trainers, plays a turn, leaves the battle and returns to
 finish it. It checks that both boards show the winner and stop polling.
 
-That job uses the API's in-memory store. It runs on changes to HTMX,
-its workflow, the TypeScript client or the OpenAPI spec. Changing only the
-API's Go code skips this browser test. The React tests use a fake API.
+That job uses the API's in-memory store. It runs whenever the
+[HTMX workflow](.github/workflows/pokedex-htmx.yaml) selects the service
+for testing. Changing only the API's Go code skips this browser test.
+The React tests use a fake API.
 
 To check setup from a fresh clone of the current commit, run
 `make quickstart-check` with port 15432 free. The
