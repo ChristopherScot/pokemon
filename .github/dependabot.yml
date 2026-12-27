@@ -21,6 +21,10 @@ updates:
       go-security:
         applies-to: security-updates
         patterns: ["*"]
+    ignore:
+      # oapi-gen pins the ogen generator version. Bump the runtime by
+      # hand, to the same version, so the two stay together.
+      - dependency-name: github.com/ogen-go/ogen
   # Security updates only: a limit of 0 turns off version updates. The
   # group puts fixes together instead of one pull request per package.
   # clients/ts is not listed, so its security PRs stay ungrouped. regen
