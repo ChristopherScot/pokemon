@@ -21,7 +21,7 @@ func TestLoadDexAsksForALimitTheAPIAccepts(t *testing.T) {
 		if n, err := strconv.Atoi(gotLimit); err == nil && n > specMaxLimit {
 			w.WriteHeader(http.StatusBadRequest)
 			json.NewEncoder(w).Encode(map[string]string{
-				"error_message": "value " + gotLimit + " greater than " + strconv.Itoa(specMaxLimit),
+				"message": "value " + gotLimit + " greater than " + strconv.Itoa(specMaxLimit),
 			})
 			return
 		}
@@ -64,7 +64,7 @@ func TestServerErrorsAreReadable(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(map[string]string{
-			"error_message": "operation RegisterTrainer: decode request: validate: invalid",
+			"message": "operation RegisterTrainer: decode request: validate: invalid",
 		})
 	}))
 	defer srv.Close()

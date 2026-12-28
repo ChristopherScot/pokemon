@@ -118,9 +118,31 @@ func (s service) ListTypes(context.Context) (*api.TypeList, error) {
 	return &api.TypeList{Types: s.dex.types()}, nil
 }
 
-// NewError links a generic 500 to its log entry by ID. Keep SQLSTATE and
-// schema names out of the response.
+// Keep trainerTokenHeader in sync with TrainerToken in openapi.yml.
+const trainerTokenHeader = "X-Trainer-Token"
+
+// NewError chooses the response for an error that has none. A request that
+// ogen could not decode is the caller's mistake, so the caller gets the
+// reason. Any other error is a generic 500 that links to its log entry by ID.
+// Keep SQLSTATE and schema names out of that response.
 func (service) NewError(_ context.Context, err error) *api.ErrorStatusCode {
+	// The token is a plain string, so decoding fails only when the header is
+	// missing. Handlers also return 401 for an unknown token.
+	var param *ogenerrors.DecodeParamError
+	if errors.As(err, &param) && param.In.Header() && param.Name == trainerTokenHeader {
+		return &api.ErrorStatusCode{
+			StatusCode: http.StatusUnauthorized,
+			Response:   api.Error{Message: "missing trainer token; register first"},
+		}
+	}
+
+	if code := ogenerrors.ErrorCode(err); code < http.StatusInternalServerError {
+		return &api.ErrorStatusCode{
+			StatusCode: code,
+			Response:   api.Error{Message: err.Error()},
+		}
+	}
+
 	id := newToken()[:8]
 	slog.Error("handler failed", "err", err, "error_id", id)
 
@@ -130,26 +152,15 @@ func (service) NewError(_ context.Context, err error) *api.ErrorStatusCode {
 	}
 }
 
-// Keep trainerTokenHeader in sync with TrainerToken in openapi.yml.
-const trainerTokenHeader = "X-Trainer-Token"
-
-// Give missing tokens the same 401 that the handlers return for unknown
-// tokens. Let ogen handle other request errors.
-func handleRequestError(ctx context.Context, w http.ResponseWriter, r *http.Request, err error) {
-	var param *ogenerrors.DecodeParamError
-	missingToken := errors.As(err, &param) &&
-		param.In.Header() && param.Name == trainerTokenHeader &&
-		len(r.Header.Values(trainerTokenHeader)) == 0
-	if !missingToken {
-		ogenerrors.DefaultErrorHandler(ctx, w, r, err)
-		return
-	}
-
+// writeError sends the errors that ogen does not pass to NewError. Without
+// it, ogen answers with a body that does not match the spec's Error.
+func (s service) writeError(ctx context.Context, w http.ResponseWriter, _ *http.Request, err error) {
+	res := s.NewError(ctx, err)
 	e := new(jx.Encoder)
-	(&api.Error{Message: "missing trainer token; register first"}).Encode(e)
+	res.Response.Encode(e)
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(http.StatusUnauthorized)
-	// WriteHeader has already committed the 401 that countStatus records.
+	w.WriteHeader(res.StatusCode)
+	// WriteHeader has already committed the status that countStatus records.
 	_, _ = w.Write(e.Bytes())
 }
 
@@ -273,7 +284,7 @@ func handler() (http.Handler, error) {
 
 	srv, err := api.NewServer(svc,
 		api.WithMiddleware(observe),
-		api.WithErrorHandler(handleRequestError))
+		api.WithErrorHandler(svc.writeError))
 	if err != nil {
 		return nil, err
 	}
