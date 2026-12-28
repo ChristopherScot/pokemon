@@ -4,4 +4,4 @@ package main
 // homelabctl regen rewrites this file and runs the pinned oapi-gen
 // version to generate the server interface and both clients.
 //
-//go:generate go run github.com/ChristopherScot/oapi-gen@v0.1.4 generate self ./openapi.yml --out api --ts-out clients/ts --npm-package @christopherscot/pokedex-client
+//go:generate go run github.com/ChristopherScot/oapi-gen@v0.1.5 generate self ./openapi.yml --out api --ts-out clients/ts --npm-package @christopherscot/pokedex-client

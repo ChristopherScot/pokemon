@@ -122,7 +122,7 @@ func (s service) ListTypes(context.Context) (*api.TypeList, error) {
 const trainerTokenHeader = "X-Trainer-Token"
 
 // NewError chooses the response for an error that has none. A request that
-// ogen could not decode is the caller's mistake, so the caller gets the
+// ogen rejects is the caller's mistake, so the caller gets the
 // reason. Any other error is a generic 500 that links to its log entry by ID.
 // Keep SQLSTATE and schema names out of that response.
 func (service) NewError(_ context.Context, err error) *api.ErrorStatusCode {
@@ -136,9 +136,12 @@ func (service) NewError(_ context.Context, err error) *api.ErrorStatusCode {
 		}
 	}
 
-	if code := ogenerrors.ErrorCode(err); code < http.StatusInternalServerError {
+	// ErrorCode alone also gives 415 when a generated client that a handler
+	// calls gets an unexpected Content-Type.
+	var rejected ogenerrors.Error
+	if errors.As(err, &rejected) {
 		return &api.ErrorStatusCode{
-			StatusCode: code,
+			StatusCode: ogenerrors.ErrorCode(err),
 			Response:   api.Error{Message: err.Error()},
 		}
 	}
@@ -152,13 +155,13 @@ func (service) NewError(_ context.Context, err error) *api.ErrorStatusCode {
 	}
 }
 
-// writeError answers when ogen cannot decode a request or encode a response.
-// ogen's default handler sends a body that does not match the spec's Error.
-// From generator v1.27.0, decode errors go straight to NewError.
+// writeError answers when ogen cannot encode or write a response, or when a
+// handler returns ErrNotImplemented. ogen's default handler sends a body that
+// does not match the spec's Error.
 func (s service) writeError(ctx context.Context, w http.ResponseWriter, _ *http.Request, err error) {
-	// A failed response write cancels ctx after the status is sent. A read
-	// timeout cancels it too, but that request still needs its 400.
-	if ctx.Err() != nil && ogenerrors.ErrorCode(err) >= http.StatusInternalServerError {
+	// A closed connection cancels ctx and fails the write after the status is
+	// sent, so there is nothing more to say.
+	if ctx.Err() != nil {
 		return
 	}
 
