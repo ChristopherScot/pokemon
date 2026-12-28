@@ -21,6 +21,12 @@ updates:
       go-security:
         applies-to: security-updates
         patterns: ["*"]
+    ignore:
+      # The runtime must match the ogen generator version, which is
+      # codegen.OgenVersion in the oapi-gen release generate_clients.go
+      # runs. Bump both by hand. This stops version updates only: a
+      # security fix for ogen still opens a pull request.
+      - dependency-name: github.com/ogen-go/ogen
   # Security updates only: a limit of 0 turns off version updates. The
   # group puts fixes together instead of one pull request per package.
   # clients/ts is not listed, so its security PRs stay ungrouped. regen
