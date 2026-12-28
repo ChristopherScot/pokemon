@@ -155,11 +155,12 @@ func (service) NewError(_ context.Context, err error) *api.ErrorStatusCode {
 	}
 }
 
-// writeError answers when ogen cannot encode or write a response. ogen's
-// default handler sends a body that does not match the spec's Error.
+// writeError answers when ogen cannot encode or write a response, or when a
+// handler returns ErrNotImplemented. ogen's default handler sends a body that
+// does not match the spec's Error.
 func (s service) writeError(ctx context.Context, w http.ResponseWriter, _ *http.Request, err error) {
 	// A closed connection cancels ctx and fails the write after the status is
-	// sent. Nobody is left to answer.
+	// sent, so there is nothing more to say.
 	if ctx.Err() != nil {
 		return
 	}

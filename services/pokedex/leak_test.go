@@ -50,9 +50,9 @@ func TestAnUpstreamContentTypeIsNotTheCallersFault(t *testing.T) {
 
 	res := service{}.NewError(t.Context(), fmt.Errorf("calling upstream: %w", err))
 	if res.StatusCode != http.StatusInternalServerError {
-		t.Errorf("status = %d, want %d", res.StatusCode, http.StatusInternalServerError)
+		t.Errorf("NewError(upstream HTML).StatusCode = %d, want %d", res.StatusCode, http.StatusInternalServerError)
 	}
 	if !strings.Contains(res.Response.Message, "internal error (") {
-		t.Errorf("message = %q, want the generic one", res.Response.Message)
+		t.Errorf("NewError(upstream HTML) message = %q, want the generic one", res.Response.Message)
 	}
 }

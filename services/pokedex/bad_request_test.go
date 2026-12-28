@@ -35,6 +35,29 @@ func TestAnUndecodableRequestIsABadRequest(t *testing.T) {
 	}
 }
 
+func TestAWrongContentTypeIsUnsupported(t *testing.T) {
+	r := httptest.NewRequest(http.MethodPost, "/trainers", strings.NewReader(`{"name":"red"}`))
+	r.Header.Set("Content-Type", "text/plain")
+	w := httptest.NewRecorder()
+	newHandler(t).ServeHTTP(w, r)
+	if w.Code != http.StatusUnsupportedMediaType {
+		t.Errorf("POST /trainers as text/plain: status %d, want %d; body %s",
+			w.Code, http.StatusUnsupportedMediaType, w.Body)
+	}
+}
+
+func TestAFailedResponseIsTheSpecsError(t *testing.T) {
+	w := httptest.NewRecorder()
+	service{}.writeError(t.Context(), w, nil, errors.New("encoding failed"))
+	if w.Code != http.StatusInternalServerError {
+		t.Errorf("writeError status = %d, want %d", w.Code, http.StatusInternalServerError)
+	}
+	msg, err := errorMessage(w.Body.Bytes())
+	if err != nil || !strings.HasPrefix(msg, "internal error (") {
+		t.Errorf("writeError body = %s (%v), want the generic message", w.Body, err)
+	}
+}
+
 // A read timeout cancels the request while the client still waits for an
 // answer. With nothing written, net/http would send a 200.
 func TestACancelledUndecodableRequestIsABadRequest(t *testing.T) {
