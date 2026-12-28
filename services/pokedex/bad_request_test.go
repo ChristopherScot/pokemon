@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -31,6 +32,22 @@ func TestAnUndecodableRequestIsABadRequest(t *testing.T) {
 				t.Errorf("POST /trainers with %s: the 400 says nothing", tc.body)
 			}
 		})
+	}
+}
+
+// A read timeout cancels the request while the client still waits for an
+// answer. With nothing written, net/http would send a 200.
+func TestACancelledUndecodableRequestIsABadRequest(t *testing.T) {
+	h := newHandler(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r := httptest.NewRequest(http.MethodPost, "/trainers", strings.NewReader(`{`)).WithContext(ctx)
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("POST /trainers with a cancelled context: status %d, want %d; body %s",
+			w.Code, http.StatusBadRequest, w.Body)
 	}
 }
 

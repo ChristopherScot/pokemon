@@ -156,8 +156,9 @@ func (service) NewError(_ context.Context, err error) *api.ErrorStatusCode {
 // ogen's default handler sends a body that does not match the spec's Error.
 // From generator v1.27.0, decode errors go straight to NewError.
 func (s service) writeError(ctx context.Context, w http.ResponseWriter, _ *http.Request, err error) {
-	// The client is gone. A response may already be partly written.
-	if ctx.Err() != nil {
+	// A failed response write cancels ctx after the status is sent. A read
+	// timeout cancels it too, but that request still needs its 400.
+	if ctx.Err() != nil && ogenerrors.ErrorCode(err) >= http.StatusInternalServerError {
 		return
 	}
 
