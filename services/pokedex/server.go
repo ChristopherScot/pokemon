@@ -144,7 +144,7 @@ func (service) NewError(_ context.Context, err error) *api.ErrorStatusCode {
 	}
 
 	id := newToken()[:8]
-	slog.Error("handler failed", "err", err, "error_id", id)
+	slog.Error("request failed", "err", err, "error_id", id)
 
 	return &api.ErrorStatusCode{
 		StatusCode: http.StatusInternalServerError,
@@ -152,15 +152,21 @@ func (service) NewError(_ context.Context, err error) *api.ErrorStatusCode {
 	}
 }
 
-// writeError sends the errors that ogen does not pass to NewError. Without
-// it, ogen answers with a body that does not match the spec's Error.
+// writeError answers when ogen cannot decode a request or encode a response.
+// ogen's default handler sends a body that does not match the spec's Error.
+// From generator v1.27.0, decode errors go straight to NewError.
 func (s service) writeError(ctx context.Context, w http.ResponseWriter, _ *http.Request, err error) {
+	// The client is gone. A response may already be partly written.
+	if ctx.Err() != nil {
+		return
+	}
+
 	res := s.NewError(ctx, err)
 	e := new(jx.Encoder)
 	res.Response.Encode(e)
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(res.StatusCode)
-	// WriteHeader has already committed the status that countStatus records.
+	// The status is already sent, so a failed write cannot change the answer.
 	_, _ = w.Write(e.Bytes())
 }
 

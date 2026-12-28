@@ -11,7 +11,7 @@ import (
 	"github.com/christopherscot/pokemon/services/pokedex/api"
 )
 
-const specMaxLimit = 100
+const specMaxLimit = 50
 
 func TestLoadDexAsksForALimitTheAPIAccepts(t *testing.T) {
 	var gotLimit string
@@ -20,8 +20,8 @@ func TestLoadDexAsksForALimitTheAPIAccepts(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		if n, err := strconv.Atoi(gotLimit); err == nil && n > specMaxLimit {
 			w.WriteHeader(http.StatusBadRequest)
-			json.NewEncoder(w).Encode(map[string]string{
-				"message": "value " + gotLimit + " greater than " + strconv.Itoa(specMaxLimit),
+			json.NewEncoder(w).Encode(&api.Error{
+				Message: "value " + gotLimit + " greater than " + strconv.Itoa(specMaxLimit),
 			})
 			return
 		}
@@ -63,8 +63,8 @@ func TestServerErrorsAreReadable(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{
-			"message": "operation RegisterTrainer: decode request: validate: invalid",
+		json.NewEncoder(w).Encode(&api.Error{
+			Message: "operation RegisterTrainer: decode request: validate: invalid",
 		})
 	}))
 	defer srv.Close()
