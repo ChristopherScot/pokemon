@@ -5,7 +5,7 @@ go 1.27
 require (
 	github.com/christopherscot/pokemon/services/pokedex v0.0.0
 	github.com/spf13/cobra v1.10.2
-	golang.org/x/mod v0.43.0
+	golang.org/x/mod v0.44.0
 )
 
 require (
